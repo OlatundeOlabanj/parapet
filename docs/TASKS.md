@@ -1,0 +1,60 @@
+# Parapet task board
+
+Owner of this file: controller. Builders do their tasks in order. One pull request per task. Read `docs/INTERFACES.md`, both `.sol` files and `docs/test-vectors.json` first. They are frozen.
+
+Dates are Lagos time. Today is 18 Nov. Feature freeze is Thu 3 Dec. Submission target is Thu 10 Dec.
+
+## Rules for every task
+
+- Branch: your own branch only (`acc1-contracts`, `acc2-engine`, `acc3-frontend`). Branch per task is fine, named `acc1/t1-registry` and so on. Never push to `main`.
+- Open a pull request into `main` titled `[T1.2] short title`. In the description write: what changed, what you ran, the real output, what is NOT tested.
+- Done means the acceptance line is true and the tests you list pass. Say so only if you ran them.
+- Stuck or out of room? Commit what you have, push it, and write the 5 line report: done, broken, next, blocked, files touched.
+- Extra features beyond Tier 1 go on a branch named `tier2/...` and are never merged until the controller says so.
+
+## Account 1: contracts (folder `contracts/`)
+
+| Id | Task | Acceptance |
+| --- | --- | --- |
+| T1.1 | Foundry project, `foundry.toml` with `solc = "0.8.26"` and `evm_version = "paris"`, OpenZeppelin installed, CI-free local `forge build` | `forge build` passes with the two interface files |
+| T1.2 | `PayeeRegistry` implementing `IPayeeRegistry` | Tests: register, NameTaken, transferName, NotNameOwner, check returns NoRecord, Match, Mismatch |
+| T1.3 | `AllowanceVault` implementing `IAllowanceVault`: deposit, withdraw, setAgent, updateRules, revokeAgent, setPayeeAllowed, previewPay | Tests for InvalidRules cases, permanent revoke, withdraw limit |
+| T1.4 | `pay()` with the exact check order in INTERFACES.md section 3.3, `PaymentBlocked` event, receipts, budget by UTC day | One test per block reason (10), UnknownAgent revert, daily reset on a new UTC day using `vm.warp`, receiptId equals the vector in `test-vectors.json` |
+| T1.5 | Approval queue: `approvePayment`, `rejectPayment`, `ApprovalBlocked` | Tests: approve, reject, approve after revoke fails, approve over budget fails, approve with low balance fails |
+| T1.6 | Security tests | Reentrancy attempt with a malicious token mock; no function lets the deployer take owner funds |
+| T1.7 | Deploy script reading addresses from env names only; testnet smoke test deploy of a trivial contract first (the owner runs it) | Report whether the paris target deploys on chain 44005 |
+| T1.8 | Deploy both contracts (owner runs the command), write addresses and deploy blocks into `config/addresses.json` by pull request | Addresses open on the explorer |
+| T1.9 | Try to verify both contracts on the Blockscout explorer | Exact output reported, success or failure |
+
+## Account 2: engine, agent, merchant (folders `engine/`, `agent/`, `merchant/`)
+
+| Id | Task | Acceptance |
+| --- | --- | --- |
+| T2.1 | Node 22 project with ethers v6. `normalizeName` and `nameHash` functions | A test reproduces all five name vectors in `test-vectors.json` exactly |
+| T2.2 | Key helpers: idempotency key, receiptId, reasonHash | A test reproduces the vector values exactly |
+| T2.3 | Transaction engine on a mock RPC: nonce manager, state machine from INTERFACES.md 8.4, same-nonce gas replacement at least 12 percent higher | Tests: stuck transaction replaced; two payments never share a nonce |
+| T2.4 | Exactly-once logic: look up the receipt by `receiptIdFor` before any new transaction | Test: simulated lost response leads to one payment, not two |
+| T2.5 | Chaos switch (`drop_after_broadcast`, `timeout_before_broadcast`) | Every response carries `simulated: true` |
+| T2.6 | Merchant 402 API per INTERFACES.md section 7 including the redeemed set and the hostile merchant | Tests for all seven error codes |
+| T2.7 | Payee check endpoint with match, close and none verdicts and the lookalike flag | The `acme data limited` and Cyrillic vectors give `close` and `lookalike: true` |
+| T2.8 | Engine HTTP API per section 8 | Each endpoint has a test with the example shape from the doc |
+| T2.9 | Agent runner. Language model key only from env `GROQ_API_KEY`. Injection guard is a filter only and the code says the contract is the real guard | Runs end to end against a mock vault |
+| T2.10 | Red team endpoint for the five attacks | `passed` is true only with a real transaction hash |
+| T2.11 | Point everything at the deployed testnet addresses | A live run produces a receipt on the explorer (owner runs it) |
+
+## Account 3: frontend and docs (folders `web/`, `README.md`, `docs/diagrams/`)
+
+Design rules (all must hold): one accent colour `#FFB020`, ink `#12161C`, stone `#EDEAE3`. No gradients, glow, emoji or decorative blur. Inline SVG icons from one set. Cards only for items you can act on. Every status is a word first and a colour second. Footer text: Made by TJS Code. Phone first.
+
+| Id | Task | Acceptance |
+| --- | --- | --- |
+| T3.1 | Static shell, design tokens in CSS variables, light and dark themes, no framework, ethers v6 from a pinned CDN version | Opens from `file://` or a static server with no console errors |
+| T3.2 | Mock data layer that follows INTERFACES.md exactly | Every screen works against the mock |
+| T3.3 | Home screen: balance, today's spend against budget, agent state, anything waiting | Works at 360 px width with no sideways scroll |
+| T3.4 | Wallet connect, network check, add chain 44005 | The words "connecting does not let this app move your funds" are on screen |
+| T3.5 | Approval queue with approve, reject and a large revoke button | Confirmation text states the effect in tUSD8 |
+| T3.6 | Receipts list with executed and blocked items, explorer links, the ten plain messages from section 9 | All ten messages appear in a test page |
+| T3.7 | Agent setup screen with rules in plain sentences | Rules validate the same way as the contract |
+| T3.8 | Red team page for five attacks with live status and explorer links | Labels anything simulated |
+| T3.9 | README a stranger can run, architecture diagram, "not tested" list, gas table with measured numbers only | A person who has never seen the project follows the README |
+| T3.10 | Switch from mock to the live contracts and engine | A live approve and a live revoke work (owner runs it) |

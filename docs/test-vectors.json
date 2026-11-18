@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 1,
+  "warning": "Fake sample addresses. Test vectors only.",
+  "nameNormalisation": {
+    "algorithm": "NFKC, then toLowerCase, then trim, then collapse every run of whitespace to one space, then keccak256 of UTF-8 bytes",
+    "vectors": [
+      {
+        "input": "Acme Data Ltd",
+        "inputCodepoints": [
+          "U+0041",
+          "U+0063",
+          "U+006D",
+          "U+0065",
+          "U+0020",
+          "U+0044",
+          "U+0061",
+          "U+0074",
+          "U+0061",
+          "U+0020",
+          "U+004C",
+          "U+0074",
+          "U+0064"
+        ],
+        "normalised": "acme data ltd",
+        "nameHash": "0xd7eceaf5d5b0e28120ce7846ad94da61060eb6836ed27885b27058260315c64d",
+        "note": "baseline"
+      },
+      {
+        "input": "  ACME   Data  Ltd ",
+        "inputCodepoints": [
+          "U+0020",
+          "U+0020",
+          "U+0041",
+          "U+0043",
+          "U+004D",
+          "U+0045",
+          "U+0020",
+          "U+0020",
+          "U+0020",
+          "U+0044",
+          "U+0061",
+          "U+0074",
+          "U+0061",
+          "U+0020",
+          "U+0020",
+          "U+004C",
+          "U+0074",
+          "U+0064",
+          "U+0020"
+        ],
+        "normalised": "acme data ltd",
+        "nameHash": "0xd7eceaf5d5b0e28120ce7846ad94da61060eb6836ed27885b27058260315c64d",
+        "note": "case and spaces collapse to the baseline hash"
+      },
+      {
+        "input": "Ａcme Data Ltd",
+        "inputCodepoints": [
+          "U+FF21",
+          "U+0063",
+          "U+006D",
+          "U+0065",
+          "U+0020",
+          "U+0044",
+          "U+0061",
+          "U+0074",
+          "U+0061",
+          "U+0020",
+          "U+004C",
+          "U+0074",
+          "U+0064"
+        ],
+        "normalised": "acme data ltd",
+        "nameHash": "0xd7eceaf5d5b0e28120ce7846ad94da61060eb6836ed27885b27058260315c64d",
+        "note": "fullwidth A, NFKC folds it to the baseline hash"
+      },
+      {
+        "input": "Acme Data Limited",
+        "inputCodepoints": [
+          "U+0041",
+          "U+0063",
+          "U+006D",
+          "U+0065",
+          "U+0020",
+          "U+0044",
+          "U+0061",
+          "U+0074",
+          "U+0061",
+          "U+0020",
+          "U+004C",
+          "U+0069",
+          "U+006D",
+          "U+0069",
+          "U+0074",
+          "U+0065",
+          "U+0064"
+        ],
+        "normalised": "acme data limited",
+        "nameHash": "0x1aaa72493e1bad81e1cbf3cf58e3c3359f1a7363f2083aac1c3e3f38649c9ffd",
+        "note": "different hash. The engine reports a close match, the contract does not"
+      },
+      {
+        "input": "Аcme Data Ltd",
+        "inputCodepoints": [
+          "U+0410",
+          "U+0063",
+          "U+006D",
+          "U+0065",
+          "U+0020",
+          "U+0044",
+          "U+0061",
+          "U+0074",
+          "U+0061",
+          "U+0020",
+          "U+004C",
+          "U+0074",
+          "U+0064"
+        ],
+        "normalised": "аcme data ltd",
+        "nameHash": "0x9f94b1628e66ebf0d4a64ecf35733c0054835a4923985f6ec7516a46f882e799",
+        "note": "Cyrillic A (U+0410) lookalike. Different hash. The engine must flag a lookalike"
+      }
+    ]
+  },
+  "idempotencyKey": {
+    "derivation": "keccak256(utf8(runId + \":\" + stepName))",
+    "runId": "run-0001",
+    "stepName": "step-1",
+    "key": "0x3649b8dc92e7f3100a7496aa07d62202930642b58ad0494349ad37fa61d827f0"
+  },
+  "receiptId": {
+    "formula": "keccak256(abi.encode(uint256 chainId, address vault, address owner, bytes32 idempotencyKey))",
+    "chainId": "44005",
+    "vault": "0x1111111111111111111111111111111111111111",
+    "owner": "0x2222222222222222222222222222222222222222",
+    "idempotencyKey": "0x3649b8dc92e7f3100a7496aa07d62202930642b58ad0494349ad37fa61d827f0",
+    "receiptId": "0x2e9d5b7142ae32f26d5338ecffc16bf4d1066777edd3de58afcf0eebb83fb667"
+  },
+  "reasonHash": {
+    "derivation": "keccak256(utf8(reason))",
+    "reason": "Buying the market brief for the weekly report",
+    "reasonHash": "0xb200ea2d9473f0868f13a134774aee675215fdfd4625302d9c52fde559cd4bdc"
+  },
+  "amounts": {
+    "decimals": 6,
+    "examples": [
+      {
+        "human": "0.25 tUSD8",
+        "baseUnits": "250000"
+      },
+      {
+        "human": "10 tUSD8",
+        "baseUnits": "10000000"
+      }
+    ]
+  }
+}

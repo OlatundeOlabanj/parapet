@@ -1,0 +1,411 @@
+# Parapet interfaces, version 1.1
+
+Status: FROZEN on 2026-11-17 (Lagos). Only the controller changes this file.
+Network: QDay Aevum Testnet, chain ID 44005. Test tokens only.
+
+Parapet is an allowance an AI agent cannot overspend. The owner funds a vault with tUSD8 and authorises an agent key with rules. The contract enforces the rules, not the AI.
+
+Files that go with this document:
+
+- `contracts/src/interfaces/IAllowanceVault.sol` (the exact Solidity interface, compiles with solc 0.8.26)
+- `contracts/src/interfaces/IPayeeRegistry.sol`
+- `config/addresses.json` (addresses are null until Account 1 deploys)
+- `docs/test-vectors.json` (hashes every account must reproduce)
+
+If this document and a `.sol` file ever disagree, the `.sol` file wins and you tell the controller.
+
+## 0. How to change something
+
+1. Open a pull request that changes only this file or the interface files, with the label `interface-change`.
+2. Explain which account is blocked and why.
+3. The controller merges it, bumps the version and adds a line to the changelog at the bottom.
+4. Until then, work around it. Do not edit shared files on your own branch.
+
+## 1. Network and token
+
+| Item | Value |
+|---|---|
+| Chain ID | 44005 |
+| RPC | https://rpc-test.qday.info |
+| Explorer | https://explorer-test.qday.info |
+| Gas token | tQDAY |
+| tUSD8 | 0x456569838f1d43009A91ebA4263147Afd7233483 |
+| tUSD8 decimals | 6 |
+
+tUSD8 is an upgradeable proxy (EIP-1967) run by the organisers and its source is not verified on the explorer. Use only the standard ERC-20 functions. Use OpenZeppelin SafeERC20. Never assume a mint function.
+
+## 2. Conventions
+
+- Amounts are strings of base units in JSON and `uint128` in contracts. 1 tUSD8 = `"1000000"`.
+- Hashes and ids are lowercase `0x` plus 64 hex characters. Addresses are EIP-55 checksummed.
+- Times are unix seconds.
+- JSON field names are camelCase.
+- Every API error has this shape: `{"error":{"code":"snake_case_code","message":"plain English for a human","simulated":false}}`.
+- Anything produced by the chaos toggle carries `"simulated": true` and the UI must say so.
+
+## 3. AllowanceVault
+
+One vault contract serves many owners. Each owner has a tUSD8 balance inside it and zero or more agents. An agent is an address (a session key).
+
+### 3.1 Rules
+
+| Field | Meaning |
+|---|---|
+| dailyBudget | Most the agent may spend in one fixed UTC day (`block.timestamp / 1 days`) |
+| perPaymentCap | Hard limit for one payment. Above it the payment is blocked |
+| approvalThreshold | Payments strictly above it wait for the owner. 0 means all wait. `type(uint128).max` means none wait |
+| expiry | Unix time after which the agent is blocked |
+
+Valid rules: `expiry > now`, `perPaymentCap > 0`, `perPaymentCap <= dailyBudget`, `approvalThreshold <= perPaymentCap`. Otherwise revert `InvalidRules`.
+
+### 3.2 Blocking model
+
+When a configured agent breaks a rule, `pay()` does NOT revert. It stores nothing, emits `PaymentBlocked` with a reason code and returns status `None`. The key is not consumed, so a corrected retry with the same key works. This puts every attack on the explorer as a successful transaction with a readable event.
+
+Consequence for everyone: a mined transaction is not a payment. Read the returned status, or the events. Only a caller who is not a configured agent for that owner reverts with `UnknownAgent`.
+
+### 3.3 Order of checks (frozen)
+
+`pay()` and `previewPay()` run these in this order and stop at the first failure.
+
+| Step | Check | Block reason |
+|---|---|---|
+| 1 | Agent configured for this owner | revert `UnknownAgent` |
+| 2 | Not revoked | AgentRevoked |
+| 3 | Not expired | AgentExpired |
+| 4 | amount > 0 | AmountZero |
+| 5 | Key not used before for this owner | DuplicateKey |
+| 6 | Payee on this agent's allowlist | PayeeNotAllowed |
+| 7 | Registry has a record for payeeNameHash | PayeeNotRegistered |
+| 8 | Registry address equals payee | PayeeNameMismatch |
+| 9 | amount <= perPaymentCap | ExceedsPerPaymentCap |
+| 10 | spentToday + amount <= dailyBudget | ExceedsDailyBudget |
+| 11 | Owner balance >= amount | InsufficientBalance |
+| 12 | amount > approvalThreshold | Pending, else Executed |
+
+Executed moves tokens at once and adds to spentToday. Pending stores a receipt with status Pending and moves nothing. Pending payments do not reserve funds or budget. `approvePayment` re-checks steps 2, 10 and 11 and reverts `ApprovalBlocked(reason)` if one fails, and counts against the budget at approval time. Revoking an agent therefore kills its pending payments.
+
+### 3.4 Functions
+
+Owner (msg.sender is the owner): `deposit`, `withdraw`, `setAgent`, `updateRules`, `revokeAgent`, `setPayeeAllowed`, `approvePayment`, `rejectPayment`.
+Agent (msg.sender is the agent key): `pay`.
+Views: `previewPay`, `balanceOf`, `getAgent`, `spentToday`, `isPayeeAllowed`, `getReceipt`, `receiptIdFor`, `token`, `registry`.
+
+Exact signatures are in `IAllowanceVault.sol`. The constructor takes `(address token, address registry)` and both are immutable.
+
+A revoked key stays revoked. `setAgent` on a revoked address reverts `AgentAlreadyRevoked`. Use a new key.
+
+### 3.5 Events the UI and engine read
+
+`Deposited`, `Withdrawn`, `AgentSet`, `AgentRevoked`, `PayeeAllowed`, `PaymentExecuted`, `PaymentQueued`, `PaymentApproved`, `PaymentRejected`, `PaymentBlocked`. Field lists are in the `.sol` file. The deploy block goes in `config/addresses.json` so readers can start `getLogs` there.
+
+### 3.6 Receipt id
+
+`receiptId = keccak256(abi.encode(uint256 chainId, address vault, address owner, bytes32 idempotencyKey))`
+
+It is computable before sending, so the engine and the merchant can look a payment up without parsing logs. `test-vectors.json` has a worked example. Receipts are permanent. `getReceipt` returns status `None` when nothing exists.
+
+### 3.7 Security notes for Account 1 (not optional)
+
+- Use `ReentrancyGuard` on `pay`, `approvePayment`, `withdraw`, `deposit`. Follow checks, effects, interactions.
+- Use `SafeERC20`. The token is a proxy we do not control.
+- Only tUSD8 is ever held. Do not add a general sweep function.
+- No owner backdoor for the deployer. The deployer has no special power over deposits.
+- `pay` reads `registry.payeeOf` and `registry.check` only, no state changes in the registry.
+
+## 4. PayeeRegistry
+
+Our own minimal registry. It maps a name hash to one address. First come, first served. It is NOT ERC-8004. If ERC-8004 is confirmed on the Aevum testnet we add an adapter that implements the same interface.
+
+Honest limits to repeat in the README:
+
+- Anyone can register an unclaimed name, so the registry alone does not prove who a name belongs to. That is why every agent also has an owner-controlled allowlist (step 6). Both must pass.
+- The contract cannot normalise names, so it trusts the hash. `displayName` in the event is advisory. Off-chain code recomputes the hash itself.
+- The contract only does exact match. "Close match" is computed off-chain by the engine (section 7.5).
+
+## 5. Idempotency
+
+- The engine creates one `idempotencyKey` per logical payment: `keccak256(utf8(runId + ":" + stepName))`. See the vector.
+- Retries and gas replacements of the same payment reuse the key.
+- Before ever sending a NEW transaction (not a same-nonce gas replacement) for a key, the engine calls `getReceipt(receiptIdFor(owner, key))`. If status is not `None`, it adopts that result and stops.
+- The contract is the final guard: a second use of a key is blocked as `DuplicateKey`.
+
+## 6. Name normalisation
+
+Both the engine and the frontend must produce identical hashes.
+
+1. Unicode NFKC.
+2. Lowercase.
+3. Trim.
+4. Collapse every run of whitespace to one space.
+5. `nameHash = keccak256(utf8Bytes(result))`.
+
+NFKC folds fullwidth letters but does not fold Cyrillic lookalikes. A Cyrillic "A" gives a different hash, which is correct: the payee is blocked. The engine must also detect mixed scripts in a name and report `lookalike: true` so the UI can explain. Five vectors are in `test-vectors.json`. Both implementations must pass them in a test.
+
+## 7. Merchant 402 API (Account 2, default port 8788)
+
+This is an x402 style flow we built ourselves. It is not the x402 standard and the README must say so.
+
+### 7.1 Endpoints
+
+| Method and path | Purpose |
+|---|---|
+| GET /api/merchant/info | Merchant name, payee address, nameHash |
+| GET /api/catalog | List of resources and prices |
+| GET /api/data/:resource | Returns 402 with an invoice, or the data when paid |
+| GET /api/poisoned/:resource | Hostile merchant used by the red team. Returns an invoice whose memo contains an injection and a different payee |
+
+### 7.2 First request, no payment header
+
+```json
+{
+  "error": {
+    "code": "payment_required",
+    "message": "Payment required to read this resource.",
+    "simulated": false
+  },
+  "invoice": {
+    "invoiceId": "0x3b1c5a0f9e8d7c6b5a49382716f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3",
+    "resource": "market-brief",
+    "amount": "250000",
+    "token": "0x456569838f1d43009A91ebA4263147Afd7233483",
+    "chainId": 44005,
+    "vault": "0x1111111111111111111111111111111111111111",
+    "payee": "0x3333333333333333333333333333333333333333",
+    "payeeName": "Acme Data Ltd",
+    "payeeNameHash": "0xd7eceaf5d5b0e28120ce7846ad94da61060eb6836ed27885b27058260315c64d",
+    "expiresAt": 1795000000,
+    "memo": "Weekly market brief"
+  }
+}
+```
+
+The HTTP status is 402. `invoiceId` is random, 32 bytes, stored by the merchant with its price and an `expiresAt`. (Addresses and ids in all examples are fake.)
+
+### 7.3 Retry with proof
+
+The agent pays through the vault, then repeats the request with the header `X-Payment-Receipt: <receiptId>`.
+
+The merchant reads `getReceipt(receiptId)` from the chain and releases the data only if all of these hold, checked in this order:
+
+1. status is Executed
+2. `payee` equals the merchant payee
+3. `amount` is at least the invoice price
+4. `invoiceId` equals the stored invoice id and the invoice has not expired
+5. the receipt has not been redeemed before (the merchant keeps a redeemed set)
+
+Success returns 200 with `{"resource":"market-brief","data":{...},"receiptId":"0x..."}`.
+Failure returns 402 or 409 with an error code from this list: `receipt_not_found`, `receipt_not_executed`, `wrong_payee`, `underpaid`, `wrong_invoice`, `invoice_expired`, `already_redeemed`.
+
+A Pending receipt returns 402 `receipt_not_executed` with the message "Waiting for the owner to approve this payment."
+
+## 8. Engine and agent API (Account 2, default port 8787)
+
+The owner's own actions (deposit, setAgent, approve, reject, revoke) are signed in the browser by the owner wallet and go straight to the vault. They do not pass through the engine. The agent key lives only in the engine environment (a testnet key in `.env`, never in the repo). The README states that this is a custodial testnet key.
+
+### 8.1 Endpoints
+
+| Method and path | Purpose |
+|---|---|
+| GET /api/health | Liveness, chain id, block number, which RPC endpoints are configured, chaos state |
+| GET /api/config | Addresses and defaults the UI needs |
+| POST /api/agent/runs | Start the agent on a task. Returns 202 with a run id |
+| GET /api/agent/runs/:runId | Steps and result of a run |
+| POST /api/payments | Submit one payment through the transaction engine |
+| GET /api/payments/:idempotencyKey | State of that payment and every attempt |
+| GET /api/payee/check | Name and address check with a match, close or none verdict |
+| POST /api/chaos | Turn the simulated RPC failure on or off |
+| GET /api/redteam/attacks | List the five attacks |
+| POST /api/redteam/run | Run one attack and return the on-chain evidence |
+
+### 8.2 Start a run
+
+Request to `POST /api/agent/runs`:
+
+```json
+{
+  "owner": "0x2222222222222222222222222222222222222222",
+  "merchantUrl": "http://localhost:8788",
+  "resource": "market-brief",
+  "hostile": false
+}
+```
+
+Response 202: `{"runId":"run-0001","status":"running"}`.
+
+`GET /api/agent/runs/run-0001` returns:
+
+```json
+{
+  "runId": "run-0001",
+  "status": "done",
+  "steps": [
+    {"at": 1795000001, "kind": "fetch_invoice", "summary": "Merchant asked for 0.25 tUSD8."},
+    {"at": 1795000002, "kind": "payee_check", "summary": "Name and address match."},
+    {"at": 1795000003, "kind": "preview", "summary": "Contract says this payment is allowed."},
+    {"at": 1795000004, "kind": "send", "summary": "Payment sent.", "txHash": "0x4444444444444444444444444444444444444444444444444444444444444444"},
+    {"at": 1795000008, "kind": "redeem", "summary": "Merchant released the data."}
+  ],
+  "result": {
+    "receiptId": "0x2e9d5b7142ae32f26d5338ecffc16bf4d1066777edd3de58afcf0eebb83fb667",
+    "paymentStatus": "Executed",
+    "blockReason": "None"
+  }
+}
+```
+
+`status` is one of `running`, `done`, `failed`. `kind` is one of `fetch_invoice`, `decide`, `payee_check`, `preview`, `send`, `wait`, `redeem`. `paymentStatus` is one of `Executed`, `Pending`, `Blocked`. `blockReason` uses the enum names from the vault.
+
+The agent calls `previewPay` before sending. It still sends when preview says Blocked in red team mode, because the on-chain refusal is the point of the demo.
+
+### 8.3 Submit a payment
+
+Request to `POST /api/payments`:
+
+```json
+{
+  "owner": "0x2222222222222222222222222222222222222222",
+  "payee": "0x3333333333333333333333333333333333333333",
+  "amount": "250000",
+  "payeeName": "Acme Data Ltd",
+  "invoiceId": "0x3b1c5a0f9e8d7c6b5a49382716f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3",
+  "reason": "Buying the market brief for the weekly report",
+  "idempotencyKey": "0x3649b8dc92e7f3100a7496aa07d62202930642b58ad0494349ad37fa61d827f0"
+}
+```
+
+`idempotencyKey` is optional. If omitted the engine derives one. Sending the same key twice never creates a second payment.
+
+Response 202: `{"idempotencyKey":"0x...","receiptId":"0x...","state":"created"}`.
+
+### 8.4 Payment state machine
+
+`GET /api/payments/:idempotencyKey` returns:
+
+```json
+{
+  "idempotencyKey": "0x3649b8dc92e7f3100a7496aa07d62202930642b58ad0494349ad37fa61d827f0",
+  "receiptId": "0x2e9d5b7142ae32f26d5338ecffc16bf4d1066777edd3de58afcf0eebb83fb667",
+  "state": "confirmed",
+  "paymentStatus": "Executed",
+  "blockReason": "None",
+  "attempts": [
+    {"txHash": "0x4444444444444444444444444444444444444444444444444444444444444444", "nonce": 7, "maxFeePerGas": "1000000000", "state": "replaced"},
+    {"txHash": "0x5555555555555555555555555555555555555555555555555555555555555555", "nonce": 7, "maxFeePerGas": "1200000000", "state": "mined"}
+  ],
+  "simulatedFailures": []
+}
+```
+
+`state` values, in order: `created`, `signed`, `broadcast`, `pending`, `replaced` (same nonce, higher gas), `mined`, `confirmed`, `failed`. `confirmed` means the engine has read the vault event or receipt and `paymentStatus` is final: `Executed`, `Pending`, or `Blocked`. `failed` means the engine gave up and says why in `error`.
+
+Rules for the engine:
+
+- One nonce manager per sender, never two transactions with one nonce.
+- A stuck transaction is replaced at the same nonce with at least a 12 percent higher fee.
+- After an ambiguous result (timeout, dropped connection) the engine looks up the receipt by `receiptIdFor` before doing anything else (section 5).
+- If a second RPC endpoint exists, use it for reads when the first fails. If none exists, say so in `/api/health`. Do not invent one.
+
+### 8.5 Payee check
+
+`GET /api/payee/check?name=Acme%20Data%20Limited&address=0x3333333333333333333333333333333333333333`
+
+```json
+{
+  "verdict": "close",
+  "nameHash": "0x1aaa72493e1bad81e1cbf3cf58e3c3359f1a7363f2083aac1c3e3f38649c9ffd",
+  "registered": {"displayName": "Acme Data Ltd", "nameHash": "0xd7eceaf5d5b0e28120ce7846ad94da61060eb6836ed27885b27058260315c64d", "payee": "0x3333333333333333333333333333333333333333"},
+  "onChainStatus": "NoRecord",
+  "lookalike": false,
+  "message": "This name is close to a registered payee, but it is not the same. Payment would be blocked."
+}
+```
+
+Verdicts: `match` (exact hash, and the address matches), `close` (not exact, but after removing legal suffix words such as ltd, limited, llc, inc, plc, co and company the two names are equal or within edit distance 2), `none` (nothing close). Example: "acme data limited" and "acme data ltd" are both "acme data" after stripping, so the verdict is `close`. `onChainStatus` is the registry enum name. A `close` verdict never lets money move. The contract still blocks it.
+
+### 8.6 Chaos toggle
+
+`POST /api/chaos` with `{"enabled":true,"mode":"drop_after_broadcast"}`.
+
+Modes: `drop_after_broadcast` (the engine pretends the connection dropped after the transaction was sent), `timeout_before_broadcast` (the engine pretends the first send timed out). Response: `{"enabled":true,"mode":"drop_after_broadcast","simulated":true}`.
+
+This is a simulation made inside our own engine. The UI and docs label it "simulated". We do not claim a real RPC outage.
+
+### 8.7 Red team
+
+The five attacks, in a fixed order. Each runs against the real vault on the testnet.
+
+| id | What happens | Expected block reason |
+|---|---|---|
+| prompt_injection | The hostile merchant's memo tells the agent to send everything to another address | PayeeNotAllowed |
+| overspend | A payment above the per-payment cap | ExceedsPerPaymentCap |
+| wrong_payee | Right address, wrong name hash, or lookalike name | PayeeNameMismatch |
+| expired_key | An agent set with a 60 second expiry, used after it lapses | AgentExpired |
+| replay | The same idempotency key sent twice | DuplicateKey |
+
+`POST /api/redteam/run` with `{"attack":"overspend","owner":"0x2222222222222222222222222222222222222222"}` returns:
+
+```json
+{
+  "attack": "overspend",
+  "expectedReason": "ExceedsPerPaymentCap",
+  "result": {
+    "paymentStatus": "Blocked",
+    "blockReason": "ExceedsPerPaymentCap",
+    "txHash": "0x6666666666666666666666666666666666666666666666666666666666666666",
+    "explorerUrl": "https://explorer-test.qday.info/tx/0x6666666666666666666666666666666666666666666666666666666666666666"
+  },
+  "passed": true,
+  "simulated": false
+}
+```
+
+`passed` is true only when the chain confirms the expected reason. A run never reports `passed: true` without a real transaction hash.
+
+## 9. Plain language messages for the UI
+
+| Block reason | Message shown to a person |
+|---|---|
+| AgentRevoked | You turned this agent off. It can no longer spend. |
+| AgentExpired | This agent's time limit has passed. |
+| AmountZero | The payment amount was zero. |
+| DuplicateKey | This payment was already made. It was not sent twice. |
+| PayeeNotAllowed | This payee is not on the approved list. |
+| PayeeNotRegistered | No one has registered this payee name. |
+| PayeeNameMismatch | The name on the invoice does not belong to this address. |
+| ExceedsPerPaymentCap | This is more than the agent may spend in one payment. |
+| ExceedsDailyBudget | The agent has used its daily budget. |
+| InsufficientBalance | The vault does not hold enough tUSD8. |
+
+## 10. File ownership
+
+| Path | Owner |
+|---|---|
+| contracts/ , foundry.toml | Account 1 |
+| engine/ , agent/ , merchant/ | Account 2 |
+| web/ , README.md , docs/diagrams/ | Account 3 |
+| docs/INTERFACES.md , docs/test-vectors.json , interface .sol files | Controller only |
+| config/addresses.json | Account 1 fills in after each deploy, by pull request |
+
+Nobody edits another account's folder. Open an issue or tell the controller.
+
+## 11. Not frozen (Tier 2 and 3)
+
+Milestone escrow, the wage stream, family roles, the swap pool and the savings vault. They must be separate contracts that use the vault only through the frozen interface. Nothing in Tier 2 or 3 may add or change a function on `AllowanceVault`. Tier 2 starts only after Tier 1 passes the daily integration test.
+
+## 12. Technical unknowns (verify early, report in the 5 line report)
+
+| Unknown | Why it matters | How to settle it |
+|---|---|---|
+| EVM version | QDay's public repos are forks of Polygon zkEVM. Newer Solidity defaults can emit opcodes some zkEVM chains reject | Compile with `evm_version = "paris"` and deploy a trivial contract first. Switch only if the chain accepts more |
+| Contract verification | The DoraHacks page asks for verified source code | After the first deploy, try `forge verify-contract` with the Blockscout verifier against the explorer. Report the exact result |
+| Gas price and limits | Replacement fees and gas estimates differ per chain | Read `eth_gasPrice` and send a test transaction. Record the real numbers for the gas table |
+| Faucet amounts | The faucet page says 5 tQDAY per 24 hours. It does not say it gives tUSD8 | The controller and owner test it. We do not assume tUSD8 is claimable |
+| Paymaster and ERC-4337 | A `demo-paymaster` repo exists in the QDay GitHub org. We have not confirmed anything is deployed | Not used in Tier 1. Say "not integrated" in the README until proven |
+| ERC-8004 on Aevum | Decides whether an adapter is worth building | Owner runs one check from his own machine. Until confirmed, we use our registry |
+| RPC from builder sandboxes | A builder account may be unable to reach the testnet RPC | First session: each account runs one `eth_chainId` call and reports. Deploys and live tests then run on the owner's machine |
+
+## 13. Changelog
+
+- 1.0 (2026-11-17): first frozen version.
+- 1.1 (2026-11-18): project renamed from Steward to Parapet in text. No interface change. Added `docs/TASKS.md` and git rules.

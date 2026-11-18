@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "network": {
+    "name": "QDay Aevum Testnet",
+    "chainId": 44005,
+    "rpc": "https://rpc-test.qday.info",
+    "ws": "wss://rpc-test.qday.info",
+    "explorer": "https://explorer-test.qday.info",
+    "nativeSymbol": "tQDAY"
+  },
+  "contracts": {
+    "tUSD8": {
+      "address": "0x456569838f1d43009A91ebA4263147Afd7233483",
+      "decimals": 6,
+      "note": "Organiser token, EIP-1967 proxy, source not verified on the explorer. Never assume extra functions."
+    },
+    "PayeeRegistry": {
+      "address": null,
+      "deployBlock": null
+    },
+    "AllowanceVault": {
+      "address": null,
+      "deployBlock": null
+    }
+  },
+  "interfaceVersion": "1.0"
+}

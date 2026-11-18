@@ -1,0 +1,27 @@
+# Secrets. Never commit these.
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+keystore/
+*.keystore
+secrets/
+
+# Node
+node_modules/
+npm-debug.log*
+dist/
+coverage/
+
+# Foundry
+out/
+cache/
+broadcast/
+lib/
+
+# Editors and OS
+.DS_Store
+.vscode/
+.idea/
+*.log

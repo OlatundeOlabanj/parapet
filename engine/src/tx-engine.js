@@ -8,6 +8,10 @@
 //    the same bytes (same hash) and never builds a second transaction for the same payment
 //  - a stuck transaction is replaced at the same nonce with fees at least 12 percent higher
 //  - a mined transaction is not a payment: the result comes from the vault event and getReceipt
+//  - exactly once: before sending any NEW transaction, and after any ambiguous result (timeout,
+//    dropped connection), the engine reads getReceipt(receiptIdFor(owner, key)) and adopts what is
+//    there instead of sending. The vault blocks a reused key as DuplicateKey, so the contract is the
+//    final guard if two engines ever race. Same-nonce gas replacements are exempt from the lookup.
 import { Transaction, ZeroHash, getAddress } from 'ethers';
 import { NonceManager } from './nonce-manager.js';
 import { asBytes32, idempotencyKeyFor, reasonHash as hashReason } from './keys.js';
@@ -52,9 +56,11 @@ export class TxEngine {
   // ------------------------------------------------------------------ public api
 
   /** Validates and queues one payment. Returns at once with state created. */
-  async submit(input) {
+  async submit(input, opts = {}) {
     const norm = this.normalizeInput(input);
-    const id = norm.idempotencyKey;
+    // opts.recordId and opts.bypassExactlyOnce exist only for the red team replay attack, which must
+    // send the same idempotency key a second time to show the contract refusing it.
+    const id = opts.recordId ?? norm.idempotencyKey;
     const existing = this.store.get('payments', id);
     if (existing) {
       const same = this.sameParams(existing, norm);
@@ -66,10 +72,10 @@ export class TxEngine {
       if (existing.state === 'failed' || (blocked && !same)) {
         // A blocked payment does not consume the key, so a corrected retry with the same key is allowed.
         const prev = { state: existing.state, paymentStatus: existing.paymentStatus, blockReason: existing.blockReason, error: existing.error ?? null, attempts: existing.attempts.length };
-        const rec = this.newRecord(norm);
+        const rec = this.newRecord(norm, opts, id);
         rec.previous = [...(existing.previous ?? []), prev];
         this.store.put('payments', id, rec);
-        const snap = { idempotencyKey: id, receiptId: rec.receiptId, state: 'created' };
+        const snap = { idempotencyKey: rec.idempotencyKey, receiptId: rec.receiptId, state: 'created' };
         this._start(id);
         return snap;
       }
@@ -79,9 +85,9 @@ export class TxEngine {
         { status: 409 },
       );
     }
-    const rec = this.newRecord(norm);
+    const rec = this.newRecord(norm, opts, id);
     this.store.put('payments', id, rec);
-    const snap = { idempotencyKey: id, receiptId: rec.receiptId, state: 'created' };
+    const snap = { idempotencyKey: rec.idempotencyKey, receiptId: rec.receiptId, state: 'created' };
     this._start(id);
     return snap;
   }
@@ -110,7 +116,7 @@ export class TxEngine {
     let n = 0;
     for (const rec of this.store.all('payments')) {
       if (!TERMINAL.has(rec.state)) {
-        this._start(rec.idempotencyKey);
+        this._start(rec.recordId ?? rec.idempotencyKey);
         n += 1;
       }
     }
@@ -128,6 +134,7 @@ export class TxEngine {
       simulatedFailures: rec.simulatedFailures,
     };
     if (rec.error) v.error = rec.error;
+    if (rec.adopted) v.adopted = true;
     return v;
   }
 
@@ -209,10 +216,13 @@ export class TxEngine {
     );
   }
 
-  newRecord(n) {
+  newRecord(n, opts = {}, recordId = n.idempotencyKey) {
     const t = this.clock.now();
     return {
       ...n,
+      recordId,
+      bypassExactlyOnce: Boolean(opts.bypassExactlyOnce),
+      adopted: false,
       agent: this.agent,
       receiptId: this.vault.receiptIdFor(n.owner, n.idempotencyKey),
       state: 'created',
@@ -234,18 +244,26 @@ export class TxEngine {
     rec.state = state;
     rec.updatedAt = this.clock.now();
     rec.transitions.push({ state, at: nowSeconds(this.clock) });
-    this.store.put('payments', rec.idempotencyKey, rec);
+    this.store.put('payments', rec.recordId, rec);
   }
 
   _save(rec) {
     rec.updatedAt = this.clock.now();
-    this.store.put('payments', rec.idempotencyKey, rec);
+    this.store.put('payments', rec.recordId, rec);
   }
 
   _fail(rec, e) {
-    rec.error = e instanceof AppError ? e.message : `Unexpected error: ${e?.message ?? String(e)}`;
-    rec.errorCode = e instanceof AppError ? e.code : 'engine_error';
-    this.log('payment failed', rec.idempotencyKey, rec.errorCode);
+    if (e instanceof AppError) {
+      rec.error = e.message;
+      rec.errorCode = e.code;
+    } else if (isNetworkError(e)) {
+      rec.error = 'The RPC could not be reached. The payment may or may not have been sent. Look it up by its receipt id before trying again.';
+      rec.errorCode = 'rpc_unreachable';
+    } else {
+      rec.error = `Unexpected error: ${e?.message ?? String(e)}`;
+      rec.errorCode = 'engine_error';
+    }
+    this.log('payment failed', rec.recordId, rec.errorCode);
     this._setState(rec, 'failed');
     this._save(rec);
   }
@@ -268,15 +286,61 @@ export class TxEngine {
   async _drive(rec) {
     let attempt = this._liveAttempt(rec);
     for (;;) {
-      if (!attempt) attempt = await this._newAttempt(rec);
-      if (attempt.state === 'signed') await this._broadcast(rec, attempt);
+      if (!attempt) {
+        // About to build a NEW transaction: look for the payment on chain first.
+        if (await this._adoptIfOnChain(rec)) return;
+        attempt = await this._newAttempt(rec);
+      } else if (attempt.state === 'signed' && this._firstAtNonce(rec, attempt)) {
+        // Signed but possibly never sent (crash between sign and send): same rule, look first.
+        if (await this._adoptIfOnChain(rec)) return;
+      }
+      if (attempt.state === 'signed') {
+        if ((await this._broadcast(rec, attempt)) === 'adopted') return;
+      }
       const out = await this._waitForMining(rec, attempt);
       if (out.mined) {
         await this._finalize(rec, out.attempt, out.receipt);
         return;
       }
       attempt = await this._replace(rec, attempt);
+      if (attempt === 'adopted') return;
     }
+  }
+
+  _firstAtNonce(rec, attempt) {
+    return rec.attempts.filter((a) => a.nonce === attempt.nonce).length === 1;
+  }
+
+  /**
+   * Exactly once. Reads getReceipt(receiptIdFor(owner, key)). If the vault already holds a receipt for
+   * this key, the payment exists: adopt its status and stop. Sends nothing.
+   */
+  async _adoptIfOnChain(rec) {
+    if (rec.bypassExactlyOnce) return false;
+    const r = await this._retryRead(() => this.vault.getReceipt(rec.receiptId));
+    if (r.status === 'None') return false;
+    for (const a of rec.attempts) {
+      if (a.state === 'failed') continue;
+      const tr = await this._retryRead(() => this.rpc.getTransactionReceipt(a.txHash));
+      if (tr) {
+        a.state = 'mined';
+        rec.txHash = a.txHash;
+      }
+    }
+    rec.adopted = true;
+    rec.paymentStatus = r.status; // Executed, Pending or Rejected
+    rec.blockReason = 'None';
+    this._setState(rec, 'confirmed');
+    this._save(rec);
+    this.log('adopted existing receipt', rec.recordId, r.status);
+    return true;
+  }
+
+  /** After a timeout or dropped connection: is the payment on chain, or our exact transaction known? */
+  async _resolveAmbiguity(rec, attempt) {
+    if (await this._adoptIfOnChain(rec)) return 'adopted';
+    const t = await this._retryRead(() => this.rpc.getTransaction(attempt.txHash));
+    return t ? 'known' : 'unknown';
   }
 
   _liveAttempt(rec) {
@@ -365,7 +429,7 @@ export class TxEngine {
             attempt.state = mined.txHash === attempt.txHash ? 'broadcast' : 'replaced';
             attempt.broadcastAt = this.clock.now();
             this._save(rec);
-            return;
+            return 'sent';
           }
           throw new AppError('nonce_conflict', 'Another transaction used this nonce. The payment was not sent. Submit it again.');
         }
@@ -376,9 +440,20 @@ export class TxEngine {
           throw new AppError('insufficient_gas', 'The agent key has no tQDAY to pay for gas. Nothing was sent. Fund the agent address from the faucet.');
         }
         if (/underpriced/i.test(msg) || e?.code === 'REPLACEMENT_UNDERPRICED') throw e;
-        if (isNetworkError(e) && i < this.opts.maxBroadcastRetries) {
-          await this.sleep(this.opts.pollMs);
-          continue;
+        if (isNetworkError(e)) {
+          // Ambiguous: the node may or may not have our transaction. Look before doing anything else.
+          const resolved = await this._resolveAmbiguity(rec, attempt);
+          if (resolved === 'adopted') return 'adopted';
+          if (resolved === 'known') break; // it is in the pool or mined, treat as broadcast
+          if (i < this.opts.maxBroadcastRetries) {
+            // Not known and not paid. Sending the SAME signed bytes again cannot make a second payment.
+            await this.sleep(this.opts.pollMs);
+            continue;
+          }
+          throw new AppError(
+            'rpc_unreachable',
+            'The RPC could not be reached. The payment may or may not have been sent. Look it up by its receipt id before trying again.',
+          );
         }
         throw e;
       }
@@ -387,6 +462,7 @@ export class TxEngine {
     attempt.broadcastAt = this.clock.now();
     this._setState(rec, 'broadcast');
     this._save(rec);
+    return 'sent';
   }
 
   async _anyMined(rec) {
@@ -452,7 +528,7 @@ export class TxEngine {
       const fees = prev.type === 2 ? { type: 2, maxFeePerGas: maxFee, maxPriorityFeePerGas: tip } : { type: 0, gasPrice: maxFee, maxFeePerGas: maxFee, maxPriorityFeePerGas: maxFee };
       const next = await this._sign(rec, prev.nonce, fees, gasLimit);
       try {
-        await this._broadcast(rec, next);
+        if ((await this._broadcast(rec, next)) === 'adopted') return 'adopted';
         if (next.state === 'broadcast') {
           // The replacement is accepted. Mark the older live attempts replaced.
           for (const a of sameNonce) if (LIVE.has(a.state)) a.state = 'replaced';

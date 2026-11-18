@@ -16,7 +16,7 @@ import { Transaction, ZeroHash, getAddress } from 'ethers';
 import { NonceManager } from './nonce-manager.js';
 import { asBytes32, idempotencyKeyFor, reasonHash as hashReason } from './keys.js';
 import { nameHash } from './names.js';
-import { AppError, ceilPercent, isNetworkError, isRevertError, nowSeconds } from './util.js';
+import { AppError, SimulatedFailure, ceilPercent, isNetworkError, isRevertError, nowSeconds } from './util.js';
 
 export const TERMINAL = new Set(['confirmed', 'failed']);
 const LIVE = new Set(['signed', 'broadcast', 'pending']);
@@ -37,7 +37,7 @@ export const DEFAULT_OPTIONS = {
 const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class TxEngine {
-  constructor({ rpc, wallet, vault, chainId, store, clock = { now: () => Date.now() }, sleep = realSleep, options = {}, log = () => {} }) {
+  constructor({ rpc, wallet, vault, chainId, store, clock = { now: () => Date.now() }, sleep = realSleep, options = {}, log = () => {}, chaos = null }) {
     this.rpc = rpc;
     this.wallet = wallet;
     this.agent = getAddress(wallet.address);
@@ -48,6 +48,7 @@ export class TxEngine {
     this.sleep = sleep;
     this.opts = { ...DEFAULT_OPTIONS, ...options };
     this.log = log;
+    this.chaos = chaos;
     this.nonces = new NonceManager({ rpc, address: this.agent, store });
     this.active = new Map(); // payment id -> promise
     this.counter = 0;
@@ -135,6 +136,7 @@ export class TxEngine {
     };
     if (rec.error) v.error = rec.error;
     if (rec.adopted) v.adopted = true;
+    if (rec.simulatedFailures.length > 0) v.simulated = true;
     return v;
   }
 
@@ -336,6 +338,11 @@ export class TxEngine {
     return true;
   }
 
+  _recordSimulated(rec, mode) {
+    rec.simulatedFailures.push({ mode, at: nowSeconds(this.clock), simulated: true });
+    this._save(rec);
+  }
+
   /** After a timeout or dropped connection: is the payment on chain, or our exact transaction known? */
   async _resolveAmbiguity(rec, attempt) {
     if (await this._adoptIfOnChain(rec)) return 'adopted';
@@ -415,8 +422,18 @@ export class TxEngine {
   /** Sends the stored signed bytes. Safe to call again for the same attempt: same bytes, same hash. */
   async _broadcast(rec, attempt) {
     for (let i = 0; ; i += 1) {
+      // Chaos only ever touches the first send of a payment, and records what it did as simulated.
+      const chaosMode = i === 0 && this._firstAtNonce(rec, attempt) ? this.chaos?.takeFor(rec) ?? null : null;
       try {
+        if (chaosMode === 'timeout_before_broadcast') {
+          this._recordSimulated(rec, chaosMode);
+          throw new SimulatedFailure(chaosMode); // nothing was sent
+        }
         await this.rpc.broadcast(attempt.raw);
+        if (chaosMode === 'drop_after_broadcast') {
+          this._recordSimulated(rec, chaosMode);
+          throw new SimulatedFailure(chaosMode); // it WAS sent, the engine pretends it never heard back
+        }
         break;
       } catch (e) {
         const msg = String(e?.message ?? e);

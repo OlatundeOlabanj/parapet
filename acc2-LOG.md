@@ -33,3 +33,10 @@ Running log of what was done and the real test output. Newest last.
 - Contract stays the final guard: a race between two engines ends with the second blocked as DuplicateKey (tested).
 - Failed payments resubmitted with the same key are looked up first.
 - 51 of 51 tests pass (3 consecutive runs).
+
+## T2.5 chaos switch
+
+- `engine/src/chaos.js`: modes `drop_after_broadcast` (the transaction IS sent, the engine pretends it never heard back) and `timeout_before_broadcast` (nothing sent, the engine pretends the send timed out). Applied once, on the first send of each payment.
+- Every chaos state and error carries `simulated: true`. Payments that had an injected failure carry `simulatedFailures[]` (each with `simulated: true`) and `simulated: true`.
+- This is a simulation inside our own engine. It is not a real RPC outage and the docs say so.
+- 59 of 59 tests pass.

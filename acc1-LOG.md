@@ -18,3 +18,15 @@ Compiling 2 files with Solc 0.8.26
 Solc 0.8.26 finished in 8.74ms
 Compiler run successful!
 ```
+
+## T1.2 PayeeRegistry
+
+`contracts/src/PayeeRegistry.sol`, tests in `contracts/test/PayeeRegistry.t.sol`.
+Choices not fixed by the interface: EmptyName is raised for a zero hash or an empty displayName; NotNameOwner is checked before ZeroAddress; transfer to self is allowed and harmless.
+
+```
+$ forge test --match-contract PayeeRegistryTest
+Suite result: ok. 20 passed; 0 failed; 0 skipped; finished in 54.97ms (54.49ms CPU time)
+
+Ran 1 test suite in 58.45ms (54.97ms CPU time): 20 tests passed, 0 failed, 0 skipped (20 total tests)
+```

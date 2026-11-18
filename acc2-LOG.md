@@ -17,3 +17,12 @@ Running log of what was done and the real test output. Newest last.
 
 - Added `engine/src/keys.js` (`idempotencyKeyFor`, `receiptIdFor`, `reasonHash`, `asBytes32`) and `engine/test/keys.test.js`.
 - Idempotency key, receiptId and reasonHash vectors reproduced exactly.
+
+## T2.3 transaction engine on a mock RPC
+
+- `engine/src/abi.js`: ABI for the vault and registry. `engine/test/abi.test.js` parses the two frozen `.sol` files and proves every function, event and error has an identical signature (so identical selectors and topics).
+- `engine/src/mock/*`: SIMULATED registry, vault (frozen check order) and RPC. The RPC really parses signed transactions, enforces nonce order, the 10 percent same-nonce replacement rule and base fee inclusion. Not a chain.
+- `engine/src/nonce-manager.js`, `engine/src/tx-engine.js`, `engine/src/store.js`, `engine/src/rpc.js`, `engine/src/vault.js`.
+- The signed transaction is stored before it is broadcast, so restart rebroadcasts the same bytes.
+- Tests: stuck transaction replaced (12 percent or more), twelve concurrent payments never share a nonce, restart recovers pending state (3 variants incl. file store), nonce released on gas failure, legacy gas chains, blocked and pending outcomes.
+- Real output is in the pull request. Suite ran 5 times in a row, 40 of 40 each time.

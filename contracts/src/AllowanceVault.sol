@@ -29,9 +29,6 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
     /// @dev Constructor argument was the zero address.
     error ZeroAddress();
 
-    /// @dev Temporary, only in the T1.3 and T1.4 builds. Removed in T1.5.
-    error NotImplemented();
-
     struct AgentData {
         Rules rules;
         bool exists;
@@ -163,16 +160,44 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
         }
     }
 
-    // ------------------------------------------------------------------ owner: approval queue (T1.5)
+    // ------------------------------------------------------------------ owner: approval queue
 
-    /// @dev Stub for T1.3, replaced in T1.5.
-    function approvePayment(bytes32) external pure {
-        revert NotImplemented();
+    /// @inheritdoc IAllowanceVault
+    /// @dev Re-checks steps 2 (revoked), 10 (daily budget) and 11 (balance) at approval time.
+    ///      Expiry and the per-payment cap are not re-checked, the owner is deciding now.
+    ///      Emits PaymentApproved and then PaymentExecuted so readers that only follow
+    ///      PaymentExecuted see every payment that moved tokens.
+    function approvePayment(bytes32 receiptId) external nonReentrant {
+        Receipt storage r = _receipts[receiptId];
+        if (r.status == PaymentStatus.None || r.owner != msg.sender) revert UnknownReceipt();
+        if (r.status != PaymentStatus.Pending) revert NotPending();
+
+        AgentData storage a = _agents[msg.sender][r.agent];
+        if (a.revoked) revert ApprovalBlocked(BlockReason.AgentRevoked);
+        uint256 day = block.timestamp / 1 days;
+        uint256 spent = _spent[msg.sender][r.agent][day];
+        if (spent + r.amount > a.rules.dailyBudget) revert ApprovalBlocked(BlockReason.ExceedsDailyBudget);
+        if (_balances[msg.sender] < r.amount) revert ApprovalBlocked(BlockReason.InsufficientBalance);
+
+        // Effects.
+        r.status = PaymentStatus.Executed;
+        r.executedAt = uint64(block.timestamp);
+        _spent[msg.sender][r.agent][day] = spent + r.amount;
+        _balances[msg.sender] -= r.amount;
+        emit PaymentApproved(receiptId, msg.sender);
+        emit PaymentExecuted(receiptId, msg.sender, r.agent, r.payee, r.amount, r.invoiceId, r.reasonHash);
+
+        // Interaction.
+        _token.safeTransfer(r.payee, r.amount);
     }
 
-    /// @dev Stub for T1.3, replaced in T1.5.
-    function rejectPayment(bytes32) external pure {
-        revert NotImplemented();
+    /// @inheritdoc IAllowanceVault
+    function rejectPayment(bytes32 receiptId) external {
+        Receipt storage r = _receipts[receiptId];
+        if (r.status == PaymentStatus.None || r.owner != msg.sender) revert UnknownReceipt();
+        if (r.status != PaymentStatus.Pending) revert NotPending();
+        r.status = PaymentStatus.Rejected;
+        emit PaymentRejected(receiptId, msg.sender);
     }
 
     // ------------------------------------------------------------------ views

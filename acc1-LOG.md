@@ -55,3 +55,16 @@ Suite result: ok. 41 passed; 0 failed; 0 skipped; finished in 17.06ms (16.16ms C
 Suite result: ok. 20 passed; 0 failed; 0 skipped; finished in 102.48ms (102.12ms CPU time)
 Ran 3 test suites in 129.52ms (125.18ms CPU time): 101 tests passed, 0 failed, 0 skipped (101 total tests)
 ```
+
+## T1.5 Approval queue
+
+`approvePayment` and `rejectPayment` implemented, NotImplemented stub error removed. approve re-checks revoked, daily budget, balance (in that order) and reverts ApprovalBlocked(reason); it counts against the budget of the UTC day of approval. Expiry and the per-payment cap are not re-checked (frozen text lists steps 2, 10, 11 only). approve emits PaymentApproved then PaymentExecuted. A receipt that does not exist, or belongs to another owner, reverts UnknownReceipt. 24 tests in `AllowanceVaultApproval.t.sol` including a fuzz test (1000 runs).
+
+```
+$ forge test
+Suite result: ok. 40 passed; 0 failed; 0 skipped; finished in 2.92ms (2.03ms CPU time)
+Suite result: ok. 24 passed; 0 failed; 0 skipped; finished in 452.46ms (451.94ms CPU time)
+Suite result: ok. 41 passed; 0 failed; 0 skipped; finished in 8.64ms (8.01ms CPU time)
+Suite result: ok. 20 passed; 0 failed; 0 skipped; finished in 63.89ms (63.68ms CPU time)
+Ran 4 test suites in 529.47ms (527.90ms CPU time): 125 tests passed, 0 failed, 0 skipped (125 total tests)
+```

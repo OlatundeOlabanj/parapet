@@ -382,7 +382,7 @@ The five attacks, in a fixed order. Each runs against the real vault on the test
 | Path | Owner |
 |---|---|
 | contracts/ , foundry.toml | Account 1 |
-| engine/ , agent/ , merchant/ | Account 2 |
+| engine/ , agent/ , merchant/ , sdk/ , Dockerfile , docker-compose.yml , deploy/ | Account 2 |
 | web/ , README.md , docs/diagrams/ | Account 3 |
 | docs/INTERFACES.md , docs/test-vectors.json , interface .sol files | Controller only |
 | config/addresses.json | Account 1 fills in after each deploy, by pull request |
@@ -421,3 +421,5 @@ Non-breaking clarifications. Nothing in sections 3 and 4 changed.
 - A run where the preview said blocked sends nothing: `result.receiptId` is `null` and `result.status` is `blocked_preview`.
 - `GET /api/catalog` returns `{resources:[{id,title,amount}]}`, amounts as decimal strings in tUSD8 units.
 - ERC-8004 check settled, see section 12. No adapter will be built.
+- File ownership: Account 2 also owns `sdk/`, `Dockerfile`, `docker-compose.yml`, `deploy/`. Account 3 also owns `docs/DEMO_SCRIPT.md` and `docs/SUBMISSION_CHECKLIST.md`. Account 1 owns `contracts/examples/`.
+

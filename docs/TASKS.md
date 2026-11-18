@@ -25,6 +25,7 @@ Dates are Lagos time. Today is 18 Nov. Feature freeze is Thu 3 Dec. Submission t
 | T1.7 | Deploy script reading addresses from env names only; testnet smoke test deploy of a trivial contract first (the owner runs it) | Report whether the paris target deploys on chain 44005 |
 | T1.8 | Deploy both contracts (owner runs the command), write addresses and deploy blocks into `config/addresses.json` by pull request | Addresses open on the explorer |
 | T1.9 | Try to verify both contracts on the Blockscout explorer | Exact output reported, success or failure |
+| T1.10 | Reuse kit: `contracts/README.md` gets an "Integrate Parapet in 10 minutes" section (deploy, set an agent, call pay, read receipts, error and event table), plus an `examples/` Foundry script that does it end to end. The vault must stay usable by any app, not only ours | A stranger can follow it against the mock token locally |
 
 ## Account 2: engine, agent, merchant (folders `engine/`, `agent/`, `merchant/`)
 
@@ -41,6 +42,8 @@ Dates are Lagos time. Today is 18 Nov. Feature freeze is Thu 3 Dec. Submission t
 | T2.9 | Agent runner. Language model key only from env `GROQ_API_KEY`. Injection guard is a filter only and the code says the contract is the real guard | Runs end to end against a mock vault |
 | T2.10 | Red team endpoint for the five attacks | `passed` is true only with a real transaction hash |
 | T2.11 | Point everything at the deployed testnet addresses | A live run produces a receipt on the explorer (owner runs it) |
+| T2.12 | Reusable SDK in `sdk/`: small ESM package `parapet-sdk` (ethers v6) with `normalizeName`, `nameHash`, `buildPayment`, `previewPay`, `pay`, `waitForReceipt`, `explainBlock` (the ten plain messages), typed JSDoc, `sdk/README.md` with install and 5 minute quickstart, tests | `npm test` passes; the quickstart runs against the mock; the engine imports the SDK helpers instead of duplicating them |
+| T2.13 | Live deployment: `Dockerfile` and `docker-compose.yml` for engine plus merchant (env names only, `.env.example` fake values), `deploy/DEPLOY.md` with owner commands for a free host, `GET /api/health` used as the health check | `docker compose up` runs the mock stack from a clean clone (report real output) |
 
 ## Account 3: frontend and docs (folders `web/`, `README.md`, `docs/diagrams/`)
 
@@ -59,3 +62,5 @@ Full visual spec: `docs/DESIGN.md` (it wins over this line). Design rules (all m
 | T3.8 | Red team page for five attacks with live status and explorer links | Labels anything simulated |
 | T3.9 | README a stranger can run, architecture diagram, "not tested" list, gas table with measured numbers only | A person who has never seen the project follows the README |
 | T3.10 | Switch from mock to the live contracts and engine | A live approve and a live revoke work (owner runs it) |
+| T3.11 | README as a rubric answer sheet: one heading per judging criterion in this order: Innovation and originality, Technical quality and platform integration, Safety trust and controls, Real-world utility and market potential, UX and presentation, Demo, Documentation, Ecosystem contribution. Under each: the claim, then the proof (test counts, explorer links, addresses, screenshots). Also a table "What is live / mocked / not integrated" and the roadmap (post-quantum path, ERC-4337, x402) marked as roadmap | Every claim has a link or a command that proves it |
+| T3.12 | Two demo scripts in `docs/DEMO_SCRIPT.md`: a 3 minute cut and a 5 minute cut, each ending with the red team page blocking all five attacks on the live chain. Plus `docs/SUBMISSION_CHECKLIST.md`: repo public and opens logged out, no secrets in history, verified source, addresses, live link, video link, team listed | Checklist is complete and every item is testable |

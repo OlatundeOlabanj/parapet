@@ -4,8 +4,8 @@
 set -euo pipefail
 case "${1:-}" in
   acc1) paths=(contracts foundry.toml acc1-LOG.md NEEDS_CONTROLLER.md) ;;
-  acc2) paths=(engine agent merchant acc2-LOG.md NEEDS_CONTROLLER.md) ;;
-  acc3) paths=(web README.md docs/diagrams acc3-LOG.md NEEDS_CONTROLLER.md) ;;
+  acc2) paths=(engine agent merchant sdk deploy Dockerfile docker-compose.yml acc2-LOG.md NEEDS_CONTROLLER.md) ;;
+  acc3) paths=(web README.md docs/diagrams docs/DEMO_SCRIPT.md docs/SUBMISSION_CHECKLIST.md acc3-LOG.md NEEDS_CONTROLLER.md) ;;
   *) echo "usage: bash tools/pack-outbox.sh acc1|acc2|acc3"; exit 1 ;;
 esac
 existing=()

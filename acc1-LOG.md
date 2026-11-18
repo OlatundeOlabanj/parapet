@@ -30,3 +30,15 @@ Suite result: ok. 20 passed; 0 failed; 0 skipped; finished in 54.97ms (54.49ms C
 
 Ran 1 test suite in 58.45ms (54.97ms CPU time): 20 tests passed, 0 failed, 0 skipped (20 total tests)
 ```
+
+## T1.3 AllowanceVault part 1
+
+`contracts/src/AllowanceVault.sol`: deposit, withdraw, setAgent, updateRules, revokeAgent, setPayeeAllowed, all views, previewPay. `pay`, `approvePayment`, `rejectPayment` are stubs that revert NotImplemented in this PR (the contract must be concrete for tests). Tests: `contracts/test/AllowanceVault.t.sol`, fixture `contracts/test/VaultBase.sol`, mock `contracts/test/mocks/MockERC20.sol`.
+Choices the interface leaves open: expiry blocks when now is strictly greater than expiry; setAgent on a live agent replaces its rules; setPayeeAllowed needs an existing agent; constructor rejects zero addresses with a ZeroAddress error that is not in the interface.
+The receiptId test vector from test-vectors.json passes (vault code etched at the fake vault address, chain id 44005).
+
+```
+$ forge test --match-contract AllowanceVaultTest
+Suite result: ok. 40 passed; 0 failed; 0 skipped; finished in 2.69ms (1.49ms CPU time)
+Ran 1 test suite in 4.65ms (2.69ms CPU time): 40 tests passed, 0 failed, 0 skipped (40 total tests)
+```

@@ -1,0 +1,14 @@
+{
+  "name": "parapet-web-tests",
+  "private": true,
+  "description": "Tests and screenshot tooling for web/. Not needed to run the app.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"unit/*.test.mjs\"",
+    "browser": "node browser/run.mjs"
+  },
+  "devDependencies": {
+    "ethers": "6.13.4",
+    "playwright": "1.63.0"
+  }
+}

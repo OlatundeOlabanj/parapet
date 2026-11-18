@@ -1,0 +1,47 @@
+PASS idle data-state  idle
+PASS idle word and aria  Idle / Parapet sentry, idle
+PASS idle head animation  breathe
+PASS idle eye animation  blink
+PASS idle plank hidden  0
+PASS watching data-state  watching
+PASS watching word and aria  Checking / Parapet sentry, checking
+PASS watching head animation  none
+PASS watching eye animation  blink
+PASS watching eye scans  scan
+PASS watching plank hidden  0
+PASS approved data-state  approved
+PASS approved word and aria  Paid / Parapet sentry, paid
+PASS approved head animation  nod
+PASS approved eye animation  pulse
+PASS blocked data-state  blocked
+PASS blocked word and aria  Blocked / Parapet sentry, blocked
+PASS blocked head animation  recoil
+PASS blocked eye animation  none
+PASS blocked plank shown  1
+PASS revoked data-state  revoked
+PASS revoked word and aria  Revoked / Parapet sentry, revoked
+PASS revoked head animation  none
+PASS revoked eye animation  none
+PASS revoked head sunk  matrix(1, 0, 0, 1, 0, 8)
+PASS [reduced motion] idle data-state  idle
+PASS [reduced motion] idle word and aria  Idle / Parapet sentry, idle
+PASS [reduced motion] idle no animation  none,none,none
+PASS [reduced motion] idle plank hidden  0
+PASS [reduced motion] watching data-state  watching
+PASS [reduced motion] watching word and aria  Checking / Parapet sentry, checking
+PASS [reduced motion] watching no animation  none,none,none
+PASS [reduced motion] watching plank hidden  0
+PASS [reduced motion] approved data-state  approved
+PASS [reduced motion] approved word and aria  Paid / Parapet sentry, paid
+PASS [reduced motion] approved no animation  none,none,none
+PASS [reduced motion] approved tick fully drawn  1 0px
+PASS [reduced motion] blocked data-state  blocked
+PASS [reduced motion] blocked word and aria  Blocked / Parapet sentry, blocked
+PASS [reduced motion] blocked no animation  none,none,none
+PASS [reduced motion] blocked plank shown  1
+PASS [reduced motion] revoked data-state  revoked
+PASS [reduced motion] revoked word and aria  Revoked / Parapet sentry, revoked
+PASS [reduced motion] revoked no animation  none,none,none
+PASS [reduced motion] revoked head sunk  matrix(1, 0, 0, 1, 0, 8)
+PASS no console errors
+ALL PASSED

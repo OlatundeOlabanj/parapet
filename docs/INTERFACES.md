@@ -409,3 +409,15 @@ Milestone escrow, the wage stream, family roles, the swap pool and the savings v
 
 - 1.0 (2026-11-17): first frozen version.
 - 1.1 (2026-11-18): project renamed from Steward to Parapet in text. No interface change. Added `docs/TASKS.md` and git rules.
+
+### 1.2 (controller decisions after first builder reports)
+
+Non-breaking clarifications. Nothing in sections 3 and 4 changed.
+
+- Expiry: an agent is blocked when `block.timestamp > expiry` (strictly greater). Contract and mock already agree.
+- `GET /api/health` returns `{status, chainId, blockNumber, rpcEndpoints, secondaryRpc, chaos}`. `GET /api/config` returns `{chainId, vault, registry, token, explorer, defaults}`. Account 2 implements exactly these.
+- New `GET /api/payments?owner=0x...` returns rows `{idempotencyKey, receiptId, status, reason, reasonHash, amount, payee, createdAt}`. `reason` is the plain sentence from section 9 or null. Account 2 builds it from vault events plus the engine's own log.
+- `GET /api/payee/check` when the name hash is registered to a different address: verdict `none`, plus `onChainStatus: "Mismatch"` and `lookalike` as computed. Not a match.
+- A run where the preview said blocked sends nothing: `result.receiptId` is `null` and `result.status` is `blocked_preview`.
+- `GET /api/catalog` returns `{resources:[{id,title,amount}]}`, amounts as decimal strings in tUSD8 units.
+

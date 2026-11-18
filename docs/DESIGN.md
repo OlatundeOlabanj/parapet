@@ -18,7 +18,7 @@ Goal: a calm, minimal, phone-first interface that feels like a bank's control ro
 | `--stone` | #EDEAE3 | #12161C | page background |
 | `--line` | #C9C5BB | #2A313B | 1px borders |
 | `--amber` | #FFB020 | #FFB020 | the one accent: primary button, coin, focus ring, "checking" |
-| `--ok` | #2F7D5B | #5CB890 | status dot and text for paid only |
+| `--ok` | #2A7253 | #5CB890 | status dot and text for paid only |
 | `--stop` | #B8401F | #E8734F | status dot and text for blocked or revoked only |
 
 `--ok` and `--stop` appear only as a small dot or the status word, never as a card fill. Every status is a word first. Contrast: body text 4.5:1 minimum, check both themes. Amber text on stone fails contrast, so amber is a fill or ring, text on amber is ink.
@@ -29,7 +29,7 @@ Goal: a calm, minimal, phone-first interface that feels like a bank's control ro
 - Scale: 14, 16, 20, 28, 40. Weights 400 and 600 only. Big number (balance, today's spend) at 40.
 - Spacing grid 4 px, section gap 24, page gutter 16. Max content width 520 px on phone and tablet, 960 px on desktop.
 - Radius 12 for controls and cards, 999 for pills. 1px borders, no shadows.
-- Tap targets at least 44 px. Visible focus ring (2 px amber, 2 px offset) on every control.
+- Tap targets at least 44 px. Visible focus ring on every control: 2 px amber ring, 2 px offset, plus a 1 px ink outer edge in the light theme so it reaches 3:1 (amended v1.2 after Account 3 measured 1.52:1).
 - Responsive: design at 360 px first, then 768, then 1100. Nothing scrolls sideways at any width. Desktop adds a two-column layout (status left, queue and receipts right), nothing else changes.
 
 ## 4. The character: the Sentry

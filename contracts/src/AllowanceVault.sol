@@ -115,15 +115,52 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
         emit PayeeAllowed(msg.sender, agent, payee, allowed);
     }
 
-    // ------------------------------------------------------------------ agent: pay (T1.4)
+    // ------------------------------------------------------------------ agent: pay
 
-    /// @dev Stub for T1.3, replaced in T1.4.
-    function pay(PaymentRequest calldata)
+    /// @inheritdoc IAllowanceVault
+    function pay(PaymentRequest calldata req)
         external
-        pure
-        returns (bytes32, PaymentStatus, BlockReason)
+        nonReentrant
+        returns (bytes32 receiptId, PaymentStatus status, BlockReason reason)
     {
-        revert NotImplemented();
+        address owner = req.owner;
+        address agent = msg.sender;
+        AgentData storage a = _agents[owner][agent];
+        if (!a.exists) revert UnknownAgent();
+
+        receiptId = _receiptId(owner, req.idempotencyKey);
+        (status, reason) = _evaluate(owner, agent, a, receiptId, req);
+
+        if (reason != BlockReason.None) {
+            emit PaymentBlocked(
+                owner, agent, req.idempotencyKey, req.payee, req.amount, reason, req.reasonHash
+            );
+            return (receiptId, PaymentStatus.None, reason);
+        }
+
+        // Effects first.
+        _receipts[receiptId] = Receipt({
+            owner: owner,
+            agent: agent,
+            payee: req.payee,
+            amount: req.amount,
+            status: status,
+            createdAt: uint64(block.timestamp),
+            executedAt: status == PaymentStatus.Executed ? uint64(block.timestamp) : 0,
+            payeeNameHash: req.payeeNameHash,
+            invoiceId: req.invoiceId,
+            reasonHash: req.reasonHash
+        });
+
+        if (status == PaymentStatus.Executed) {
+            _spent[owner][agent][block.timestamp / 1 days] += req.amount;
+            _balances[owner] -= req.amount;
+            emit PaymentExecuted(receiptId, owner, agent, req.payee, req.amount, req.invoiceId, req.reasonHash);
+            // Interaction last.
+            _token.safeTransfer(req.payee, req.amount);
+        } else {
+            emit PaymentQueued(receiptId, owner, agent, req.payee, req.amount, req.invoiceId, req.reasonHash);
+        }
     }
 
     // ------------------------------------------------------------------ owner: approval queue (T1.5)

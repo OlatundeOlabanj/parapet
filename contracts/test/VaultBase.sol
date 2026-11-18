@@ -34,7 +34,10 @@ abstract contract VaultBase is Test {
 
     function setUp() public virtual {
         // Noon UTC on a fixed day, so "same day" and "next day" tests are unambiguous.
-        dayStart = (1_795_000_000 / 1 days) * 1 days;
+        // Use a variable: a literal division by `1 days` is exact rational maths, not integer division.
+        uint256 base = 1_795_000_000;
+        dayStart = (base / 1 days) * 1 days;
+        assertEq(dayStart % 1 days, 0, "dayStart must be 00:00:00 UTC");
         vm.warp(dayStart + 12 hours);
 
         tok = new MockERC20();

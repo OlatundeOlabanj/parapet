@@ -42,3 +42,16 @@ $ forge test --match-contract AllowanceVaultTest
 Suite result: ok. 40 passed; 0 failed; 0 skipped; finished in 2.69ms (1.49ms CPU time)
 Ran 1 test suite in 4.65ms (2.69ms CPU time): 40 tests passed, 0 failed, 0 skipped (40 total tests)
 ```
+
+## T1.4 pay()
+
+`pay()` implemented with the frozen order (shared `_evaluate` with previewPay). 41 tests in `contracts/test/AllowanceVaultPay.t.sol`: all 10 block reasons, UnknownAgent revert, 9 order-precedence tests, key not consumed by a block, Pending moves nothing and reserves nothing, UTC day reset (exact midnight, last second, fixed not rolling, per agent), expiry boundary, receiptId vector produced by a real pay() at the vector's fake vault address on chain id 44005.
+Test fixture bug found and fixed: a literal `1_795_000_000 / 1 days` is exact rational maths in Solidity, so the first fixture did not start at 00:00 UTC. VaultBase now uses a variable and asserts alignment. (T1.3 branch still has the old fixture, it has no day-sensitive tests.)
+
+```
+$ forge test
+Suite result: ok. 40 passed; 0 failed; 0 skipped; finished in 5.64ms (4.47ms CPU time)
+Suite result: ok. 41 passed; 0 failed; 0 skipped; finished in 17.06ms (16.16ms CPU time)
+Suite result: ok. 20 passed; 0 failed; 0 skipped; finished in 102.48ms (102.12ms CPU time)
+Ran 3 test suites in 129.52ms (125.18ms CPU time): 101 tests passed, 0 failed, 0 skipped (101 total tests)
+```

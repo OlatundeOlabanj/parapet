@@ -11,6 +11,7 @@ Dates are Lagos time. Today is 18 Nov. Feature freeze is Thu 3 Dec. Submission t
 - Done means the acceptance line is true and the tests you list pass. Say so only if you ran them.
 - Stuck or out of room? Commit what you have, push it, and write the 5 line report: done, broken, next, blocked, files touched.
 - Extra features beyond Tier 1 go on a branch named `tier2/...` and are never merged until the controller says so.
+- Test money is scarce: the Discord faucet gives 5 tUSD8 once per person (organiser statement, 16 Nov). Every live demo, red team and test amount must be small (for example 0.10 to 1.00 tUSD8, daily budget 3, per-payment cap 1, approval threshold 0.50). Blocked attacks cost nothing, so use them for the red team. Never write a default amount above 1 tUSD8 in the live config.
 
 ## Account 1: contracts (folder `contracts/`)
 
@@ -44,6 +45,7 @@ Dates are Lagos time. Today is 18 Nov. Feature freeze is Thu 3 Dec. Submission t
 | T2.11 | Point everything at the deployed testnet addresses | A live run produces a receipt on the explorer (owner runs it) |
 | T2.12 | Reusable SDK in `sdk/`: small ESM package `parapet-sdk` (ethers v6) with `normalizeName`, `nameHash`, `buildPayment`, `previewPay`, `pay`, `waitForReceipt`, `explainBlock` (the ten plain messages), typed JSDoc, `sdk/README.md` with install and 5 minute quickstart, tests | `npm test` passes; the quickstart runs against the mock; the engine imports the SDK helpers instead of duplicating them |
 | T2.13 | Live deployment: `Dockerfile` and `docker-compose.yml` for engine plus merchant (env names only, `.env.example` fake values), `deploy/DEPLOY.md` with owner commands for a free host, `GET /api/health` used as the health check | `docker compose up` runs the mock stack from a clean clone (report real output) |
+| T2.14 | Proof feed: `GET /api/proof` returns the latest result of each of the five red team attacks and the last 20 receipts (executed and blocked) with transaction hashes and explorer links, read from chain events so it survives engine restarts. Also `proof/redteam-latest.json` written after every red team run | A judge can read the proof with no wallet and no login |
 
 ## Account 3: frontend and docs (folders `web/`, `README.md`, `docs/diagrams/`)
 
@@ -64,3 +66,4 @@ Full visual spec: `docs/DESIGN.md` (it wins over this line). Design rules (all m
 | T3.10 | Switch from mock to the live contracts and engine | A live approve and a live revoke work (owner runs it) |
 | T3.11 | README as a rubric answer sheet: one heading per judging criterion in this order: Innovation and originality, Technical quality and platform integration, Safety trust and controls, Real-world utility and market potential, UX and presentation, Demo, Documentation, Ecosystem contribution. Under each: the claim, then the proof (test counts, explorer links, addresses, screenshots). Also a table "What is live / mocked / not integrated" and the roadmap (post-quantum path, ERC-4337, x402) marked as roadmap | Every claim has a link or a command that proves it |
 | T3.12 | Two demo scripts in `docs/DEMO_SCRIPT.md`: a 3 minute cut and a 5 minute cut, each ending with the red team page blocking all five attacks on the live chain. Plus `docs/SUBMISSION_CHECKLIST.md`: repo public and opens logged out, no secrets in history, verified source, addresses, live link, video link, team listed | Checklist is complete and every item is testable |
+| T3.13 | Proof page `web/proof.html`: read-only, no wallet needed, opens straight from the repo URL. Shows the deployed addresses, the five attacks with their blocked transaction links, the last receipts, and a "Verify a receipt" box (paste a receipt id or key, see the on-chain record). Linked from the README top line | A stranger with no wallet can verify a blocked attack in under 60 seconds |

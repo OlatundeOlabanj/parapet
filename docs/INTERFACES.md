@@ -402,7 +402,7 @@ Milestone escrow, the wage stream, family roles, the swap pool and the savings v
 | Gas price and limits | Replacement fees and gas estimates differ per chain | Read `eth_gasPrice` and send a test transaction. Record the real numbers for the gas table |
 | Faucet amounts | The faucet page says 5 tQDAY per 24 hours. It does not say it gives tUSD8 | The controller and owner test it. We do not assume tUSD8 is claimable |
 | Paymaster and ERC-4337 | A `demo-paymaster` repo exists in the QDay GitHub org. We have not confirmed anything is deployed | Not used in Tier 1. Say "not integrated" in the README until proven |
-| ERC-8004 on Aevum | Decides whether an adapter is worth building | Owner runs one check from his own machine. Until confirmed, we use our registry |
+| ERC-8004 on Aevum | Decides whether an adapter is worth building | SETTLED 18 Nov 2026: `eth_getCode` on rpc-test.qday.info returned `0x` at both canonical Identity Registry addresses (testnet 0x8004A818BFB912233c491871b3d84c89A494BD9e, mainnet 0x8004A169FB4a3325136EB29fA0ceB6D2e539a432). Not deployed there. We use our own PayeeRegistry. Docs must say "ERC-8004 not found on Aevum testnet at the standard addresses", never claim support |
 | RPC from builder sandboxes | A builder account may be unable to reach the testnet RPC | First session: each account runs one `eth_chainId` call and reports. Deploys and live tests then run on the owner's machine |
 
 ## 13. Changelog
@@ -420,4 +420,4 @@ Non-breaking clarifications. Nothing in sections 3 and 4 changed.
 - `GET /api/payee/check` when the name hash is registered to a different address: verdict `none`, plus `onChainStatus: "Mismatch"` and `lookalike` as computed. Not a match.
 - A run where the preview said blocked sends nothing: `result.receiptId` is `null` and `result.status` is `blocked_preview`.
 - `GET /api/catalog` returns `{resources:[{id,title,amount}]}`, amounts as decimal strings in tUSD8 units.
-
+- ERC-8004 check settled, see section 12. No adapter will be built.

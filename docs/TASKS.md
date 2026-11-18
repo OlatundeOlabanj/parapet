@@ -44,10 +44,11 @@ Dates are Lagos time. Today is 18 Nov. Feature freeze is Thu 3 Dec. Submission t
 
 ## Account 3: frontend and docs (folders `web/`, `README.md`, `docs/diagrams/`)
 
-Design rules (all must hold): one accent colour `#FFB020`, ink `#12161C`, stone `#EDEAE3`. No gradients, glow, emoji or decorative blur. Inline SVG icons from one set. Cards only for items you can act on. Every status is a word first and a colour second. Footer text: Made by TJS Code. Phone first.
+Full visual spec: `docs/DESIGN.md` (it wins over this line). Design rules (all must hold): one accent colour `#FFB020`, ink `#12161C`, stone `#EDEAE3`. No gradients, glow, emoji or decorative blur. Inline SVG icons from one set. Cards only for items you can act on. Every status is a word first and a colour second. Footer text: Made by TJS Code. Phone first.
 
 | Id | Task | Acceptance |
 | --- | --- | --- |
+| T3.0 | Read `docs/DESIGN.md` and open `docs/design/sentry-reference.html`. Put the sentry in the shared template | Sentry shows all 5 states from a `data-state` attribute |
 | T3.1 | Static shell, design tokens in CSS variables, light and dark themes, no framework, ethers v6 from a pinned CDN version | Opens from `file://` or a static server with no console errors |
 | T3.2 | Mock data layer that follows INTERFACES.md exactly | Every screen works against the mock |
 | T3.3 | Home screen: balance, today's spend against budget, agent state, anything waiting | Works at 360 px width with no sideways scroll |

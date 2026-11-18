@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parapet sentry reference</title>
+<style>
+:root{--ink:#12161C;--stone:#EDEAE3;--amber:#FFB020;--bg:#EDEAE3;--fg:#12161C;--body:#12161C;--face:#EDEAE3;--line:#C9C5BB;--ok:#2F7D5B;--stop:#B8401F}
+@media (prefers-color-scheme:dark){:root{--bg:#12161C;--fg:#EDEAE3;--body:#EDEAE3;--face:#12161C;--line:#2A313B;--ok:#5CB890;--stop:#E8734F}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:24px 16px}
+main{max-width:520px;margin:0 auto}
+h1{font-size:20px;margin:0 0 4px}
+p{margin:0 0 16px;opacity:.75}
+.stage{border:1px solid var(--line);border-radius:16px;padding:24px;display:flex;flex-direction:column;align-items:center;gap:12px}
+.label{font-weight:600;font-size:18px}
+.sub{font-size:14px;opacity:.7;min-height:21px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;background:var(--fg)}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+button{font:inherit;font-size:14px;padding:10px 14px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
+button[aria-pressed=true]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+/* sentry */
+.sentry{width:160px;height:160px;overflow:visible}
+.sentry .wall{fill:var(--face);stroke:var(--body);stroke-width:2}
+.sentry .shell{fill:var(--body)}
+.sentry .slit{fill:var(--face)}
+.sentry .coin{fill:var(--amber)}
+.sentry .flag{fill:var(--amber)}
+.sentry .pole{stroke:var(--body);stroke-width:2;stroke-linecap:round}
+.sentry .plank{fill:var(--face);stroke:var(--body);stroke-width:2}
+.sentry .tick{fill:none;stroke:var(--ok);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;opacity:0;stroke-dasharray:24;stroke-dashoffset:24}
+.sentry .cross{fill:none;stroke:var(--stop);stroke-width:4;stroke-linecap:round;opacity:0}
+.sentry g{transform-box:fill-box;transform-origin:center}
+.head{transition:transform .3s cubic-bezier(.2,.7,.2,1)}
+.eye{transition:transform .3s}
+.plankg{opacity:0;transform:translateY(18px);transition:transform .22s cubic-bezier(.2,.7,.2,1),opacity .15s}
+/* idle */
+[data-state=idle] .head{animation:breathe 3.2s ease-in-out infinite}
+[data-state=idle] .eye,[data-state=watching] .eye{animation:blink 4.6s infinite}
+@keyframes breathe{50%{transform:translateY(1.5px)}}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+/* watching */
+[data-state=watching] .eyepos{animation:scan 2.6s ease-in-out infinite alternate}
+@keyframes scan{from{transform:translateX(-9px)}to{transform:translateX(9px)}}
+/* approved */
+[data-state=approved] .head{animation:nod .5s ease-out 1}
+[data-state=approved] .eye{animation:pulse .6s ease-out 1}
+[data-state=approved] .tick{opacity:1;animation:draw .45s .15s ease-out forwards}
+@keyframes nod{40%{transform:translateY(5px)}}
+@keyframes pulse{50%{transform:scale(1.35)}}
+@keyframes draw{to{stroke-dashoffset:0}}
+/* blocked */
+[data-state=blocked] .plankg{opacity:1;transform:translateY(0)}
+[data-state=blocked] .head{animation:recoil .3s ease-out 1}
+[data-state=blocked] .eye{transform:scaleY(.5)}
+[data-state=blocked] .cross{opacity:1}
+@keyframes recoil{30%{transform:translateY(3px) rotate(-2deg)}}
+/* revoked */
+[data-state=revoked] .head{transform:translateY(8px)}
+[data-state=revoked] .eye{transform:scaleY(.08)}
+[data-state=revoked] .flag{opacity:.35}
+@media (prefers-reduced-motion:reduce){
+  .sentry *,.sentry{animation:none!important;transition:none!important}
+  [data-state=approved] .tick{stroke-dashoffset:0}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>Parapet sentry</h1>
+<p>Original character. It only changes state when something real happens in the app.</p>
+<div class="stage">
+<svg class="sentry" id="s" data-state="idle" viewBox="0 0 160 160" role="img" aria-label="Parapet sentry, idle">
+  <g class="head">
+    <line class="pole" x1="80" y1="22" x2="80" y2="42"/>
+    <path class="flag" d="M80 22 L100 28 L80 34 Z"/>
+    <path class="shell" d="M34 100 V72 Q34 40 80 40 Q126 40 126 72 V100 Z"/>
+    <rect class="slit" x="48" y="64" width="64" height="22" rx="11"/>
+    <g class="eyepos"><g class="eye"><circle class="coin" cx="80" cy="75" r="8"/></g></g>
+    <path class="tick" d="M66 52 L76 60 L94 44" transform="translate(0,-2)"/>
+  </g>
+  <path class="wall" d="M14 104 H34 V94 H54 V104 H74 V94 H94 V104 H114 V94 H134 V104 H146 V150 H14 Z"/>
+  <g class="plankg"><rect class="plank" x="40" y="96" width="80" height="34" rx="4"/>
+    <path class="cross" d="M70 104 L90 122 M90 104 L70 122"/></g>
+</svg>
+<div class="label" id="label"><span class="dot"></span>Idle</div>
+<div class="sub" id="sub">Waiting. Nothing has happened yet.</div>
+</div>
+<div class="controls" id="c" role="group" aria-label="Preview states"></div>
+</main>
+<script>
+var S={
+ idle:["Idle","Waiting. Nothing has happened yet.","var(--fg)"],
+ watching:["Checking","Reading the invoice against your rules.","var(--amber)"],
+ approved:["Paid","Inside your rules. Payment sent.","var(--ok)"],
+ blocked:["Blocked","Over the daily budget. Nothing was spent.","var(--stop)"],
+ revoked:["Revoked","This agent key is switched off for good.","var(--fg)"]
+};
+var svg=document.getElementById('s'),lab=document.getElementById('label'),sub=document.getElementById('sub'),c=document.getElementById('c');
+function set(k){
+  svg.setAttribute('data-state',k);
+  svg.setAttribute('aria-label','Parapet sentry, '+S[k][0].toLowerCase());
+  lab.innerHTML='<span class="dot" style="background:'+S[k][2]+'"></span>'+S[k][0];
+  sub.textContent=S[k][1];
+  [].forEach.call(c.children,function(b){b.setAttribute('aria-pressed',b.dataset.k===k)});
+}
+Object.keys(S).forEach(function(k){
+  var b=document.createElement('button');b.textContent=S[k][0];b.dataset.k=k;
+  b.onclick=function(){set(k)};c.appendChild(b);
+});
+set('idle');
+</script>
+</body>
+</html>

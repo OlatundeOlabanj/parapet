@@ -1,0 +1,606 @@
+// Transaction engine. Takes a payment, sends it through the vault as the agent key, and tracks it
+// through the state machine of INTERFACES.md 8.4:
+//   created, signed, broadcast, pending, replaced, mined, confirmed, failed
+//
+// Safety rules implemented here:
+//  - one nonce manager per sender, so two payments never share a nonce
+//  - the signed transaction is written to the store BEFORE it is broadcast, so a restart rebroadcasts
+//    the same bytes (same hash) and never builds a second transaction for the same payment
+//  - a stuck transaction is replaced at the same nonce with fees at least 12 percent higher
+//  - a mined transaction is not a payment: the result comes from the vault event and getReceipt
+//  - exactly once: before sending any NEW transaction, and after any ambiguous result (timeout,
+//    dropped connection), the engine reads getReceipt(receiptIdFor(owner, key)) and adopts what is
+//    there instead of sending. The vault blocks a reused key as DuplicateKey, so the contract is the
+//    final guard if two engines ever race. Same-nonce gas replacements are exempt from the lookup.
+import { Transaction, ZeroHash, getAddress } from 'ethers';
+import { NonceManager } from './nonce-manager.js';
+import { asBytes32, idempotencyKeyFor, reasonHash as hashReason } from './keys.js';
+import { nameHash } from './names.js';
+import { AppError, SimulatedFailure, ceilPercent, isNetworkError, isRevertError, nowSeconds } from './util.js';
+
+export const TERMINAL = new Set(['confirmed', 'failed']);
+const LIVE = new Set(['signed', 'broadcast', 'pending']);
+const MAX_U128 = (1n << 128n) - 1n;
+
+export const DEFAULT_OPTIONS = {
+  pollMs: 2000,
+  stuckAfterMs: 30_000,
+  maxReplacements: 5,
+  giveUpAfterMs: 15 * 60_000,
+  confirmations: 1,
+  bumpPercent: 12,
+  gasBufferPercent: 120,
+  maxBroadcastRetries: 5,
+  maxReadFailures: 8,
+};
+
+const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export class TxEngine {
+  constructor({ rpc, wallet, vault, chainId, store, clock = { now: () => Date.now() }, sleep = realSleep, options = {}, log = () => {}, chaos = null }) {
+    this.rpc = rpc;
+    this.wallet = wallet;
+    this.agent = getAddress(wallet.address);
+    this.vault = vault;
+    this.chainId = BigInt(chainId);
+    this.store = store;
+    this.clock = clock;
+    this.sleep = sleep;
+    this.opts = { ...DEFAULT_OPTIONS, ...options };
+    this.log = log;
+    this.chaos = chaos;
+    this.nonces = new NonceManager({ rpc, address: this.agent, store });
+    this.active = new Map(); // payment id -> promise
+    this.counter = 0;
+  }
+
+  // ------------------------------------------------------------------ public api
+
+  /** Validates and queues one payment. Returns at once with state created. */
+  async submit(input, opts = {}) {
+    const norm = this.normalizeInput(input);
+    // opts.recordId and opts.bypassExactlyOnce exist only for the red team replay attack, which must
+    // send the same idempotency key a second time to show the contract refusing it.
+    const id = opts.recordId ?? norm.idempotencyKey;
+    const existing = this.store.get('payments', id);
+    if (existing) {
+      const same = this.sameParams(existing, norm);
+      const blocked = existing.state === 'confirmed' && existing.paymentStatus === 'Blocked';
+      if (same && !(existing.state === 'failed')) {
+        if (!TERMINAL.has(existing.state)) this._start(id);
+        return this.view(existing);
+      }
+      if (existing.state === 'failed' || (blocked && !same)) {
+        // A blocked payment does not consume the key, so a corrected retry with the same key is allowed.
+        const prev = { state: existing.state, paymentStatus: existing.paymentStatus, blockReason: existing.blockReason, error: existing.error ?? null, attempts: existing.attempts.length };
+        const rec = this.newRecord(norm, opts, id);
+        rec.previous = [...(existing.previous ?? []), prev];
+        this.store.put('payments', id, rec);
+        const snap = { idempotencyKey: rec.idempotencyKey, receiptId: rec.receiptId, state: 'created' };
+        this._start(id);
+        return snap;
+      }
+      throw new AppError(
+        'idempotency_conflict',
+        'This idempotency key was already used for a different payment. Use a new key for a different payment.',
+        { status: 409 },
+      );
+    }
+    const rec = this.newRecord(norm, opts, id);
+    this.store.put('payments', id, rec);
+    const snap = { idempotencyKey: rec.idempotencyKey, receiptId: rec.receiptId, state: 'created' };
+    this._start(id);
+    return snap;
+  }
+
+  get(idempotencyKey) {
+    const rec = this.store.get('payments', String(idempotencyKey).toLowerCase());
+    return rec ? this.view(rec) : null;
+  }
+
+  /** Resolves with the public view when the payment is confirmed or failed. */
+  async waitFor(idempotencyKey) {
+    const id = String(idempotencyKey).toLowerCase();
+    const p = this.active.get(id);
+    if (p) await p;
+    const rec = this.store.get('payments', id);
+    return rec ? this.view(rec) : null;
+  }
+
+  /** Waits until every running payment has settled. For tests and shutdown. */
+  async idle() {
+    while (this.active.size > 0) await Promise.allSettled([...this.active.values()]);
+  }
+
+  /** After a restart: resume every payment that is not confirmed or failed. */
+  async recover() {
+    let n = 0;
+    for (const rec of this.store.all('payments')) {
+      if (!TERMINAL.has(rec.state)) {
+        this._start(rec.recordId ?? rec.idempotencyKey);
+        n += 1;
+      }
+    }
+    return n;
+  }
+
+  view(rec) {
+    const v = {
+      idempotencyKey: rec.idempotencyKey,
+      receiptId: rec.receiptId,
+      state: rec.state,
+      paymentStatus: rec.paymentStatus,
+      blockReason: rec.blockReason,
+      attempts: rec.attempts.map((a) => ({ txHash: a.txHash, nonce: a.nonce, maxFeePerGas: a.maxFeePerGas, state: a.state })),
+      simulatedFailures: rec.simulatedFailures,
+    };
+    if (rec.error) v.error = rec.error;
+    if (rec.adopted) v.adopted = true;
+    if (rec.simulatedFailures.length > 0) v.simulated = true;
+    return v;
+  }
+
+  // ------------------------------------------------------------------ records
+
+  normalizeInput(input) {
+    if (!input || typeof input !== 'object') throw new AppError('invalid_request', 'Body must be a JSON object.');
+    const addr = (v, label) => {
+      try {
+        if (typeof v !== 'string') throw new Error('x');
+        return getAddress(v.toLowerCase());
+      } catch {
+        throw new AppError('invalid_request', `${label} must be a valid address.`);
+      }
+    };
+    const owner = addr(input.owner, 'owner');
+    const payee = addr(input.payee, 'payee');
+    let amount;
+    try {
+      if (typeof input.amount !== 'string' || !/^\d+$/.test(input.amount)) throw new Error('x');
+      amount = BigInt(input.amount);
+    } catch {
+      throw new AppError('invalid_request', 'amount must be a string of base units, for example "250000".');
+    }
+    if (amount > MAX_U128) throw new AppError('invalid_request', 'amount is larger than uint128.');
+    if (typeof input.payeeName !== 'string' || input.payeeName.trim() === '') {
+      throw new AppError('invalid_request', 'payeeName is required, it is hashed into payeeNameHash.');
+    }
+    let payeeNameHash;
+    try {
+      payeeNameHash = nameHash(input.payeeName);
+    } catch {
+      throw new AppError('invalid_request', 'payeeName is empty after normalisation.');
+    }
+    let invoiceId = ZeroHash;
+    if (input.invoiceId !== undefined && input.invoiceId !== null) {
+      try {
+        invoiceId = asBytes32(input.invoiceId, 'invoiceId');
+      } catch {
+        throw new AppError('invalid_request', 'invoiceId must be 0x plus 64 hex characters.');
+      }
+    }
+    const reason = input.reason === undefined ? '' : input.reason;
+    if (typeof reason !== 'string') throw new AppError('invalid_request', 'reason must be a string.');
+    let idempotencyKey;
+    if (input.idempotencyKey !== undefined && input.idempotencyKey !== null) {
+      try {
+        idempotencyKey = asBytes32(input.idempotencyKey, 'idempotencyKey');
+      } catch {
+        throw new AppError('invalid_request', 'idempotencyKey must be 0x plus 64 hex characters.');
+      }
+    } else {
+      // No key given: derive a fresh one for this logical payment. It is returned to the caller,
+      // who can use it to look the payment up. Resubmitting without a key makes a new payment.
+      this.counter += 1;
+      idempotencyKey = idempotencyKeyFor(`adhoc-${this.clock.now()}-${this.counter}-${Math.random().toString(16).slice(2, 10)}`, 'pay');
+    }
+    return {
+      idempotencyKey,
+      owner,
+      payee,
+      amount: amount.toString(),
+      payeeName: input.payeeName,
+      payeeNameHash,
+      invoiceId,
+      reason,
+      reasonHash: hashReason(reason),
+    };
+  }
+
+  sameParams(rec, n) {
+    return (
+      rec.owner === n.owner &&
+      rec.payee === n.payee &&
+      rec.amount === n.amount &&
+      rec.payeeNameHash === n.payeeNameHash &&
+      rec.invoiceId === n.invoiceId &&
+      rec.reasonHash === n.reasonHash
+    );
+  }
+
+  newRecord(n, opts = {}, recordId = n.idempotencyKey) {
+    const t = this.clock.now();
+    return {
+      ...n,
+      recordId,
+      bypassExactlyOnce: Boolean(opts.bypassExactlyOnce),
+      adopted: false,
+      agent: this.agent,
+      receiptId: this.vault.receiptIdFor(n.owner, n.idempotencyKey),
+      state: 'created',
+      paymentStatus: null,
+      blockReason: null,
+      attempts: [],
+      simulatedFailures: [],
+      error: null,
+      gasLimit: null,
+      createdAt: t,
+      updatedAt: t,
+      transitions: [{ state: 'created', at: nowSeconds(this.clock) }],
+      previous: [],
+    };
+  }
+
+  _setState(rec, state) {
+    if (rec.state === state) return;
+    rec.state = state;
+    rec.updatedAt = this.clock.now();
+    rec.transitions.push({ state, at: nowSeconds(this.clock) });
+    this.store.put('payments', rec.recordId, rec);
+  }
+
+  _save(rec) {
+    rec.updatedAt = this.clock.now();
+    this.store.put('payments', rec.recordId, rec);
+  }
+
+  _fail(rec, e) {
+    if (e instanceof AppError) {
+      rec.error = e.message;
+      rec.errorCode = e.code;
+    } else if (isNetworkError(e)) {
+      rec.error = 'The RPC could not be reached. The payment may or may not have been sent. Look it up by its receipt id before trying again.';
+      rec.errorCode = 'rpc_unreachable';
+    } else {
+      rec.error = `Unexpected error: ${e?.message ?? String(e)}`;
+      rec.errorCode = 'engine_error';
+    }
+    this.log('payment failed', rec.recordId, rec.errorCode);
+    this._setState(rec, 'failed');
+    this._save(rec);
+  }
+
+  // ------------------------------------------------------------------ processing
+
+  _start(id) {
+    if (this.active.has(id)) return;
+    const p = (async () => {
+      const rec = this.store.get('payments', id);
+      try {
+        await this._drive(rec);
+      } catch (e) {
+        this._fail(rec, e);
+      }
+    })().finally(() => this.active.delete(id));
+    this.active.set(id, p);
+  }
+
+  async _drive(rec) {
+    let attempt = this._liveAttempt(rec);
+    for (;;) {
+      if (!attempt) {
+        // About to build a NEW transaction: look for the payment on chain first.
+        if (await this._adoptIfOnChain(rec)) return;
+        attempt = await this._newAttempt(rec);
+      } else if (attempt.state === 'signed' && this._firstAtNonce(rec, attempt)) {
+        // Signed but possibly never sent (crash between sign and send): same rule, look first.
+        if (await this._adoptIfOnChain(rec)) return;
+      }
+      if (attempt.state === 'signed') {
+        if ((await this._broadcast(rec, attempt)) === 'adopted') return;
+      }
+      const out = await this._waitForMining(rec, attempt);
+      if (out.mined) {
+        await this._finalize(rec, out.attempt, out.receipt);
+        return;
+      }
+      attempt = await this._replace(rec, attempt);
+      if (attempt === 'adopted') return;
+    }
+  }
+
+  _firstAtNonce(rec, attempt) {
+    return rec.attempts.filter((a) => a.nonce === attempt.nonce).length === 1;
+  }
+
+  /**
+   * Exactly once. Reads getReceipt(receiptIdFor(owner, key)). If the vault already holds a receipt for
+   * this key, the payment exists: adopt its status and stop. Sends nothing.
+   */
+  async _adoptIfOnChain(rec) {
+    if (rec.bypassExactlyOnce) return false;
+    const r = await this._retryRead(() => this.vault.getReceipt(rec.receiptId));
+    if (r.status === 'None') return false;
+    for (const a of rec.attempts) {
+      if (a.state === 'failed') continue;
+      const tr = await this._retryRead(() => this.rpc.getTransactionReceipt(a.txHash));
+      if (tr) {
+        a.state = 'mined';
+        rec.txHash = a.txHash;
+      }
+    }
+    rec.adopted = true;
+    rec.paymentStatus = r.status; // Executed, Pending or Rejected
+    rec.blockReason = 'None';
+    this._setState(rec, 'confirmed');
+    this._save(rec);
+    this.log('adopted existing receipt', rec.recordId, r.status);
+    return true;
+  }
+
+  _recordSimulated(rec, mode) {
+    rec.simulatedFailures.push({ mode, at: nowSeconds(this.clock), simulated: true });
+    this._save(rec);
+  }
+
+  /** After a timeout or dropped connection: is the payment on chain, or our exact transaction known? */
+  async _resolveAmbiguity(rec, attempt) {
+    if (await this._adoptIfOnChain(rec)) return 'adopted';
+    const t = await this._retryRead(() => this.rpc.getTransaction(attempt.txHash));
+    return t ? 'known' : 'unknown';
+  }
+
+  _liveAttempt(rec) {
+    const last = rec.attempts[rec.attempts.length - 1];
+    return last && LIVE.has(last.state) ? last : null;
+  }
+
+  async _fees() {
+    const fd = await this.rpc.getFeeData();
+    if (fd.maxFeePerGas != null && fd.maxPriorityFeePerGas != null) {
+      return { type: 2, maxFeePerGas: BigInt(fd.maxFeePerGas), maxPriorityFeePerGas: BigInt(fd.maxPriorityFeePerGas) };
+    }
+    const gp = BigInt(fd.gasPrice ?? 0n);
+    if (gp <= 0n) throw new AppError('no_fee_data', 'The RPC returned no gas price.');
+    return { type: 0, gasPrice: gp, maxFeePerGas: gp, maxPriorityFeePerGas: gp };
+  }
+
+  async _gasLimit(rec) {
+    if (rec.gasLimit) return BigInt(rec.gasLimit);
+    const data = this.vault.encodePay(rec);
+    let est;
+    try {
+      est = await this.rpc.estimateGas({ from: this.agent, to: this.vault.address, data });
+    } catch (e) {
+      if (isRevertError(e)) {
+        const why = e.revert?.name ?? 'revert';
+        throw new AppError(
+          'vault_reverted',
+          `The vault refused this call before sending (${why}). This key is not set up as an agent for this owner, so nothing was sent.`,
+        );
+      }
+      throw e;
+    }
+    rec.gasLimit = ((BigInt(est) * BigInt(this.opts.gasBufferPercent)) / 100n).toString();
+    return BigInt(rec.gasLimit);
+  }
+
+  async _newAttempt(rec) {
+    const gasLimit = await this._gasLimit(rec);
+    const fees = await this._fees();
+    const nonce = await this.nonces.reserve();
+    return this._sign(rec, nonce, fees, gasLimit);
+  }
+
+  /** Signs and stores the transaction. The store write happens before any broadcast. */
+  async _sign(rec, nonce, fees, gasLimit) {
+    const data = this.vault.encodePay(rec);
+    const tx = { chainId: this.chainId, nonce, to: this.vault.address, data, value: 0n, gasLimit };
+    if (fees.type === 2) {
+      Object.assign(tx, { type: 2, maxFeePerGas: fees.maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas });
+    } else {
+      Object.assign(tx, { type: 0, gasPrice: fees.gasPrice });
+    }
+    const raw = await this.wallet.signTransaction(tx);
+    const attempt = {
+      txHash: Transaction.from(raw).hash,
+      nonce,
+      type: fees.type,
+      maxFeePerGas: fees.maxFeePerGas.toString(),
+      maxPriorityFeePerGas: fees.maxPriorityFeePerGas.toString(),
+      gasLimit: gasLimit.toString(),
+      raw,
+      state: 'signed',
+      signedAt: this.clock.now(),
+    };
+    rec.attempts.push(attempt);
+    this._setState(rec, 'signed');
+    this._save(rec);
+    return attempt;
+  }
+
+  /** Sends the stored signed bytes. Safe to call again for the same attempt: same bytes, same hash. */
+  async _broadcast(rec, attempt) {
+    for (let i = 0; ; i += 1) {
+      // Chaos only ever touches the first send of a payment, and records what it did as simulated.
+      const chaosMode = i === 0 && this._firstAtNonce(rec, attempt) ? this.chaos?.takeFor(rec) ?? null : null;
+      try {
+        if (chaosMode === 'timeout_before_broadcast') {
+          this._recordSimulated(rec, chaosMode);
+          throw new SimulatedFailure(chaosMode); // nothing was sent
+        }
+        await this.rpc.broadcast(attempt.raw);
+        if (chaosMode === 'drop_after_broadcast') {
+          this._recordSimulated(rec, chaosMode);
+          throw new SimulatedFailure(chaosMode); // it WAS sent, the engine pretends it never heard back
+        }
+        break;
+      } catch (e) {
+        const msg = String(e?.message ?? e);
+        if (/already known|known transaction/i.test(msg)) break;
+        if (/nonce too low|NONCE_EXPIRED|nonce has already been used/i.test(msg) || e?.code === 'NONCE_EXPIRED') {
+          const mined = await this._anyMined(rec);
+          if (mined) {
+            // one of our own attempts at this nonce already made it. Treat this attempt as sent so the
+            // wait loop finds the mined receipt, and never broadcast it again.
+            attempt.state = mined.txHash === attempt.txHash ? 'broadcast' : 'replaced';
+            attempt.broadcastAt = this.clock.now();
+            this._save(rec);
+            return 'sent';
+          }
+          throw new AppError('nonce_conflict', 'Another transaction used this nonce. The payment was not sent. Submit it again.');
+        }
+        if (/insufficient funds/i.test(msg) || e?.code === 'INSUFFICIENT_FUNDS') {
+          attempt.state = 'failed';
+          this._save(rec);
+          this.nonces.release(attempt.nonce);
+          throw new AppError('insufficient_gas', 'The agent key has no tQDAY to pay for gas. Nothing was sent. Fund the agent address from the faucet.');
+        }
+        if (/underpriced/i.test(msg) || e?.code === 'REPLACEMENT_UNDERPRICED') throw e;
+        if (isNetworkError(e)) {
+          // Ambiguous: the node may or may not have our transaction. Look before doing anything else.
+          const resolved = await this._resolveAmbiguity(rec, attempt);
+          if (resolved === 'adopted') return 'adopted';
+          if (resolved === 'known') break; // it is in the pool or mined, treat as broadcast
+          if (i < this.opts.maxBroadcastRetries) {
+            // Not known and not paid. Sending the SAME signed bytes again cannot make a second payment.
+            await this.sleep(this.opts.pollMs);
+            continue;
+          }
+          throw new AppError(
+            'rpc_unreachable',
+            'The RPC could not be reached. The payment may or may not have been sent. Look it up by its receipt id before trying again.',
+          );
+        }
+        throw e;
+      }
+    }
+    attempt.state = 'broadcast';
+    attempt.broadcastAt = this.clock.now();
+    this._setState(rec, 'broadcast');
+    this._save(rec);
+    return 'sent';
+  }
+
+  async _anyMined(rec) {
+    for (const a of [...rec.attempts].reverse()) {
+      if (a.state === 'failed') continue;
+      const r = await this.rpc.getTransactionReceipt(a.txHash);
+      if (r) return a;
+    }
+    return null;
+  }
+
+  /** Read with a few retries on network errors. */
+  async _retryRead(fn) {
+    let fails = 0;
+    for (;;) {
+      try {
+        return await fn();
+      } catch (e) {
+        if (!isNetworkError(e) || (fails += 1) > this.opts.maxReadFailures) throw e;
+        await this.sleep(this.opts.pollMs);
+      }
+    }
+  }
+
+  async _waitForMining(rec, attempt) {
+    for (;;) {
+      for (const a of [...rec.attempts].reverse()) {
+        if (a.state === 'failed') continue;
+        const r = await this._retryRead(() => this.rpc.getTransactionReceipt(a.txHash));
+        if (r) return { mined: true, attempt: a, receipt: r };
+      }
+      const now = this.clock.now();
+      if (now - rec.createdAt > this.opts.giveUpAfterMs) {
+        throw new AppError('gave_up', 'The payment was not mined in time. It may still be in the pool. Look it up by its receipt id before trying again.');
+      }
+      if (now - (attempt.broadcastAt ?? now) >= this.opts.stuckAfterMs) return { mined: false };
+      if (rec.state === 'broadcast') {
+        const seen = await this._retryRead(() => this.rpc.getTransaction(attempt.txHash));
+        if (seen) this._setState(rec, 'pending');
+      }
+      await this.sleep(this.opts.pollMs);
+    }
+  }
+
+  _bump(x) {
+    return ceilPercent(x, 100 + this.opts.bumpPercent);
+  }
+
+  /** Same nonce, fees at least bumpPercent (12) higher than the highest fee tried at this nonce. */
+  async _replace(rec, prev) {
+    const sameNonce = rec.attempts.filter((a) => a.nonce === prev.nonce);
+    if (sameNonce.length > this.opts.maxReplacements) {
+      throw new AppError('gave_up', `The payment stayed stuck after ${this.opts.maxReplacements} fee increases. Nothing more was sent.`);
+    }
+    const gasLimit = BigInt(prev.gasLimit);
+    let basis = sameNonce.reduce((m, a) => (BigInt(a.maxFeePerGas) > BigInt(m.maxFeePerGas) ? a : m), prev);
+    for (let tries = 0; tries < 4; tries += 1) {
+      const fresh = await this._fees();
+      let maxFee = this._bump(BigInt(basis.maxFeePerGas));
+      let tip = this._bump(BigInt(basis.maxPriorityFeePerGas));
+      if (fresh.maxFeePerGas > maxFee) maxFee = fresh.maxFeePerGas;
+      if (tip > maxFee) maxFee = tip;
+      const fees = prev.type === 2 ? { type: 2, maxFeePerGas: maxFee, maxPriorityFeePerGas: tip } : { type: 0, gasPrice: maxFee, maxFeePerGas: maxFee, maxPriorityFeePerGas: maxFee };
+      const next = await this._sign(rec, prev.nonce, fees, gasLimit);
+      try {
+        if ((await this._broadcast(rec, next)) === 'adopted') return 'adopted';
+        if (next.state === 'broadcast') {
+          // The replacement is accepted. Mark the older live attempts replaced.
+          for (const a of sameNonce) if (LIVE.has(a.state)) a.state = 'replaced';
+          this._setState(rec, 'replaced');
+          this._save(rec);
+        }
+        return next;
+      } catch (e) {
+        const underpriced = /underpriced/i.test(String(e?.message)) || e?.code === 'REPLACEMENT_UNDERPRICED';
+        if (!underpriced) throw e;
+        next.state = 'failed';
+        this._save(rec);
+        basis = next;
+      }
+    }
+    throw new AppError('replacement_rejected', 'The node kept rejecting the higher fee. Nothing more was sent.');
+  }
+
+  async _waitConfirmations(blockNumber) {
+    const need = blockNumber + this.opts.confirmations - 1;
+    for (;;) {
+      const head = await this._retryRead(() => this.rpc.getBlockNumber());
+      if (head >= need) return;
+      await this.sleep(this.opts.pollMs);
+    }
+  }
+
+  async _finalize(rec, attempt, receipt) {
+    for (const a of rec.attempts) {
+      if (a.nonce === attempt.nonce && a !== attempt && LIVE.has(a.state)) a.state = 'replaced';
+    }
+    attempt.state = 'mined';
+    this._setState(rec, 'mined');
+    this._save(rec);
+    if (Number(receipt.status) === 0) {
+      throw new AppError(
+        'tx_reverted',
+        'The transaction was mined but reverted. The vault only reverts when this key is not an agent for this owner. No payment was made.',
+      );
+    }
+    await this._waitConfirmations(Number(receipt.blockNumber));
+    const outcome = this.vault.outcomeFromLogs(receipt.logs, { receiptId: rec.receiptId, idempotencyKey: rec.idempotencyKey, owner: rec.owner });
+    if (!outcome) {
+      throw new AppError('no_payment_event', 'The transaction was mined but the vault emitted no payment event for this key.');
+    }
+    if (outcome.paymentStatus === 'Executed' || outcome.paymentStatus === 'Pending') {
+      const onChain = await this._retryRead(() => this.vault.getReceipt(rec.receiptId));
+      if (onChain.status !== outcome.paymentStatus) {
+        throw new AppError('state_mismatch', `The event says ${outcome.paymentStatus} but the vault receipt says ${onChain.status}.`);
+      }
+    }
+    rec.paymentStatus = outcome.paymentStatus;
+    rec.blockReason = outcome.blockReason;
+    rec.txHash = attempt.txHash;
+    this._setState(rec, 'confirmed');
+    this._save(rec);
+  }
+}

@@ -19,3 +19,14 @@ Real test output for each task is committed under `web/tests/results/`.
 - Test: `node web/tests/browser/sentry.mjs` checks 5 states, computed animation names, reduced motion final pose, console errors. Result: 47 PASS, 0 FAIL (`web/tests/results/t3-0-sentry.txt`).
 - Lint: `npm test` in `web/tests` checks for em dashes, en dashes, spaced double hyphens and emoji in every file this account owns.
 - Not tested: Safari and Firefox rendering. Animations only checked in headless Chromium, as DESIGN.md section 9 already says.
+
+## T3.1 Static shell (done)
+
+- `web/index.html`: skip link, header (brand, "Demo data" pill in mock mode, wallet chip, theme toggle), five-item nav (bottom bar under 768 px, top row from 768 px), main, footer "Made by TJS Code".
+- `web/css/app.css`: tokens only, no gradients, no shadows, radius 12, 44 px targets, amber focus ring, reduced motion, 520 px column and 960 px at 1100 px.
+- `web/js/config.js`: the one config file (mode, engine URL, chain, addresses). `?mode=live&vault=0x...&registry=0x...&engine=...` also works.
+- `web/js/ui.js`: one inline SVG icon set, `esc()`, toasts, confirmation sheet. `web/js/app.js`: hash router, theme toggle kept in memory only, nav state.
+- ethers 6.13.4 from jsDelivr with an SRI hash. The hash was computed from the npm tarball file. Not verified against the live CDN (not reachable from this sandbox), see "not tested".
+- Test: `node web/tests/browser/shell.mjs`: 50 checks, all pass (file:// and static server, 360/768/1100 px). Output in `web/tests/results/t3-1-shell.txt`.
+- Contrast: `node --test web/tests/unit/contrast.test.mjs`, output in `web/tests/results/t3-1-contrast.txt`. Two findings reported in NEEDS_CONTROLLER.md.
+- Not tested: the real CDN download and SRI match, Safari and Firefox, screen reader behaviour.

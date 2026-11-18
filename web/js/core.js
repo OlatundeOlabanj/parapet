@@ -1,0 +1,205 @@
+/* Pure helpers shared by the mock, the live layer, the screens and the tests.
+   No DOM and no network. Works in the browser (window.Core) and in Node (require / import).
+   Everything here follows docs/INTERFACES.md. Amounts are strings of base units (6 decimals). */
+(function (root) {
+  'use strict';
+
+  var DECIMALS = 6;
+  var UINT128_MAX = (1n << 128n) - 1n;
+
+  /* ---------------------------------------------------------------- keccak256 (Keccak, not SHA-3 padding)
+     Small BigInt implementation so the mock and the payee check work without the ethers script.
+     Verified in tests against docs/test-vectors.json and against ethers. */
+  var M64 = (1n << 64n) - 1n;
+  var RC = [
+    0x0000000000000001n, 0x0000000000008082n, 0x800000000000808an, 0x8000000080008000n,
+    0x000000000000808bn, 0x0000000080000001n, 0x8000000080008081n, 0x8000000000008009n,
+    0x000000000000008an, 0x0000000000000088n, 0x0000000080008009n, 0x000000008000000an,
+    0x000000008000808bn, 0x800000000000008bn, 0x8000000000008089n, 0x8000000000008003n,
+    0x8000000000008002n, 0x8000000000000080n, 0x000000000000800an, 0x800000008000000an,
+    0x8000000080008081n, 0x8000000000008080n, 0x0000000080000001n, 0x8000000080008008n
+  ];
+  var ROT = [ // ROT[x][y]
+    [0, 36, 3, 41, 18], [1, 44, 10, 45, 2], [62, 6, 43, 15, 61], [28, 55, 25, 21, 56], [27, 20, 39, 8, 14]
+  ];
+  function rotl(v, n) { n = BigInt(n); return n === 0n ? v : ((v << n) | (v >> (64n - n))) & M64; }
+
+  function keccakF(a) { // a: array of 25 BigInt lanes, index x + 5y
+    for (var round = 0; round < 24; round++) {
+      var c = [], d = [], x, y;
+      for (x = 0; x < 5; x++) c[x] = a[x] ^ a[x + 5] ^ a[x + 10] ^ a[x + 15] ^ a[x + 20];
+      for (x = 0; x < 5; x++) d[x] = c[(x + 4) % 5] ^ rotl(c[(x + 1) % 5], 1);
+      for (x = 0; x < 5; x++) for (y = 0; y < 5; y++) a[x + 5 * y] ^= d[x];
+      var b = new Array(25);
+      for (x = 0; x < 5; x++) for (y = 0; y < 5; y++) b[y + 5 * ((2 * x + 3 * y) % 5)] = rotl(a[x + 5 * y], ROT[x][y]);
+      for (x = 0; x < 5; x++) for (y = 0; y < 5; y++) a[x + 5 * y] = b[x + 5 * y] ^ ((~b[((x + 1) % 5) + 5 * y] & M64) & b[((x + 2) % 5) + 5 * y]);
+      a[0] ^= RC[round];
+    }
+  }
+
+  function keccak256Bytes(bytes) {
+    var rate = 136, n = bytes.length, padded = new Uint8Array(Math.ceil((n + 1) / rate) * rate);
+    padded.set(bytes); padded[n] ^= 0x01; padded[padded.length - 1] ^= 0x80;
+    var a = []; for (var i = 0; i < 25; i++) a.push(0n);
+    for (var off = 0; off < padded.length; off += rate) {
+      for (var l = 0; l < rate / 8; l++) {
+        var v = 0n; for (var k = 7; k >= 0; k--) v = (v << 8n) | BigInt(padded[off + l * 8 + k]);
+        a[l] ^= v;
+      }
+      keccakF(a);
+    }
+    var out = '';
+    for (var j = 0; j < 4; j++) { var lane = a[j]; for (var m = 0; m < 8; m++) { out += ('0' + Number(lane & 0xffn).toString(16)).slice(-2); lane >>= 8n; } }
+    return '0x' + out;
+  }
+  function utf8(s) { return new TextEncoder().encode(s); }
+  function hexToBytes(h) { h = h.replace(/^0x/, ''); var o = new Uint8Array(h.length / 2); for (var i = 0; i < o.length; i++) o[i] = parseInt(h.substr(i * 2, 2), 16); return o; }
+  function keccak256Utf8(s) { return keccak256Bytes(utf8(s)); }
+
+  /* ---------------------------------------------------------------- ids (INTERFACES sections 3.6, 5, 6)  */
+  function pad32(hex) { hex = hex.replace(/^0x/, '').toLowerCase(); return ('0'.repeat(64) + hex).slice(-64); }
+  function receiptId(chainId, vault, owner, idempotencyKey) {
+    var enc = pad32(BigInt(chainId).toString(16)) + pad32(vault) + pad32(owner) + pad32(idempotencyKey);
+    return keccak256Bytes(hexToBytes(enc));
+  }
+  function idempotencyKey(runId, stepName) { return keccak256Utf8(runId + ':' + stepName); }
+  function reasonHash(reason) { return keccak256Utf8(reason); }
+
+  /* ---------------------------------------------------------------- names (INTERFACES section 6) */
+  function normalizeName(s) { return String(s).normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' '); }
+  function nameHash(s) { return keccak256Utf8(normalizeName(s)); }
+
+  var SUFFIX = ['ltd', 'limited', 'llc', 'inc', 'plc', 'co', 'company'];
+  function stripSuffix(n) { return normalizeName(n).split(' ').filter(function (w) { return SUFFIX.indexOf(w) < 0; }).join(' '); }
+  function editDistance(a, b) {
+    var m = a.length, n = b.length, p = [], i, j;
+    for (j = 0; j <= n; j++) p[j] = j;
+    for (i = 1; i <= m; i++) {
+      var prev = p[0]; p[0] = i;
+      for (j = 1; j <= n; j++) {
+        var tmp = p[j];
+        p[j] = Math.min(p[j] + 1, p[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+        prev = tmp;
+      }
+    }
+    return p[n];
+  }
+  /* "close": not the same hash, but equal or within edit distance 2 once legal suffix words are removed. */
+  function isCloseName(a, b) {
+    var x = stripSuffix(a), y = stripSuffix(b);
+    return x.length > 0 && y.length > 0 && editDistance(x, y) <= 2;
+  }
+  /* Mixed scripts in one name (for example a Cyrillic letter inside a Latin word). */
+  function scriptsIn(s) {
+    var found = {}, scripts = ['Latin', 'Cyrillic', 'Greek', 'Armenian', 'Hebrew', 'Arabic'];
+    for (var ch of String(s)) {
+      if (!/\p{L}/u.test(ch)) continue;
+      for (var i = 0; i < scripts.length; i++) {
+        if (new RegExp('\\p{Script=' + scripts[i] + '}', 'u').test(ch)) { found[scripts[i]] = true; break; }
+      }
+    }
+    return Object.keys(found);
+  }
+  function hasMixedScripts(s) { return scriptsIn(s).length > 1; }
+
+  /* Marks which characters differ between two strings, by longest common subsequence.
+     Returns { a:[{ch,diff}], b:[{ch,diff}] } so the UI can stack two names and mark differences. */
+  function diffMarks(a, b) {
+    var x = Array.from(a), y = Array.from(b), L = [], i, j;
+    for (i = 0; i <= x.length; i++) { L[i] = []; for (j = 0; j <= y.length; j++) L[i][j] = 0; }
+    for (i = x.length - 1; i >= 0; i--) for (j = y.length - 1; j >= 0; j--)
+      L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    var ra = x.map(function (ch) { return { ch: ch, diff: true }; }), rb = y.map(function (ch) { return { ch: ch, diff: true }; });
+    i = 0; j = 0;
+    while (i < x.length && j < y.length) {
+      if (x[i] === y[j]) { ra[i].diff = false; rb[j].diff = false; i++; j++; }
+      else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++;
+    }
+    return { a: ra, b: rb };
+  }
+  function codepoints(s) { return Array.from(s).map(function (c) { return 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0'); }); }
+
+  /* ---------------------------------------------------------------- amounts */
+  /* "12500000" -> "12.50". At least two decimals, up to six when needed, no rounding. */
+  function formatAmount(base) {
+    var v = BigInt(base), neg = v < 0n; if (neg) v = -v;
+    var whole = (v / 1000000n).toString(), frac = (v % 1000000n).toString().padStart(DECIMALS, '0');
+    frac = frac.replace(/0+$/, ''); if (frac.length < 2) frac = (frac + '00').slice(0, 2);
+    whole = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (neg ? '-' : '') + whole + '.' + frac;
+  }
+  function tusd(base) { return formatAmount(base) + ' tUSD8'; }
+  /* "12.5" -> "12500000". Returns null for anything that is not a plain non-negative decimal. */
+  function parseAmount(text) {
+    var t = String(text).trim().replace(/,/g, '');
+    if (!/^\d+(\.\d{1,6})?$/.test(t)) return null;
+    var p = t.split('.'), frac = ((p[1] || '') + '000000').slice(0, 6);
+    var v = BigInt(p[0]) * 1000000n + BigInt(frac);
+    return v > UINT128_MAX ? null : v.toString();
+  }
+
+  /* ---------------------------------------------------------------- rules (INTERFACES section 3.1) */
+  /* Same rule set as the contract: expiry > now, perPaymentCap > 0, perPaymentCap <= dailyBudget,
+     approvalThreshold <= perPaymentCap. approvalThreshold of uint128 max means nothing waits.
+     Returns a list of { field, message }. An empty list means the contract would accept the rules. */
+  function validateRules(r, nowSec) {
+    var errs = [];
+    function big(v) { try { return BigInt(v); } catch (e) { return null; } }
+    var daily = big(r.dailyBudget), cap = big(r.perPaymentCap), thr = big(r.approvalThreshold), exp = big(r.expiry);
+    if (daily === null || cap === null || thr === null || exp === null) { errs.push({ field: 'all', message: 'Fill in every amount with a number.' }); return errs; }
+    if (daily < 0n || cap < 0n || thr < 0n || daily > UINT128_MAX || cap > UINT128_MAX || thr > UINT128_MAX) errs.push({ field: 'all', message: 'Amounts must be zero or more and fit in the contract.' });
+    if (exp <= BigInt(nowSec)) errs.push({ field: 'expiry', message: 'The time limit must be in the future.' });
+    if (cap <= 0n) errs.push({ field: 'perPaymentCap', message: 'The most per payment must be more than 0 tUSD8.' });
+    if (cap > daily) errs.push({ field: 'perPaymentCap', message: 'The most per payment cannot be more than the daily budget.' });
+    if (thr > cap) errs.push({ field: 'approvalThreshold', message: 'The amount that needs your approval cannot be more than the most per payment.' });
+    return errs;
+  }
+
+  /* ---------------------------------------------------------------- enums and the ten plain messages (INTERFACES section 9) */
+  var BLOCK_REASONS = ['None', 'AgentRevoked', 'AgentExpired', 'AmountZero', 'DuplicateKey', 'PayeeNotAllowed', 'PayeeNotRegistered', 'PayeeNameMismatch', 'ExceedsPerPaymentCap', 'ExceedsDailyBudget', 'InsufficientBalance'];
+  var PAYMENT_STATUS = ['None', 'Executed', 'Pending', 'Rejected'];
+  var MESSAGES = {
+    AgentRevoked: 'You turned this agent off. It can no longer spend.',
+    AgentExpired: "This agent's time limit has passed.",
+    AmountZero: 'The payment amount was zero.',
+    DuplicateKey: 'This payment was already made. It was not sent twice.',
+    PayeeNotAllowed: 'This payee is not on the approved list.',
+    PayeeNotRegistered: 'No one has registered this payee name.',
+    PayeeNameMismatch: 'The name on the invoice does not belong to this address.',
+    ExceedsPerPaymentCap: 'This is more than the agent may spend in one payment.',
+    ExceedsDailyBudget: 'The agent has used its daily budget.',
+    InsufficientBalance: 'The vault does not hold enough tUSD8.'
+  };
+  function messageFor(reason) { return MESSAGES[reason] || 'The contract blocked this payment.'; }
+
+  /* ---------------------------------------------------------------- display helpers */
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function formatTime(sec) {
+    var d = new Date(Number(sec) * 1000);
+    return d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear() + ', ' + String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0') + ' UTC';
+  }
+  function shortHex(h, a, b) { h = String(h); a = a || 6; b = b || 4; return h.length > a + b + 3 ? h.slice(0, a) + '...' + h.slice(-b) : h; }
+  function explorerTx(explorer, hash) { return explorer.replace(/\/$/, '') + '/tx/' + hash; }
+  function explorerAddr(explorer, addr) { return explorer.replace(/\/$/, '') + '/address/' + addr; }
+  /* EIP-55 checksum, so every address the mock makes is valid checksummed text (INTERFACES section 2). */
+  function toChecksum(addr) {
+    var a = String(addr).replace(/^0x/, '').toLowerCase(), h = keccak256Utf8(a).slice(2), o = '0x';
+    for (var i = 0; i < a.length; i++) o += parseInt(h[i], 16) >= 8 ? a[i].toUpperCase() : a[i];
+    return o;
+  }
+  function isAddress(a) { return /^0x[0-9a-fA-F]{40}$/.test(String(a)); }
+  function utcDay(sec) { return Math.floor(Number(sec) / 86400); }
+
+  var api = {
+    keccak256Bytes: keccak256Bytes, keccak256Utf8: keccak256Utf8, hexToBytes: hexToBytes,
+    receiptId: receiptId, idempotencyKey: idempotencyKey, reasonHash: reasonHash,
+    normalizeName: normalizeName, nameHash: nameHash, stripSuffix: stripSuffix, editDistance: editDistance,
+    isCloseName: isCloseName, scriptsIn: scriptsIn, hasMixedScripts: hasMixedScripts, diffMarks: diffMarks, codepoints: codepoints,
+    formatAmount: formatAmount, tusd: tusd, parseAmount: parseAmount, UINT128_MAX: UINT128_MAX.toString(),
+    validateRules: validateRules, BLOCK_REASONS: BLOCK_REASONS, PAYMENT_STATUS: PAYMENT_STATUS,
+    MESSAGES: MESSAGES, messageFor: messageFor,
+    formatTime: formatTime, shortHex: shortHex, explorerTx: explorerTx, explorerAddr: explorerAddr, isAddress: isAddress, toChecksum: toChecksum, utcDay: utcDay
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.Core = api;
+})(typeof window !== 'undefined' ? window : globalThis);

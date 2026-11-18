@@ -1,0 +1,48 @@
+/* sentry */
+.sentry{width:160px;height:160px;overflow:visible}
+.sentry .wall{fill:var(--face);stroke:var(--body);stroke-width:2}
+.sentry .shell{fill:var(--body)}
+.sentry .slit{fill:var(--face)}
+.sentry .coin{fill:var(--amber)}
+.sentry .flag{fill:var(--amber)}
+.sentry .pole{stroke:var(--body);stroke-width:2;stroke-linecap:round}
+.sentry .plank{fill:var(--face);stroke:var(--body);stroke-width:2}
+.sentry .tick{fill:none;stroke:var(--ok);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;opacity:0;stroke-dasharray:24;stroke-dashoffset:24}
+.sentry .cross{fill:none;stroke:var(--stop);stroke-width:4;stroke-linecap:round;opacity:0}
+.sentry g{transform-box:fill-box;transform-origin:center}
+.head{transition:transform .3s cubic-bezier(.2,.7,.2,1)}
+.eye{transition:transform .3s}
+.plankg{opacity:0;transform:translateY(18px);transition:transform .22s cubic-bezier(.2,.7,.2,1),opacity .15s}
+/* idle */
+[data-state=idle] .head{animation:breathe 3.2s ease-in-out infinite}
+[data-state=idle] .eye,[data-state=watching] .eye{animation:blink 4.6s infinite}
+@keyframes breathe{50%{transform:translateY(1.5px)}}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+/* watching */
+[data-state=watching] .eyepos{animation:scan 2.6s ease-in-out infinite alternate}
+@keyframes scan{from{transform:translateX(-9px)}to{transform:translateX(9px)}}
+/* approved */
+[data-state=approved] .head{animation:nod .5s ease-out 1}
+[data-state=approved] .eye{animation:pulse .6s ease-out 1}
+[data-state=approved] .tick{opacity:1;animation:draw .45s .15s ease-out forwards}
+@keyframes nod{40%{transform:translateY(5px)}}
+@keyframes pulse{50%{transform:scale(1.35)}}
+@keyframes draw{to{stroke-dashoffset:0}}
+/* blocked */
+[data-state=blocked] .plankg{opacity:1;transform:translateY(0)}
+[data-state=blocked] .head{animation:recoil .3s ease-out 1}
+[data-state=blocked] .eye{transform:scaleY(.5)}
+[data-state=blocked] .cross{opacity:1}
+@keyframes recoil{30%{transform:translateY(3px) rotate(-2deg)}}
+/* revoked */
+[data-state=revoked] .head{transform:translateY(8px)}
+[data-state=revoked] .eye{transform:scaleY(.08)}
+[data-state=revoked] .flag{opacity:.35}
+@media (prefers-reduced-motion:reduce){
+  .sentry *,.sentry{animation:none!important;transition:none!important}
+  [data-state=approved] .tick{stroke-dashoffset:0}
+}
+
+/* size variants only, the character itself is not restyled */
+.sentry.sm{width:48px;height:48px}
+.sentry.md{width:96px;height:96px}

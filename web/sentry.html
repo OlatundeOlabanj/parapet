@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parapet sentry template</title>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/sentry.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:24px 16px}
+main{max-width:520px;margin:0 auto}
+h1{font-size:20px;margin:0 0 4px}
+p{margin:0 0 16px;color:var(--muted)}
+.stage{border:1px solid var(--line);border-radius:12px;padding:24px;display:flex;flex-direction:column;align-items:center;gap:12px}
+.label{font-weight:600;font-size:16px}
+.sub{font-size:14px;color:var(--muted);min-height:21px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+button{font:inherit;font-size:14px;padding:10px 14px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
+button[aria-pressed=true]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.sizes{display:flex;gap:16px;align-items:flex-end;margin-top:16px}
+footer{margin-top:24px;font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<h1>Parapet sentry template</h1>
+<p>Preview page for the shared template in js/sentry.js. In the app the character changes only when a real event happens. The buttons below exist for this preview only.</p>
+<div class="stage">
+  <div id="big"></div>
+  <div class="label" id="label"></div>
+  <div class="sub" id="sub"></div>
+</div>
+<div class="controls" id="c" role="group" aria-label="Preview states"></div>
+<div class="sizes" aria-label="Size variants"><div id="sm"></div><div id="md"></div></div>
+<footer>Made by TJS Code</footer>
+</main>
+<script src="js/sentry.js"></script>
+<script>
+(function () {
+  var big = document.getElementById('big'), lab = document.getElementById('label'),
+      sub = document.getElementById('sub'), c = document.getElementById('c');
+  big.innerHTML = Sentry.markup('idle');
+  document.getElementById('sm').innerHTML = Sentry.markup('blocked', 'sm');
+  document.getElementById('md').innerHTML = Sentry.markup('approved', 'md');
+  var svg = big.firstChild;
+  function show(k) {
+    Sentry.set(svg, k);
+    lab.innerHTML = Sentry.wordHtml(k);
+    sub.textContent = Sentry.STATES[k].note;
+    [].forEach.call(c.children, function (b) { b.setAttribute('aria-pressed', String(b.dataset.k === k)); });
+  }
+  Object.keys(Sentry.STATES).forEach(function (k) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.textContent = Sentry.STATES[k].word; b.dataset.k = k;
+    b.addEventListener('click', function () { show(k); });
+    c.appendChild(b);
+  });
+  show('idle');
+})();
+</script>
+</body>
+</html>

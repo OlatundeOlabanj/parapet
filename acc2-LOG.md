@@ -12,3 +12,8 @@ Running log of what was done and the real test output. Newest last.
 
 - Added `engine/src/names.js` (`normalizeName`, `nameHash`) and `engine/test/names.test.js`.
 - All five vectors in `docs/test-vectors.json` are reproduced. Output is in the pull request.
+
+## T2.2 key helpers
+
+- Added `engine/src/keys.js` (`idempotencyKeyFor`, `receiptIdFor`, `reasonHash`, `asBytes32`) and `engine/test/keys.test.js`.
+- Idempotency key, receiptId and reasonHash vectors reproduced exactly.

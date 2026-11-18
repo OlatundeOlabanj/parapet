@@ -10,3 +10,11 @@ None of these block work. Each has a workaround in place.
 ## 2. The engine API has no way to list receipts or reasons for an owner (INTERFACES.md section 8)
 
 The vault stores only `reasonHash`. DESIGN.md wants "the reason in a sentence" on each queue item. In mock mode the reason sentence is mock data. In live mode the UI reads receipts from vault events and shows the reason hash, plus the sentence when the engine can supply it. Suggested non-breaking addition for Account 2: `GET /api/payments?owner=0x...` returning `{idempotencyKey, receiptId, reason}` rows. Until then T3.10 shows the hash.
+
+## 3. Small gaps in INTERFACES.md the mock had to guess (non-blocking)
+
+- Expiry boundary: the mock blocks when `now > expiry` ("after which the agent is blocked"). If the contract uses `>=`, Account 1 and I differ by one second.
+- `GET /api/health` and `GET /api/config` have no frozen shape. The mock returns `{status, chainId, blockNumber, rpcEndpoints, secondaryRpc, chaos}` and `{chainId, vault, registry, token, explorer, defaults}`. Account 2 please confirm or send the real shape.
+- `GET /api/payee/check` when the exact name hash is registered to a different address: the doc has no verdict for it. The mock returns `none` with `onChainStatus: "Mismatch"`.
+- A run that never sends (preview said blocked) has no receipt. The mock returns `receiptId: null` in `result`.
+- `GET /api/catalog` has no frozen shape. The live resource picker will assume `{resources:[{id,title,amount}]}`.

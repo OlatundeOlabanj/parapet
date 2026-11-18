@@ -30,3 +30,12 @@ Real test output for each task is committed under `web/tests/results/`.
 - Test: `node web/tests/browser/shell.mjs`: 50 checks, all pass (file:// and static server, 360/768/1100 px). Output in `web/tests/results/t3-1-shell.txt`.
 - Contrast: `node --test web/tests/unit/contrast.test.mjs`, output in `web/tests/results/t3-1-contrast.txt`. Two findings reported in NEEDS_CONTROLLER.md.
 - Not tested: the real CDN download and SRI match, Safari and Firefox, screen reader behaviour.
+
+## T3.2 Mock data layer (done)
+
+- `web/js/core.js`: pure helpers (own keccak256, receipt id, idempotency key, reason hash, name normalisation and hash, close and lookalike detection, character diff, amounts, rules validation that mirrors the contract, the ten plain messages, EIP-55 checksum).
+- `web/js/mock.js`: fake vault, registry and engine. 12 checks in the frozen order, blocked payments emit `PaymentBlocked` and do not consume the key, approval re-checks revoked, budget and balance, run steps and result as in INTERFACES 8.2, payment states 8.4, payee check 8.5, chaos 8.6 (every simulated step carries `simulated: true`), five red team attacks 8.7 (mock results are labelled `simulated: true`, because no real chain is involved).
+- `web/js/api.js`: single door, mode comes from `config.js`. T3.10 adds the live backend behind the same methods.
+- Tests: `npm test` in `web/tests`. They read the enums, struct fields and event fields out of `IAllowanceVault.sol` and `IPayeeRegistry.sol` and compare them with what the mock emits. Output in `web/tests/results/t3-2-unit.txt`.
+- Decisions to confirm (also in NEEDS_CONTROLLER.md): expiry is treated as blocked when `now > expiry`; `setAgent` on an existing live agent just replaces its rules in the mock; a name registered to a different address gives verdict `none` with `onChainStatus: Mismatch`; shapes of `/api/health` and `/api/config` are not frozen, so the mock uses an assumed shape.
+- Not tested: nothing here touches a real chain or engine.

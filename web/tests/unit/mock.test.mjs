@@ -219,7 +219,7 @@ test('chaos switch: always simulated, and the payment still happens exactly once
     assert.equal((await M.getEvents(C.OWNER)).filter(e => e.name === 'PaymentExecuted').length, before + 1, mode + ' one payment');
     assert.ok(r.steps.filter(s => s.simulated === true).length >= 1, mode + ' steps carry simulated true');
     const p = await M.getPayment(Core.idempotencyKey(r.runId, 'step-1'));
-    assert.equal(p.state, 'confirmed'); assert.ok(p.simulatedFailures.length >= 1 && p.simulatedFailures[0].mode === mode);
+    assert.equal(p.state, 'confirmed'); assert.equal(p.finality, 'final'); assert.ok(p.simulatedFailures.length >= 1 && p.simulatedFailures[0].mode === mode);
     assert.ok(p.attempts.every(a => /^0x[0-9a-f]{64}$/.test(a.txHash) && Number.isInteger(a.nonce)));
   }
   const M = fresh(); const r = await finishRun(M, (await M.startRun({ owner: C.OWNER, resource: 'market-brief' })).runId);

@@ -1,6 +1,6 @@
 /* One door to the data. Screens call window.Api.backend and never know whether it is the mock
    or the live contracts and engine. Both implement the same methods (see js/mock.js).
-   Mode comes from js/config.js. */
+   Mode comes from config.js. */
 (function (root) {
   'use strict';
   var cfg = root.PARAPET_CONFIG;

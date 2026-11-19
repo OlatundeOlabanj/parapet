@@ -40,6 +40,7 @@ for (const w of [360, 768, 1100]) {
   let s = await status();
   check('paid run: sentry went idle > watching > approved', s.seq === 'idle>watching>approved', s.seq);
   check('paid run: result says Paid, five timeline dots done', s.run.includes('Paid') && s.tl === 'done,done,done,done,done', s.tl);
+  check('timeline uses the plain words Created, Signed, Sent, Seen, Final', (await page.evaluate(() => [...document.querySelectorAll('.tl li')].map(l => l.textContent).join())) === 'Created,Signed,Sent,Seen,Final');
   check('paid run: balance 4.00 and spent 0.90 of 3.00', s.bal === '4.00 tUSD8' && s.text.includes('0.90 of 3.00'), s.bal);
   check('paid run: newest row is Paid 0.10 tUSD8 to Acme Data Ltd', /Paid0\.10 tUSD8Acme Data Ltd/.test(s.first), s.first.slice(0, 80));
   await page.selectOption('#res', 'quarterly-dataset'); await page.click('#go'); await wait();

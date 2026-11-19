@@ -305,7 +305,7 @@
     function execRun(run, r) {
       var owner = r.owner || OWNER, hostile = !!r.hostile, inv = invoiceFor(r.resource, hostile, S.runCount);
       var key = Core.idempotencyKey(run.runId, 'step-1'), reason = 'Buying ' + (CATALOG.filter(function (x) { return x.id === inv.resource; })[0] || CATALOG[0]).title.toLowerCase() + ' for the weekly report';
-      var rid = receiptIdFor(owner, key), pay_ = { idempotencyKey: key, receiptId: rid, state: 'created', paymentStatus: null, blockReason: 'None', attempts: [], simulatedFailures: [] };
+      var rid = receiptIdFor(owner, key), pay_ = { idempotencyKey: key, receiptId: rid, state: 'created', paymentStatus: null, blockReason: 'None', attempts: [], simulatedFailures: [], finality: null };
       function step(kind, summary, extra) { var s = { at: now(), kind: kind, summary: summary }; for (var k in (extra || {})) s[k] = extra[k]; run.steps.push(s); }
       function setState(st) { pay_.state = st; }
       var chain = Promise.resolve();
@@ -352,9 +352,9 @@
         }
         S.payments[key] = pay_;
       });
-      then(function () { setState('mined'); if (run.result.paymentStatus === 'Executed' && S.chaos.mode === 'drop_after_broadcast' && S.chaos.enabled) step('wait', 'Receipt found on chain. No second payment was sent (simulated drop).', { simulated: true }); });
+      then(function () { setState('mined'); pay_.finality = 'seen'; if (run.result.paymentStatus === 'Executed' && S.chaos.mode === 'drop_after_broadcast' && S.chaos.enabled) step('wait', 'Receipt found on chain. No second payment was sent (simulated drop).', { simulated: true }); });
       then(function () {
-        setState('confirmed');
+        setState('confirmed'); pay_.finality = 'final';
         var st = run.result.paymentStatus;
         if (st === 'Executed') step('redeem', 'Merchant released the data.');
         else if (st === 'Pending') step('wait', 'Waiting for the owner to approve this payment.');

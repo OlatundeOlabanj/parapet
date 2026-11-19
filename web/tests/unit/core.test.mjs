@@ -111,3 +111,21 @@ test('EIP-55 checksum matches ethers', () => {
   }
   assert.equal(Core.toChecksum('0x456569838f1d43009a91eba4263147afd7233483'), '0x456569838f1d43009A91ebA4263147Afd7233483');
 });
+
+test('log reads are paged in chunks of at most 1,000 blocks, with no gap and no overlap', async () => {
+  const run = async (from, to, chunk) => { const calls = []; const logs = await Core.pagedLogs(async f => { calls.push([f.fromBlock, f.toBlock]); return [{ b: f.fromBlock }]; }, { address: '0x1' }, { fromBlock: from, toBlock: to, chunk }); return { calls, logs }; };
+  let r = await run(1, 1000); assert.deepEqual(r.calls, [[1, 1000]], 'exactly 1,000 blocks is one call');
+  r = await run(1, 1001); assert.deepEqual(r.calls, [[1, 1000], [1001, 1001]], '1,001 blocks is two calls');
+  r = await run(5, 5); assert.deepEqual(r.calls, [[5, 5]], 'a single block');
+  r = await run(10, 9); assert.deepEqual(r.calls, [], 'an empty range makes no call');
+  r = await run(0, 4999, 5000); assert.equal(r.calls.length, 5, 'a bigger chunk is clamped to 1,000');
+  r = await run(100, 3500, 700);
+  assert.ok(r.calls.every(([a, b]) => b - a + 1 <= 700));
+  assert.equal(r.calls[0][0], 100); assert.equal(r.calls.at(-1)[1], 3500);
+  for (let i = 1; i < r.calls.length; i++) assert.equal(r.calls[i][0], r.calls[i - 1][1] + 1, 'contiguous');
+  assert.equal(r.logs.length, r.calls.length, 'logs from every page are returned in order');
+  assert.equal(Core.MAX_LOG_RANGE, 1000);
+  await assert.rejects(Core.pagedLogs(async () => { throw new Error('rpc down'); }, {}, { fromBlock: 1, toBlock: 3 }), /rpc down/, 'an RPC error is not swallowed');
+  const filterKept = []; await Core.pagedLogs(async f => { filterKept.push(f.address + f.topics[0]); return []; }, { address: '0xA', topics: ['0xT'] }, { fromBlock: 1, toBlock: 2500 });
+  assert.deepEqual(filterKept, ['0xA0xT', '0xA0xT', '0xA0xT'], 'the filter is passed on every page');
+});

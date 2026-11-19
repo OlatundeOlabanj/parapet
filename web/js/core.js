@@ -190,7 +190,25 @@
   function isAddress(a) { return /^0x[0-9a-fA-F]{40}$/.test(String(a)); }
   function utcDay(sec) { return Math.floor(Number(sec) / 86400); }
 
+  /* ---------------------------------------------------------------- log paging (INTERFACES 1.3)
+     The Aevum RPC fails eth_getLogs above 1,000 blocks per call, so every log read goes through this.
+     getLogs(filter) is any function that returns a promise of logs. Ranges are inclusive. HTTPS polling only. */
+  var MAX_LOG_RANGE = 1000;
+  function pagedLogs(getLogs, filter, range) {
+    var size = Math.max(1, Math.min(Number(range.chunk) || MAX_LOG_RANGE, MAX_LOG_RANGE));
+    var from = Number(range.fromBlock), to = Number(range.toBlock), out = [];
+    function next(start) {
+      if (start > to) return Promise.resolve(out);
+      var end = Math.min(start + size - 1, to);
+      return Promise.resolve(getLogs(Object.assign({}, filter, { fromBlock: start, toBlock: end }))).then(function (logs) {
+        out.push.apply(out, logs); return next(end + 1);
+      });
+    }
+    return next(from);
+  }
+
   var api = {
+    MAX_LOG_RANGE: MAX_LOG_RANGE, pagedLogs: pagedLogs,
     keccak256Bytes: keccak256Bytes, keccak256Utf8: keccak256Utf8, hexToBytes: hexToBytes,
     receiptId: receiptId, idempotencyKey: idempotencyKey, reasonHash: reasonHash,
     normalizeName: normalizeName, nameHash: nameHash, stripSuffix: stripSuffix, editDistance: editDistance,

@@ -129,3 +129,10 @@ Context:
 exit code: 1
 ```
 That error is the sandbox, not the explorer. The owner's run will give the real answer.
+
+## T1.10 Reuse kit
+
+`contracts/README.md`: "Integrate Parapet in 10 minutes" (see it work, deploy, three roles, make a payment, read receipts, approve), plus reference tables for the 10 block reasons with the plain messages, reverts, events, and a list of things to know.
+`contracts/examples/`: `EndToEnd.s.sol` (Foundry script, local only, chain 31337 enforced), `ExampleToken.sol`, `run-local.sh` (one command: anvil, script, on-chain read-back), `cast-walkthrough.sh` (same flow with plain cast calls). Keys come from the public anvil mnemonic at run time, no key is written in any file.
+Run for real: the Solidity path ends with payee received 1.2, vault 3.8, spent 1.2, and `cast call` read-back 3800000. The cast path shows preview 1/0, blocked payment returns status 0 reason 8, receipts and five event types read back.
+The vault needs nothing from our engine or UI: any app that can call the interface can use it.

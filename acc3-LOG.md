@@ -107,3 +107,12 @@ Real test output for each task is committed under `web/tests/results/`.
 - Explorer links: real links in live mode, labelled demo hashes in mock mode.
 - Test: `node web/tests/browser/redteam.mjs`: 24 checks, all pass (`web/tests/results/t3-8-redteam.txt`).
 - Not tested: the five attacks on the live chain (T3.10, owner runs it), engine error shapes beyond a thrown message.
+
+## T3.8 and T3.9 notes
+
+- Merged `origin/main` into `acc3/t3-9` so the README matches the real tree (contracts, engine, agent, merchant, security docs). Merge was clean.
+- T3.9: `README.md` (what it is, a one minute no install tour, the ten plain messages, architecture, how to run each test suite with the numbers printed, live setup, gas table, a long "Not built or not tested" list), `docs/diagrams/architecture.svg` (hand drawn, numbered arrows with a legend, own background so it reads on light and dark pages), `web/tests/browser/all.mjs` (`npm run browser` runs all nine suites).
+- Followed the README in a clean clone: server answers, web unit tests 27 of 27, browser suites 299 checks, engine, agent and merchant 151 of 151 (`web/tests/results/t3-9-clean-clone.txt`).
+- Gas: only Account 1's local anvil deployment numbers are listed (264,084 and 1,901,273). Per call gas is marked not measured yet. I could not run `forge test --gas-report` here (no Foundry).
+- Not run by me: `forge test` (155 tests reported by Account 1).
+- Still open for the README: T3.11 restructures it as a rubric answer sheet, T3.13 adds the proof page link on the top line, T3.10 changes the "live mode not built" lines.

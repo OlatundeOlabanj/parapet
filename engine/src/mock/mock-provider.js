@@ -25,7 +25,9 @@ export class MockProvider {
     blockTime = 2,
     startTime = 1_795_000_000,
     legacyFees = false,
+    finalizedLag = null, // null: the finalized tag is unsupported. A number: finalized = head minus lag.
     blockTxLimit = 100,
+    maxLogRange = 1000, // eth_getLogs fails above 1,000 blocks on Aevum
   } = {}) {
     this.chainId = BigInt(chainId);
     this.baseFee = BigInt(baseFee);
@@ -33,7 +35,11 @@ export class MockProvider {
     this.blockTime = blockTime;
     this.time = startTime;
     this.legacyFees = legacyFees;
+    this.finalizedLag = finalizedLag;
     this.blockTxLimit = blockTxLimit;
+    this.maxLogRange = maxLogRange;
+    this.blockTimes = new Map(); // block number -> unix seconds
+    this.logRanges = []; // every getLogs range asked for, for assertions
     this.blockNumber = 100;
     this.registry = new MockRegistry({ address: registryAddress });
     this.vault = new MockVault({
@@ -69,6 +75,23 @@ export class MockProvider {
     if (on) this.noGas.add(getAddress(addr));
     else this.noGas.delete(getAddress(addr));
   }
+  /** Registers a name as `sender` and emits the PayeeRegistered log in a fresh block. Test convenience, no transaction. */
+  registerDirect(sender, nameHash, displayName) {
+    const events = this.registry.register(sender, nameHash, displayName);
+    this.blockNumber += 1;
+    this.time += this.blockTime;
+    this.blockTimes.set(this.blockNumber, this.time);
+    return this._emit(this.registry.address, events, `0x${'00'.repeat(31)}${this.blockNumber.toString(16).padStart(2, '0').slice(-2)}`, 0);
+  }
+
+  transferDirect(sender, nameHash, newPayee) {
+    const events = this.registry.transferName(sender, nameHash, newPayee);
+    this.blockNumber += 1;
+    this.time += this.blockTime;
+    this.blockTimes.set(this.blockNumber, this.time);
+    return this._emit(this.registry.address, events, `0x${'00'.repeat(32)}`, 0);
+  }
+
   /** The next n accepted broadcasts will sit in the pool and never be mined. */
   censorNext(n = 1) {
     this._censorNext += n;
@@ -108,6 +131,17 @@ export class MockProvider {
   async getBlockNumber() {
     this._maybeFail('getBlockNumber');
     return this.blockNumber;
+  }
+
+  async getBlock(tag = 'latest') {
+    this._maybeFail('getBlock');
+    if (tag === 'latest') return { number: this.blockNumber, timestamp: this.time };
+    if (tag === 'finalized' || tag === 'safe') {
+      if (this.finalizedLag === null) throw rpcError('invalid block tag', 'UNSUPPORTED_OPERATION');
+      return { number: Math.max(0, this.blockNumber - this.finalizedLag) };
+    }
+    const n = Number(tag);
+    return { number: n, timestamp: this.blockTimes.get(n) ?? this.time };
   }
 
   async getBalance(addr) {
@@ -267,6 +301,8 @@ export class MockProvider {
     this._maybeFail('getLogs');
     const from = filter.fromBlock === undefined || filter.fromBlock === 'earliest' ? 0 : filter.fromBlock === 'latest' ? this.blockNumber : Number(filter.fromBlock);
     const to = filter.toBlock === undefined || filter.toBlock === 'latest' ? this.blockNumber : Number(filter.toBlock);
+    if (to - from + 1 > this.maxLogRange) throw rpcError(`query exceeds max block range of ${this.maxLogRange}`, 'BAD_DATA');
+    this.logRanges.push([from, to]);
     const addrs = filter.address ? [].concat(filter.address).map((a) => getAddress(a)) : null;
     const topics = filter.topics ?? [];
     return this.logs.filter((l) => {
@@ -289,6 +325,7 @@ export class MockProvider {
   _mineOne() {
     this.blockNumber += 1;
     this.time += this.blockTime;
+    this.blockTimes.set(this.blockNumber, this.time);
     let included = 0;
     let progressed = true;
     while (progressed && included < this.blockTxLimit) {

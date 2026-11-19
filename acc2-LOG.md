@@ -40,3 +40,45 @@ Running log of what was done and the real test output. Newest last.
 - Every chaos state and error carries `simulated: true`. Payments that had an injected failure carry `simulatedFailures[]` (each with `simulated: true`) and `simulated: true`.
 - This is a simulation inside our own engine. It is not a real RPC outage and the docs say so.
 - 59 of 59 tests pass.
+
+## T2.6 merchant 402 API
+
+- `merchant/src/merchant.js`: GET `/api/data/:resource` (402 with invoice, then data on `X-Payment-Receipt`), `/api/catalog`, `/api/merchant/info`, hostile `/api/poisoned/:resource`. Plain Node http, CORS open for GET.
+- Receipt checks in the frozen order, reading `getReceipt` from the chain. All seven error codes tested (402 and 409), including check order and a parallel redeem race (exactly one wins).
+- `engine/src/eth.js` re-exports ethers so merchant and agent need no install of their own.
+- This is our own pay-then-retry flow, not the x402 standard.
+- 75 of 75 tests pass.
+
+## Sync with main (19 Nov, controller decisions 1.2 and 1.3)
+
+Main already holds my T2.1 to T2.5. Changes that touch my work:
+- 1.2: `/api/catalog` is now `{resources:[{id,title,amount}]}` with amounts as decimal tUSD8 strings. Merchant updated. Default prices are 0.25, 0.10 and 0.50 tUSD8 (test money rule: nothing above 1).
+- 1.2: expiry is blocked when `now > expiry`. My mock already did this; the real `AllowanceVault.sol` does too (read it).
+- 1.2: `/api/health`, `/api/config`, `GET /api/payments?owner=` shapes, preview-blocked run result (`receiptId: null`, `status: blocked_preview`). Used in T2.8 and T2.9.
+- 1.3: legacy (type 0) transactions by default with `eip1559` as an option, seen and final states, getLogs paged at 1000 blocks, no WebSocket. My merged T2.3 does not do the first two yet. Follow-up pull request "T2.3 follow-up" below.
+- New tasks for my account: T2.12 SDK, T2.13 Docker and deploy, T2.14 proof feed. T1.10, T3.11 and T3.12 belong to other accounts and are not touched.
+
+## T2.3 follow-up (INTERFACES 1.3): legacy tx default, seen and final
+
+- `txType` option: `legacy` (type 0, default, QDay's proven path) or `eip1559`. Replacement stays 12 percent or more in both.
+- Finality: after a transaction is mined the engine reads the vault event and sets `finality: "seen"` (state `mined`). It sets `finality: "final"` and state `confirmed` when the `finalized` block tag reaches the mined block (auto mode), otherwise after N confirmations (`confirmations`, default 2). If the tag is unsupported, or has not advanced after `finalityFallbackMs` (default 120 s), it counts confirmations instead, so a payment never hangs on an unverified tag.
+- `engine.finalityInfo()` reports which method is in use and says the finalized tag is unconfirmed. It will be shown in `/api/config`.
+- The mock RPC gained `getBlock` with a configurable finalized lag.
+- Revert message now also mentions a failing token transfer, which the real vault can cause.
+- Engine suite: 68 of 68.
+
+## T2.7 payee check
+
+- `engine/src/payee-check.js`, `engine/src/registry.js`, `engine/src/logs.js`, fuzzy helpers in `engine/src/names.js`.
+- Verdicts as in INTERFACES 8.5 and 1.2: `match`, `close`, `none`. Exact name hash registered to a different address is `none` with `onChainStatus: "Mismatch"` and the real owner in `registered`.
+- Lookalike flag: a word mixing alphabets (Latin plus Cyrillic or Greek), or a whole word written only with Latin look-alike letters. The small confusables table is not complete. The hash is the real check.
+- Registry index is built from `PayeeRegistered` and `PayeeTransferred` events, read in chunks of at most 1,000 blocks (the mock refuses bigger ranges like the real node), and incrementally after the first read.
+- Choice not in the spec: names whose stripped form is under 5 characters must be equal to count as close, so two short unrelated names are never called close.
+- Engine suite: 98 of 98.
+
+## T2.8 engine HTTP API
+
+- `engine/src/http.js` (router and server), `engine/src/vault-events.js` (incremental, paged index of vault events), `engine/src/attacks.js`, `engine/API.md`.
+- Endpoints: health, config, POST and GET payments, `GET /api/payments?owner=`, payee check, chaos, red team attacks list. Agent runs and red team run are routed to services that T2.9 and T2.10 attach; until then they return 501 `not_available`. The HTTP layer is tested with fake services for those two, and the real ones get end to end tests in their own tasks.
+- `/api/health` and `/api/config` have exactly the 1.2 shapes.
+- Engine suite: 111 of 111.

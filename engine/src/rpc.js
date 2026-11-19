@@ -6,6 +6,7 @@ import { isNetworkError } from './util.js';
 const READS = [
   'getNetwork',
   'getBlockNumber',
+  'getBlock',
   'getBalance',
   'getTransactionCount',
   'getFeeData',

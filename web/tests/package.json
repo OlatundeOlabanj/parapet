@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test \"unit/*.test.mjs\"",
-    "browser": "node browser/run.mjs"
+    "browser": "node browser/all.mjs"
   },
   "devDependencies": {
     "ethers": "6.13.4",

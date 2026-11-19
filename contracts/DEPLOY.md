@@ -1,0 +1,66 @@
+# Deploy Parapet (owner commands)
+
+Run these on your own machine. The builder sandbox cannot reach `https://rpc-test.qday.info`, so nothing here has been run against chain 44005 by a builder. A local rehearsal on anvil passed (see the T1.7 pull request).
+
+You need Foundry (`foundryup`) and a little tQDAY on the deployer address for gas (QDay faucet).
+
+## 0. One time setup
+
+```bash
+# Store the deployer key in an encrypted keystore. Paste the key when asked. Nothing goes in shell history.
+cast wallet import parapet-deployer --interactive
+
+export RPC_URL=https://rpc-test.qday.info
+export TOKEN_ADDRESS=0x456569838f1d43009A91ebA4263147Afd7233483   # tUSD8
+export DEPLOYER_ADDRESS=<the address of that key>
+
+bash contracts/install-deps.sh
+forge build
+```
+
+Check the chain and your gas balance first:
+
+```bash
+cast chain-id --rpc-url $RPC_URL          # expect 44005
+cast balance $DEPLOYER_ADDRESS --rpc-url $RPC_URL
+cast gas-price --rpc-url $RPC_URL         # note this number for the gas table
+```
+
+## 1. Smoke test deploy (do this first)
+
+Deploys a trivial contract and calls `ping()` once. It proves the `paris` target is accepted.
+
+```bash
+forge script contracts/script/SmokeDeploy.s.sol \
+  --rpc-url $RPC_URL --account parapet-deployer --sender $DEPLOYER_ADDRESS --broadcast
+```
+
+Report back: the full output, the SmokePing address, and whether the transaction shows as successful on `https://explorer-test.qday.info`.
+
+If it fails with a gas or fee error, try again with `--legacy`. If it fails with an invalid opcode style error, tell the controller. Do not change `evm_version` yourself.
+
+## 2. Real deploy (only after the smoke test passed)
+
+```bash
+WRITE_DEPLOYMENT_FILE=true forge script contracts/script/Deploy.s.sol \
+  --rpc-url $RPC_URL --account parapet-deployer --sender $DEPLOYER_ADDRESS --broadcast
+```
+
+Environment names the script reads: `TOKEN_ADDRESS` (required), `EXPECTED_CHAIN_ID` (default 44005), `WRITE_DEPLOYMENT_FILE` (optional). It refuses to run on the wrong chain or if the token address has no code.
+
+Outputs:
+
+- Console: the PayeeRegistry and AllowanceVault addresses.
+- `contracts/deployments/44005.json`: addresses (git tracked on purpose, no secrets in it).
+- `broadcast/Deploy.s.sol/44005/run-latest.json`: transactions and block numbers (git ignored).
+
+Then check on chain:
+
+```bash
+cast call <VAULT> "token()(address)" --rpc-url $RPC_URL      # equals TOKEN_ADDRESS
+cast call <VAULT> "registry()(address)" --rpc-url $RPC_URL   # equals the registry address
+```
+
+Local rehearsal gas (anvil, paris, optimizer 200): PayeeRegistry 269,219 gas, AllowanceVault 1,928,881 gas.
+
+Never commit `.env`, a keystore, or a private key. The repo only has `contracts/.env.example` with fake values.

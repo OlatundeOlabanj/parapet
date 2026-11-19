@@ -89,3 +89,14 @@ Suite result: ok. 20 passed; 0 failed; 0 skipped; finished in 65.71ms (65.41ms C
 Suite result: ok. 21 passed; 0 failed; 0 skipped; finished in 1.08s (1.08s CPU time)
 Ran 6 test suites in 6.36s (6.36s CPU time): 149 tests passed, 0 failed, 0 skipped (149 total tests)
 ```
+
+## T1.7 Deploy scripts
+
+Files: `contracts/script/SmokePing.sol`, `SmokeDeploy.s.sol` (step 1, trivial contract plus one ping), `Deploy.s.sol` (step 2, registry then vault), `contracts/DEPLOY.md` (exact owner commands), `contracts/.env.example` (fake values), `contracts/test/DeployScript.t.sol` (6 tests). foundry.toml now lets scripts write `contracts/deployments/`.
+Env names read by Deploy: TOKEN_ADDRESS (required), EXPECTED_CHAIN_ID (default 44005), WRITE_DEPLOYMENT_FILE. The signer comes from forge flags (keystore account), no private key is read or stored. The script refuses the wrong chain, a zero token and a token address with no code.
+Not run against chain 44005: the sandbox cannot reach rpc-test.qday.info. The answer to "does paris deploy on 44005" is therefore still open until the owner runs the smoke deploy.
+Local rehearsal on anvil (chain id 31337, paris): smoke deploy and ping succeeded; real deploy succeeded; PayeeRegistry 269,219 gas, AllowanceVault 1,928,881 gas; vault.token() and vault.registry() read back correct. Wrong chain and no-code token are refused.
+```
+$ forge test
+Ran 7 test suites in 6.60s (6.59s CPU time): 155 tests passed, 0 failed, 0 skipped (155 total tests)
+```

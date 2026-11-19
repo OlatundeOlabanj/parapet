@@ -38,10 +38,10 @@ The vault needs the address of the ERC-20 it holds and the registry. The deploy 
 
 ```bash
 TOKEN_ADDRESS=<your erc20> EXPECTED_CHAIN_ID=<your chain id> \
-forge script contracts/script/Deploy.s.sol --rpc-url $RPC_URL --account <keystore name> --broadcast
+forge script contracts/script/Deploy.s.sol --rpc-url $RPC_URL --account <keystore name> --legacy --broadcast
 ```
 
-For the QDay testnet follow `contracts/DEPLOY.md` (smoke test first). The token must be a normal ERC-20. Amounts are in base units, tUSD8 has 6 decimals, so 1 token is `1000000`.
+For the QDay testnet follow `contracts/DEPLOY.md` (smoke test first). The chain runs the Shanghai EVM, so the project compiles for `shanghai`; run `make -C contracts check-opcodes` before any deploy. The token must be a normal ERC-20. Amounts are in base units, tUSD8 has 6 decimals, so 1 token is `1000000`.
 
 ### 3. The three roles
 

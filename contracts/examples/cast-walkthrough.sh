@@ -10,7 +10,7 @@ DEPLOYER_KEY=$(key 0); OWNER_KEY=$(key 1); AGENT_KEY=$(key 2); PAYEE_KEY=$(key 3
 OWNER=$(cast wallet address --private-key "$OWNER_KEY"); AGENT=$(cast wallet address --private-key "$AGENT_KEY"); PAYEE=$(cast wallet address --private-key "$PAYEE_KEY")
 
 [ -d contracts/lib/openzeppelin-contracts ] || bash contracts/install-deps.sh
-anvil --chain-id 31337 --silent & ANVIL=$!; trap 'kill $ANVIL 2>/dev/null || true' EXIT
+anvil --chain-id 31337 --hardfork shanghai --silent & ANVIL=$!; trap 'kill $ANVIL 2>/dev/null || true' EXIT
 for _ in $(seq 1 30); do cast chain-id --rpc-url $RPC >/dev/null 2>&1 && break; sleep 0.5; done
 
 echo "== 1. deploy token, registry, vault"

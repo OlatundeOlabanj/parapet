@@ -4,7 +4,7 @@ pragma solidity 0.8.26;
 /// @notice Trivial contract for the first testnet deploy. Not part of Parapet.
 /// @dev It touches the same kinds of opcodes the real contracts use: an immutable, storage writes,
 ///      a mapping, an event, a custom error and keccak. If this deploys and ping() works on the
-///      chain, the paris target is accepted.
+///      chain, the shanghai target is accepted.
 contract SmokePing {
     error TooMany();
 

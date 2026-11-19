@@ -40,3 +40,11 @@ Running log of what was done and the real test output. Newest last.
 - Every chaos state and error carries `simulated: true`. Payments that had an injected failure carry `simulatedFailures[]` (each with `simulated: true`) and `simulated: true`.
 - This is a simulation inside our own engine. It is not a real RPC outage and the docs say so.
 - 59 of 59 tests pass.
+
+## T2.6 merchant 402 API
+
+- `merchant/src/merchant.js`: GET `/api/data/:resource` (402 with invoice, then data on `X-Payment-Receipt`), `/api/catalog`, `/api/merchant/info`, hostile `/api/poisoned/:resource`. Plain Node http, CORS open for GET.
+- Receipt checks in the frozen order, reading `getReceipt` from the chain. All seven error codes tested (402 and 409), including check order and a parallel redeem race (exactly one wins).
+- `engine/src/eth.js` re-exports ethers so merchant and agent need no install of their own.
+- This is our own pay-then-retry flow, not the x402 standard.
+- 75 of 75 tests pass.

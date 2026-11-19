@@ -68,3 +68,24 @@ Suite result: ok. 41 passed; 0 failed; 0 skipped; finished in 8.64ms (8.01ms CPU
 Suite result: ok. 20 passed; 0 failed; 0 skipped; finished in 63.89ms (63.68ms CPU time)
 Ran 4 test suites in 529.47ms (527.90ms CPU time): 125 tests passed, 0 failed, 0 skipped (125 total tests)
 ```
+
+## T1.6 Security tests
+
+Files: `contracts/test/Security.t.sol` (21 tests), `contracts/test/Invariants.t.sol` (3 invariants, 256 runs x depth 64), mocks `ReentrantToken.sol` (token plus attacker contract that is both owner and agent) and `OddTokens.sol` (fee on transfer, no return value, blockable or returns false).
+- Reentrancy: 10 attempts from inside the token callback (withdraw, pay, approve, deposit crossing each other). All stopped by the guard, accounting debited once, vault holds exactly what it owes, and the callback sees the balance already debited (checks effects interactions).
+- Deployer has no power: every state changing function called by the deployer reverts or touches only its own space; 10 admin style selectors (owner, sweep, upgradeTo, ...) all rejected; ether and fallback calls rejected.
+- Odd tokens: fee on transfer (credit what arrived, vault stays solvent), no return value token works, a token that blocks the payee or returns false makes pay revert whole with nothing stored and the same key still usable afterwards.
+- Fuzz: pay never overspends, extreme uint128 values never overflow or revert, strangers cannot withdraw, fixed UTC day counter.
+- Mutation checks I ran by hand (source restored after each): removing nonReentrant from withdraw and pay fails 8 reentrancy tests; sending tokens before debiting fails the CEI test; removing the daily budget check fails the invariant (108.98 paid in one day vs 100).
+- Source grep for delegatecall, selfdestruct, tx.origin, raw call, assembly in contracts/src: none.
+
+```
+$ forge test
+Suite result: ok. 40 passed; 0 failed; 0 skipped; finished in 4.61ms (3.63ms CPU time)
+Suite result: ok. 24 passed; 0 failed; 0 skipped; finished in 462.21ms (461.64ms CPU time)
+Suite result: ok. 41 passed; 0 failed; 0 skipped; finished in 8.81ms (8.21ms CPU time)
+Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 4.74s (4.74s CPU time)
+Suite result: ok. 20 passed; 0 failed; 0 skipped; finished in 65.71ms (65.41ms CPU time)
+Suite result: ok. 21 passed; 0 failed; 0 skipped; finished in 1.08s (1.08s CPU time)
+Ran 6 test suites in 6.36s (6.36s CPU time): 149 tests passed, 0 failed, 0 skipped (149 total tests)
+```

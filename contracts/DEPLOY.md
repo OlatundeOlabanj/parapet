@@ -16,7 +16,10 @@ export DEPLOYER_ADDRESS=<the address of that key>
 
 bash contracts/install-deps.sh
 forge build
+make -C contracts check-opcodes     # run this before EVERY deploy, it must print OK
 ```
+
+The target chain runs the Shanghai EVM (INTERFACES.md section 1.3), so `foundry.toml` has `evm_version = "shanghai"`. Cancun opcodes (MCOPY, TSTORE, TLOAD, blob opcodes) deploy and then fail with `invalid opcode`. `check-opcodes` fails if any artifact has one or was compiled for another EVM version.
 
 Check the chain and your gas balance first:
 
@@ -28,22 +31,22 @@ cast gas-price --rpc-url $RPC_URL         # note this number for the gas table
 
 ## 1. Smoke test deploy (do this first)
 
-Deploys a trivial contract and calls `ping()` once. It proves the `paris` target is accepted.
+Deploys a trivial contract and calls `ping()` once. It proves the `shanghai` target is accepted and that legacy (type 0) transactions work.
 
 ```bash
 forge script contracts/script/SmokeDeploy.s.sol \
-  --rpc-url $RPC_URL --account parapet-deployer --sender $DEPLOYER_ADDRESS --broadcast
+  --rpc-url $RPC_URL --account parapet-deployer --sender $DEPLOYER_ADDRESS --legacy --broadcast
 ```
 
 Report back: the full output, the SmokePing address, and whether the transaction shows as successful on `https://explorer-test.qday.info`.
 
-If it fails with a gas or fee error, try again with `--legacy`. If it fails with an invalid opcode style error, tell the controller. Do not change `evm_version` yourself.
+QDay's own tools send legacy (type 0) transactions, so every command here uses `--legacy`. If it fails with a fee error, report the exact text and do not try other flags first. If it fails with an invalid opcode style error, tell the controller. Do not change `evm_version` yourself.
 
 ## 2. Real deploy (only after the smoke test passed)
 
 ```bash
 WRITE_DEPLOYMENT_FILE=true forge script contracts/script/Deploy.s.sol \
-  --rpc-url $RPC_URL --account parapet-deployer --sender $DEPLOYER_ADDRESS --broadcast
+  --rpc-url $RPC_URL --account parapet-deployer --sender $DEPLOYER_ADDRESS --legacy --broadcast
 ```
 
 Environment names the script reads: `TOKEN_ADDRESS` (required), `EXPECTED_CHAIN_ID` (default 44005), `WRITE_DEPLOYMENT_FILE` (optional). It refuses to run on the wrong chain or if the token address has no code.
@@ -61,7 +64,7 @@ cast call <VAULT> "token()(address)" --rpc-url $RPC_URL      # equals TOKEN_ADDR
 cast call <VAULT> "registry()(address)" --rpc-url $RPC_URL   # equals the registry address
 ```
 
-Local rehearsal gas (anvil, paris, optimizer 200): PayeeRegistry 269,219 gas, AllowanceVault 1,928,881 gas.
+Local rehearsal gas (anvil with `--hardfork shanghai`, legacy transactions, optimizer 200): PayeeRegistry 264,084 gas, AllowanceVault 1,901,273 gas.
 
 Never commit `.env`, a keystore, or a private key. The repo only has `contracts/.env.example` with fake values.
 

@@ -136,3 +136,15 @@ That error is the sandbox, not the explorer. The owner's run will give the real 
 `contracts/examples/`: `EndToEnd.s.sol` (Foundry script, local only, chain 31337 enforced), `ExampleToken.sol`, `run-local.sh` (one command: anvil, script, on-chain read-back), `cast-walkthrough.sh` (same flow with plain cast calls). Keys come from the public anvil mnemonic at run time, no key is written in any file.
 Run for real: the Solidity path ends with payee received 1.2, vault 3.8, spent 1.2, and `cast call` read-back 3800000. The cast path shows preview 1/0, blocked payment returns status 0 reason 8, receipts and five event types read back.
 The vault needs nothing from our engine or UI: any app that can call the interface can use it.
+
+## T1.7 (changed) Shanghai target, opcode scan, legacy transactions
+
+Per INTERFACES 1.3 and the changed T1.7 row:
+- `foundry.toml`: `evm_version = "shanghai"`, and `out = "contracts/out"`, `cache_path = "contracts/cache"` so the controller's command `node tools/check-opcodes.mjs contracts/out` works as written.
+- All 155 tests pass on shanghai. Compiled code now contains PUSH0 (PayeeRegistry 25, AllowanceVault 135 occurrences), which shows the target really changed.
+- `contracts/script/check-opcodes.sh` (also `make -C contracts check-opcodes`): checks foundry.toml, runs `forge build`, runs `tools/check-opcodes.mjs contracts/out` (33 artifacts, 0 Cancun-only opcodes), then `contracts/script/check-creation-opcodes.mjs`, which scans the creation (constructor) bytecode too and checks every artifact's metadata says shanghai (62 checked, 0 problems). The controller's tool scans deployed bytecode only, hence the companion.
+- Negative tests: a contract using `mcopy` compiled for cancun fails both scanners (MCOPY x2), the wrapper refuses a foundry.toml set to cancun, and on a local anvil the same contract deploys and then fails with `EVM error NotActivated` on `--hardfork shanghai` and works on `--hardfork cancun`.
+- Deploy commands in `contracts/DEPLOY.md` and the README now use `--legacy`; keystore import via `cast wallet import` was already the method. The examples run on `anvil --hardfork shanghai`.
+- Rehearsal on anvil (shanghai, legacy type 0 confirmed in the broadcast file): smoke deploy and ping succeeded, real deploy succeeded, PayeeRegistry 264,084 gas, AllowanceVault 1,901,273 gas. Both examples still pass.
+- Still open: the acceptance line "the smoke contract deploys on chain 44005" needs the owner. The sandbox cannot resolve rpc-test.qday.info.
+- For the controller: `docs/SECURITY.md` line 12 says "compiled for paris". That row should be rerun and reworded now.

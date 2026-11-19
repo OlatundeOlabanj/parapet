@@ -6,7 +6,7 @@
 Use it for the explorer's "Standard JSON input" upload when forge verify-contract cannot be used.
 It follows the imports of contracts/src/PayeeRegistry.sol and contracts/src/AllowanceVault.sol,
 and keeps only those files (no tests, no forge-std). Settings match foundry.toml:
-solc 0.8.26, evm paris, optimizer on with 200 runs, bytecodeHash none.
+solc 0.8.26, evm shanghai, optimizer on with 200 runs, bytecodeHash none.
 Standard library only, no network.
 """
 import json
@@ -59,7 +59,7 @@ def main():
         "sources": dict(sorted(sources.items())),
         "settings": {
             "optimizer": {"enabled": True, "runs": 200},
-            "evmVersion": "paris",
+            "evmVersion": "shanghai",
             "metadata": {"bytecodeHash": "none"},
             "outputSelection": {"*": {"*": ["abi", "evm.bytecode", "evm.deployedBytecode", "metadata"]}},
         },

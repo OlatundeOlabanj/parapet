@@ -30,12 +30,12 @@ fi
 # Built offline from the two contracts and their imports only.
 python3 contracts/script/make-standard-input.py || exit 1
 echo "Upload $OUTDIR/standard-input.json on the explorer, contract name PayeeRegistry or AllowanceVault"
-echo "compiler v0.8.26+commit.8a97fa7a, evm paris, optimizer on, 200 runs"
+echo "compiler v0.8.26+commit.8a97fa7a, evm shanghai, optimizer on, 200 runs"
 echo "vault constructor args (token, registry): $(cast abi-encode 'constructor(address,address)' "$TOKEN" "$REGISTRY")"
 [ "${1:-}" = "--json" ] && exit 0
 
 COMMON=(--chain-id "$CHAIN_ID" --verifier blockscout --verifier-url "$VERIFIER_URL"
-        --compiler-version v0.8.26+commit.8a97fa7a --evm-version paris --num-of-optimizations 200 --watch)
+        --compiler-version v0.8.26+commit.8a97fa7a --evm-version shanghai --num-of-optimizations 200 --watch)
 
 echo "== PayeeRegistry $REGISTRY"
 forge verify-contract "$REGISTRY" contracts/src/PayeeRegistry.sol:PayeeRegistry "${COMMON[@]}"

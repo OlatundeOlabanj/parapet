@@ -6,7 +6,7 @@ set -euo pipefail
 command -v forge >/dev/null && command -v anvil >/dev/null || { echo "Install Foundry first: https://getfoundry.sh"; exit 1; }
 [ -d contracts/lib/openzeppelin-contracts ] || bash contracts/install-deps.sh
 
-anvil --chain-id 31337 --silent &
+anvil --chain-id 31337 --hardfork shanghai --silent &
 ANVIL_PID=$!
 trap 'kill $ANVIL_PID 2>/dev/null || true' EXIT
 for _ in $(seq 1 30); do cast chain-id --rpc-url http://127.0.0.1:8545 >/dev/null 2>&1 && break; sleep 0.5; done

@@ -135,3 +135,18 @@ a.small .ico{width:16px;height:16px}
 .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 @media (max-width:480px){.brand span{display:none}.brand{min-width:44px;justify-content:center}.top-in{padding:8px 12px}}
 .addr{overflow-wrap:anywhere}
+
+/* receipts */
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.filters .btn{font-size:14px;padding:0 14px}
+.filters .btn[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+details>summary{list-style:none;cursor:pointer;display:grid;gap:4px;min-height:44px}
+details>summary::-webkit-details-marker{display:none}
+.list>li:has(details){padding:0}
+.list>li>details>summary{padding:12px 0}
+.detail{padding:0 0 12px;display:grid;gap:12px}
+.detail .sentry{margin:0 auto}
+.kvs{margin:0;display:grid;gap:8px}
+.kv{display:grid;gap:2px}
+.kv dt{font-size:14px;color:var(--muted)}
+.kv dd{margin:0}

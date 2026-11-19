@@ -72,3 +72,12 @@ Real test output for each task is committed under `web/tests/results/`.
 - Fixes found by the tests: long payee addresses caused sideways scroll at 360 px (new `addr` class).
 - Test: `node web/tests/browser/queue.mjs`: 25 checks, all pass (`web/tests/results/t3-5-queue.txt`). Earlier suites re-run, all pass.
 - Not tested: live approve and revoke (T3.10, owner runs it), real wallet prompts.
+
+## T3.6 Receipts (done)
+
+- `web/js/views/receipts.js`: every payment and blocked attempt, filters with counts (All, Paid, Blocked, Waiting, Rejected), rows with the plain section 9 message for blocked ones, expandable detail (why it was blocked with the code name, the agent's reason marked "not checked on chain", full payee address, receipt id or payment key, reason hash, transaction, sentry small 48 px), 20 at a time with "Show more".
+- Explorer links: in live mode every transaction is a link to `https://explorer-test.qday.info/tx/<hash>` (new tab, `rel=noopener`). In mock mode the hashes are fake, so they are shown as text labelled "demo hash, no real page".
+- `web/messages.html`: static test page showing all ten messages as receipt rows.
+- Mock got `submitPayment` (mirrors `POST /api/payments`) so tests can produce every block reason.
+- Test: `node web/tests/browser/receipts.mjs`: 22 checks, all pass (`web/tests/results/t3-6-receipts.txt`). It compares `messages.html` and the Receipts screen against the ten sentences parsed out of INTERFACES.md, produces all ten block reasons through the mock, and tries a hostile payee name and reason as text (no script runs).
+- Not tested: live explorer pages (hashes are real only in live mode), screen readers.

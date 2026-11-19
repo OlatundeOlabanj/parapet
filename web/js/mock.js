@@ -370,6 +370,15 @@
       else if (!S.registry[h]) Object.keys(S.registry).some(function (rh) { var dn = S.names[low(S.registry[rh])]; if (dn && Core.isCloseName(name, dn)) { verdict = 'close'; return true; } return false; });
       return { verdict: verdict, lookalike: mixed };
     }
+    /* POST /api/payments (INTERFACES 8.3): the engine submits one payment as the agent key. */
+    B.submitPayment = function (r) {
+      return lat().then(function () {
+        var key = r.idempotencyKey || Core.keccak256Utf8('submit:' + (S.tx + 1) + ':' + r.payee + ':' + r.amount);
+        var req = { owner: r.owner || OWNER, payee: r.payee, amount: String(r.amount), payeeNameHash: Core.nameHash(r.payeeName || ''), invoiceId: r.invoiceId || Core.keccak256Utf8('inv:' + key), reasonHash: Core.reasonHash(r.reason || 'manual'), idempotencyKey: key };
+        var out = pay(r.agent || AGENT, req, now(), { reason: r.reason || 'manual', payeeName: r.payeeName });
+        return { idempotencyKey: key, receiptId: out.receiptId, status: out.status, reason: out.reason, txHash: out.txHash };
+      });
+    };
     B.getPayment = function (key) { return lat().then(function () { var p = S.payments[key]; if (!p) throw new VaultRevert('payment_not_found'); return clone(p); }); };
 
     /* ------------------------------------------------------------ engine: red team (section 8.7) */

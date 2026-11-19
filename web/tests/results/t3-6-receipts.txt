@@ -1,0 +1,23 @@
+PASS [360px] messages.html shows all ten, word for word as INTERFACES.md section 9  []
+PASS [360px] messages.html no sideways scroll, no console errors
+PASS [1100px] messages.html shows all ten, word for word as INTERFACES.md section 9  []
+PASS [1100px] messages.html no sideways scroll, no console errors
+PASS filters with counts from the seed day  All 8|Paid 4|Blocked 2|Waiting 2|Rejected 0
+PASS Blocked filter shows only blocked rows with their message
+PASS empty filter says so
+PASS all ten plain messages appear on the Receipts screen  missing: 
+PASS blocked detail: why, the code name, payment key, transaction, sentry small and blocked
+PASS detail sentry is 48 px
+PASS paid detail: receipt id, reason hash, agent reason in quotes, sentry approved  The agent said"test" (not checked on chain)PayeeAcme Data Ltd0x3333333333333333333333333333333333333333Amount0.10 tUSD8Time19 Nov 2026, 06:32 UTCReceipt id0x0ec
+PASS receipt id shown is the real one
+PASS mock mode: demo hash is labelled, not linked
+PASS live mode: explorer link is https://explorer-test.qday.info/tx/<hash>, opens in a new tab safely  https://explorer-test.qday.info/tx/0xd200e213a345067c65192f4ecde83e86b4fde061050c0dc3468e32ec2382cb77
+PASS over 20 rows: Show more button with the count
+PASS Show more reveals the rest
+PASS hostile payee name is shown as plain text, nothing runs  {"img":0,"txt":true}
+PASS no console errors
+PASS [360px light] no sideways scroll, tap targets ok
+PASS [360px dark] no sideways scroll, tap targets ok
+PASS [768px light] no sideways scroll, tap targets ok
+PASS [1100px light] no sideways scroll, tap targets ok
+ALL PASSED (22 checks)

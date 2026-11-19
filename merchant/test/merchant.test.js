@@ -68,8 +68,9 @@ test('info, catalog, unknown resource, wrong method', async () => {
   assert.equal(info.body.payee, PAYEE);
   assert.equal(info.body.merchantName, 'Acme Data Ltd');
   const cat = await get('/api/catalog');
-  assert.equal(cat.body.resources[0].resource, 'market-brief');
-  assert.equal(cat.body.resources[0].price, '250000');
+  assert.deepEqual(cat.body.resources[0], { id: 'market-brief', title: 'Weekly market brief', amount: '0.25' });
+  assert.deepEqual(cat.body.resources.map((r) => r.amount), ['0.25', '0.1', '0.5'], 'tUSD8 units, all at or below 1 tUSD8');
+  assert.deepEqual(Object.keys(cat.body.resources[0]).sort(), ['amount', 'id', 'title']);
   const nf = await get('/api/data/nope');
   assert.equal(nf.status, 404);
   assert.equal(nf.body.error.code, 'not_found');
@@ -110,7 +111,7 @@ test('error 2 receipt_not_executed (402): a Pending receipt says it is waiting f
 
 test('receipt_not_executed also covers a rejected payment, and approval later makes it redeemable', async () => {
   const { get, invoiceFor, payDirect, provider } = setup();
-  const inv = await invoiceFor('risk-report'); // price 1_000_000
+  const inv = await invoiceFor('risk-report'); // price 500_000
   const { receiptId } = payDirect({ invoiceId: inv.invoiceId, amount: 2_000_000n });
   assert.equal((await get('/api/data/risk-report', receiptId)).body.error.code, 'receipt_not_executed');
   provider.vault.approvePayment(OWNER, receiptId);

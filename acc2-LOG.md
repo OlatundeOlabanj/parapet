@@ -48,3 +48,12 @@ Running log of what was done and the real test output. Newest last.
 - `engine/src/eth.js` re-exports ethers so merchant and agent need no install of their own.
 - This is our own pay-then-retry flow, not the x402 standard.
 - 75 of 75 tests pass.
+
+## Sync with main (19 Nov, controller decisions 1.2 and 1.3)
+
+Main already holds my T2.1 to T2.5. Changes that touch my work:
+- 1.2: `/api/catalog` is now `{resources:[{id,title,amount}]}` with amounts as decimal tUSD8 strings. Merchant updated. Default prices are 0.25, 0.10 and 0.50 tUSD8 (test money rule: nothing above 1).
+- 1.2: expiry is blocked when `now > expiry`. My mock already did this; the real `AllowanceVault.sol` does too (read it).
+- 1.2: `/api/health`, `/api/config`, `GET /api/payments?owner=` shapes, preview-blocked run result (`receiptId: null`, `status: blocked_preview`). Used in T2.8 and T2.9.
+- 1.3: legacy (type 0) transactions by default with `eip1559` as an option, seen and final states, getLogs paged at 1000 blocks, no WebSocket. My merged T2.3 does not do the first two yet. Follow-up pull request "T2.3 follow-up" below.
+- New tasks for my account: T2.12 SDK, T2.13 Docker and deploy, T2.14 proof feed. T1.10, T3.11 and T3.12 belong to other accounts and are not touched.

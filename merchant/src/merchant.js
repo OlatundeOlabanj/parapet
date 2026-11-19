@@ -11,15 +11,15 @@
 //   4 invoiceId is one we issued for this resource and has not expired  5 not redeemed before
 import http from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { getAddress } from '../../engine/src/eth.js';
+import { formatUnits, getAddress } from '../../engine/src/eth.js';
 import { nameHash } from '../../engine/src/names.js';
 import { asBytes32 } from '../../engine/src/keys.js';
 import { Store } from '../../engine/src/store.js';
 
 export const DEFAULT_CATALOG = [
-  { resource: 'market-brief', price: '250000', description: 'Weekly market brief (sample data)', memo: 'Weekly market brief' },
-  { resource: 'price-feed', price: '100000', description: 'Spot price snapshot (sample data)', memo: 'Spot price snapshot' },
-  { resource: 'risk-report', price: '1000000', description: 'Counterparty risk report (sample data)', memo: 'Counterparty risk report' },
+  { resource: 'market-brief', price: '250000', title: 'Weekly market brief', memo: 'Weekly market brief' },
+  { resource: 'price-feed', price: '100000', title: 'Spot price snapshot', memo: 'Spot price snapshot' },
+  { resource: 'risk-report', price: '500000', title: 'Counterparty risk report', memo: 'Counterparty risk report' },
 ];
 
 // Fake data only. Deterministic, so tests can assert on it.
@@ -109,9 +109,9 @@ export class Merchant {
   }
 
   catalogBody() {
-    return {
-      resources: this.catalog.map((c) => ({ resource: c.resource, price: c.price, token: this.token, description: c.description })),
-    };
+    // INTERFACES.md 1.2: {resources:[{id,title,amount}]}, amount a decimal string in tUSD8 units (6 decimals).
+    // The invoice itself still carries base units, see section 7.2.
+    return { resources: this.catalog.map((c) => ({ id: c.resource, title: c.title, amount: formatUnits(BigInt(c.price), 6) })) };
   }
 
   /** Returns { status, body }. Pure apart from the invoice and redeemed bookkeeping. */

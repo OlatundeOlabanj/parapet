@@ -423,3 +423,19 @@ Non-breaking clarifications. Nothing in sections 3 and 4 changed.
 - ERC-8004 check settled, see section 12. No adapter will be built.
 - File ownership: Account 2 also owns `sdk/`, `Dockerfile`, `docker-compose.yml`, `deploy/`. Account 3 also owns `docs/DEMO_SCRIPT.md` and `docs/SUBMISSION_CHECKLIST.md`. Account 1 owns `contracts/examples/`.
 
+### 1.3 (QDay starter kit docs, read 19 Nov 2026, https://aevum-starter-kit.vercel.app/docs)
+
+Official facts that override earlier assumptions. Source: QDay's own docs, not tested by us yet unless stated.
+
+- EVM target is **Shanghai**, not Cancun. Use `evm_version = "shanghai"`. Cancun opcodes (MCOPY, TSTORE, TLOAD, blob opcodes) deploy and then revert with `invalid opcode`. Run `node tools/check-opcodes.mjs contracts/out` before every deploy. Our current bytecode (compiled for paris) passed it on 19 Nov: 21 artifacts, 0 Cancun-only opcodes.
+- Transactions: the QDay tools send **legacy (type 0)** transactions. Use `forge script ... --legacy`. The engine default is `TX_TYPE=legacy`, with `eip1559` as an option to test. The chain does report EIP-1559 fee data, so type 2 may work, but legacy is the proven path.
+- **No WebSocket RPC.** HTTPS polling only. `ws` in `config/addresses.json` is not usable.
+- `eth_getLogs` fails above **1,000 blocks** per call. Every log reader (engine, proof page, SDK) must page in chunks of at most 1,000 blocks.
+- **Explorer verification is not working yet.** `forge verify-contract` is expected to fail. Instead we publish addresses, explorer links, the exact commit, and a bytecode match proof (see TASKS T1.9).
+- tUSD8 supports EIP-2612 `permit` and EIP-3009. EIP-712 domain: name `tUSD8`, version `2`. Not used in Tier 1. A `depositWithPermit` is a possible Tier 2 add-on, it is NOT in the frozen interface.
+- Gas is about 1 gwei, deploys cost well under 0.01 tQDAY. Multicall3 is at 0xcA11bde05977b3631167028862bE2a173976CA11.
+- Finality: the JSON-RPC tags `safe` and `finalized` exist in principle. QDay's own guide says it has not confirmed which step `finalized` reports. The engine reports two plain states: "seen" (mined) and "final" (`finalized` tag when the node supports it, otherwise N confirmations, N set in config). Say in the README which one is used and that it is unconfirmed.
+- Zero-value transfers are common on the testnet (112 of 9,710 tUSD8 transfers in QDay's 13 to 17 Nov sample) and are used for address poisoning. Our vault only pays allowlisted addresses and pins the token address, so poisoning cannot redirect a payment. Use this in the README and demo.
+- Judging counts only Aevum testnet (44005) activity.
+- Order matching: QDay's guide describes a payment contract with `pay(orderId)` as the robust method. Our `invoiceId` and `idempotencyKey` do the same job and add receipts.
+

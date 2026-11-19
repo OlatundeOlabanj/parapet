@@ -8,7 +8,7 @@ Facts only. Each item says how we checked it. "Pending" means we have not measur
 | 2 | The web faucet refuses addresses with no mainnet ETH, USDT or USDC. The Discord `/faucet` command has no such rule and sent 1 tQDAY and 5 tUSD8. The starter kit does not mention this difference, and several participants asked about it on the Q&A tab | Owner used both; bot reply and organiser statement | 18 Nov 2026 |
 | 3 | tUSD8 supply for testing is 5 tUSD8 per person, which limits how many live payments a demo can make | Organiser statement in Discord | 18 Nov 2026 |
 | 4 | tUSD8 at 0x456569838f1d43009A91ebA4263147Afd7233483 is an upgradeable proxy with unverified source on the explorer | Explorer page | 18 Nov 2026 |
-| 5 | Does `evm_version = "paris"` deploy and run on chain 44005? | Pending: smoke deploy | |
-| 6 | Does the explorer accept contract verification (Blockscout)? | Pending: T1.9 | |
+| 5 | Official docs say Shanghai EVM and that Cancun bytecode reverts with `invalid opcode`. The starter kit page and the Discord help text were not mentioned in the DoraHacks starter kit PDF we first used | Read the QDay docs 19 Nov; our own deploy test pending | 19 Nov 2026 |
+| 6 | Explorer verification is documented by QDay as not working yet, which conflicts with the DoraHacks submission wording "verified source code". We publish a bytecode match proof instead | QDay starter kit docs; our own `forge verify-contract` attempt pending | 19 Nov 2026 |
 | 7 | Real gas price and gas used per action (pay, approve, revoke) | Pending: first deploy | |
 | 8 | Are ERC-4337 EntryPoint, bundler, paymaster or x402 facilitator live? | Not tested. The site lists them as coming soon. Parapet does not use them | |

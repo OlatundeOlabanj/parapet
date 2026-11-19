@@ -9,6 +9,7 @@ Honest record of what has been checked on the contracts. Update it when somethin
 | Foundry tests (125 on branch acc1/t1-5) including per-reason block tests, fuzz, invariants, reentrancy mock | Controller ran them | 125 passed, 0 failed | 18 Nov 2026 |
 | Slither 0.11.x, default detectors, on `AllowanceVault.sol` and `PayeeRegistry.sol` (OpenZeppelin excluded) | Controller | PayeeRegistry: 0 findings. AllowanceVault: 2 informational (block.timestamp comparisons for expiry, intentional and safe at second scale) and 1 informational (inline assembly inside OpenZeppelin SafeERC20) | 19 Nov 2026 |
 | Manual read of `AllowanceVault.sol` against the frozen check order in INTERFACES.md 3.3 | Controller | Order matches. State is updated before the token transfer. Deposit credits only what the vault received. No function lets the deployer move owner funds | 18 Nov 2026 |
+| Cancun-opcode scan (`tools/check-opcodes.mjs`) on all Foundry artifacts compiled for paris | Controller | 21 artifacts, 0 Cancun-only opcodes. Scanner tested: it flags MCOPY and ignores PUSH data | 19 Nov 2026 |
 
 ## Design choices that reduce risk
 

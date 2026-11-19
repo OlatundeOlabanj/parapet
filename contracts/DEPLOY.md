@@ -78,3 +78,23 @@ git commit -m "Add deployed addresses and deploy blocks for chain 44005"
 ```
 
 Open a pull request into `main`. The script reads `contracts/deployments/44005.json` and `broadcast/Deploy.s.sol/44005/run-latest.json`, checks that both contracts have a successful receipt, and updates only `address`, `deployBlock` and `deployTx` for PayeeRegistry and AllowanceVault. Then open both addresses on `https://explorer-test.qday.info/address/<ADDRESS>` and confirm they show contract code.
+
+## 4. Verify the source on the explorer (T1.9)
+
+```bash
+bash contracts/script/verify.sh
+```
+
+It reads the addresses from `config/addresses.json` (so run step 3 first), then:
+
+1. Writes `contracts/verify/standard-input.json` (only the two contracts and their imports, offline, no network).
+2. Prints the vault constructor arguments (token, registry).
+3. Tries `forge verify-contract` against Blockscout (`https://explorer-test.qday.info/api/`) for both contracts.
+
+Paste the full terminal output into the pull request or send it to the controller, success or failure.
+
+If step 3 fails, use the explorer website instead: open the contract address, choose Verify and publish, method "Solidity (Standard JSON input)", upload `contracts/verify/standard-input.json`, compiler `v0.8.26+commit.8a97fa7a`, EVM version `paris`, and for the vault the constructor arguments the script printed. The settings are: optimizer on, 200 runs, metadata bytecode hash none.
+
+You can run only the file generation with `bash contracts/script/verify.sh --json`.
+
+tUSD8 itself is the organisers' proxy and is not ours to verify.

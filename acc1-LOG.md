@@ -106,3 +106,26 @@ Ran 7 test suites in 6.60s (6.59s CPU time): 155 tests passed, 0 failed, 0 skipp
 Status: NOT DONE, blocked on the owner. A builder cannot deploy: the sandbox cannot resolve rpc-test.qday.info or explorer-test.qday.info (curl: "Could not resolve host"), and a builder never holds a deployer key. config/addresses.json still has null addresses and was not changed.
 Delivered instead: `contracts/script/update-addresses.py` and step 3 in `contracts/DEPLOY.md`. After the owner deploys, one command fills address, deployBlock and deployTx for both contracts and refuses a chain id mismatch, a missing or failed receipt, or a vault block earlier than the registry block. Rehearsed against a local anvil deploy with a temp copy of the config: the two contracts were written with block 2 and 3, every other field was unchanged, a wrong chain id was refused.
 Note for the controller: `deployTx` is a new optional field next to `address` and `deployBlock`. Readers that ignore unknown keys are unaffected. schemaVersion is unchanged.
+
+## T1.9 Verification on Blockscout
+
+Status: NOT DONE against the explorer. explorer-test.qday.info does not resolve from the sandbox ("Could not resolve host"), and the contracts are not deployed yet (T1.8).
+Delivered: `contracts/script/verify.sh` (forge verify-contract with the blockscout verifier, then a fallback path), `contracts/script/make-standard-input.py` (offline standard JSON with 13 source files), step 4 in `contracts/DEPLOY.md`.
+Evidence I could produce offline, with a local anvil deploy of the real deploy script:
+- Compiling `standard-input.json` with the plain solc 0.8.26 binary gives exactly the same creation bytecode as `forge build` for PayeeRegistry (1031 bytes) and AllowanceVault (8868 bytes).
+- Deployed runtime code read back with `cast code` equals the compiled runtime code for both contracts (the vault's 9 immutable slots masked on both sides).
+So the upload to the explorer should match byte for byte, but that is not the same as the explorer accepting it.
+Exact output of `forge verify-contract` from this sandbox (it fails before reaching the explorer):
+```
+Start verifying contract `0xe7f1...0512` deployed on 44005
+EVM version: paris
+Compiler version: v0.8.26+commit.8a97fa7a
+Optimizations:    200
+Error: error sending request for url (https://binaries.soliditylang.org/bin/list.txt)
+Context:
+- Error #0: client error (Connect)
+- Error #1: dns error
+- Error #2: failed to lookup address information: Name or service not known
+exit code: 1
+```
+That error is the sandbox, not the explorer. The owner's run will give the real answer.

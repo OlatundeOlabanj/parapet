@@ -68,3 +68,71 @@ Suite result: ok. 41 passed; 0 failed; 0 skipped; finished in 8.64ms (8.01ms CPU
 Suite result: ok. 20 passed; 0 failed; 0 skipped; finished in 63.89ms (63.68ms CPU time)
 Ran 4 test suites in 529.47ms (527.90ms CPU time): 125 tests passed, 0 failed, 0 skipped (125 total tests)
 ```
+
+## T1.6 Security tests
+
+Files: `contracts/test/Security.t.sol` (21 tests), `contracts/test/Invariants.t.sol` (3 invariants, 256 runs x depth 64), mocks `ReentrantToken.sol` (token plus attacker contract that is both owner and agent) and `OddTokens.sol` (fee on transfer, no return value, blockable or returns false).
+- Reentrancy: 10 attempts from inside the token callback (withdraw, pay, approve, deposit crossing each other). All stopped by the guard, accounting debited once, vault holds exactly what it owes, and the callback sees the balance already debited (checks effects interactions).
+- Deployer has no power: every state changing function called by the deployer reverts or touches only its own space; 10 admin style selectors (owner, sweep, upgradeTo, ...) all rejected; ether and fallback calls rejected.
+- Odd tokens: fee on transfer (credit what arrived, vault stays solvent), no return value token works, a token that blocks the payee or returns false makes pay revert whole with nothing stored and the same key still usable afterwards.
+- Fuzz: pay never overspends, extreme uint128 values never overflow or revert, strangers cannot withdraw, fixed UTC day counter.
+- Mutation checks I ran by hand (source restored after each): removing nonReentrant from withdraw and pay fails 8 reentrancy tests; sending tokens before debiting fails the CEI test; removing the daily budget check fails the invariant (108.98 paid in one day vs 100).
+- Source grep for delegatecall, selfdestruct, tx.origin, raw call, assembly in contracts/src: none.
+
+```
+$ forge test
+Suite result: ok. 40 passed; 0 failed; 0 skipped; finished in 4.61ms (3.63ms CPU time)
+Suite result: ok. 24 passed; 0 failed; 0 skipped; finished in 462.21ms (461.64ms CPU time)
+Suite result: ok. 41 passed; 0 failed; 0 skipped; finished in 8.81ms (8.21ms CPU time)
+Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 4.74s (4.74s CPU time)
+Suite result: ok. 20 passed; 0 failed; 0 skipped; finished in 65.71ms (65.41ms CPU time)
+Suite result: ok. 21 passed; 0 failed; 0 skipped; finished in 1.08s (1.08s CPU time)
+Ran 6 test suites in 6.36s (6.36s CPU time): 149 tests passed, 0 failed, 0 skipped (149 total tests)
+```
+
+## T1.7 Deploy scripts
+
+Files: `contracts/script/SmokePing.sol`, `SmokeDeploy.s.sol` (step 1, trivial contract plus one ping), `Deploy.s.sol` (step 2, registry then vault), `contracts/DEPLOY.md` (exact owner commands), `contracts/.env.example` (fake values), `contracts/test/DeployScript.t.sol` (6 tests). foundry.toml now lets scripts write `contracts/deployments/`.
+Env names read by Deploy: TOKEN_ADDRESS (required), EXPECTED_CHAIN_ID (default 44005), WRITE_DEPLOYMENT_FILE. The signer comes from forge flags (keystore account), no private key is read or stored. The script refuses the wrong chain, a zero token and a token address with no code.
+Not run against chain 44005: the sandbox cannot reach rpc-test.qday.info. The answer to "does paris deploy on 44005" is therefore still open until the owner runs the smoke deploy.
+Local rehearsal on anvil (chain id 31337, paris): smoke deploy and ping succeeded; real deploy succeeded; PayeeRegistry 269,219 gas, AllowanceVault 1,928,881 gas; vault.token() and vault.registry() read back correct. Wrong chain and no-code token are refused.
+```
+$ forge test
+Ran 7 test suites in 6.60s (6.59s CPU time): 155 tests passed, 0 failed, 0 skipped (155 total tests)
+```
+
+## T1.8 Addresses into config
+
+Status: NOT DONE, blocked on the owner. A builder cannot deploy: the sandbox cannot resolve rpc-test.qday.info or explorer-test.qday.info (curl: "Could not resolve host"), and a builder never holds a deployer key. config/addresses.json still has null addresses and was not changed.
+Delivered instead: `contracts/script/update-addresses.py` and step 3 in `contracts/DEPLOY.md`. After the owner deploys, one command fills address, deployBlock and deployTx for both contracts and refuses a chain id mismatch, a missing or failed receipt, or a vault block earlier than the registry block. Rehearsed against a local anvil deploy with a temp copy of the config: the two contracts were written with block 2 and 3, every other field was unchanged, a wrong chain id was refused.
+Note for the controller: `deployTx` is a new optional field next to `address` and `deployBlock`. Readers that ignore unknown keys are unaffected. schemaVersion is unchanged.
+
+## T1.9 Verification on Blockscout
+
+Status: NOT DONE against the explorer. explorer-test.qday.info does not resolve from the sandbox ("Could not resolve host"), and the contracts are not deployed yet (T1.8).
+Delivered: `contracts/script/verify.sh` (forge verify-contract with the blockscout verifier, then a fallback path), `contracts/script/make-standard-input.py` (offline standard JSON with 13 source files), step 4 in `contracts/DEPLOY.md`.
+Evidence I could produce offline, with a local anvil deploy of the real deploy script:
+- Compiling `standard-input.json` with the plain solc 0.8.26 binary gives exactly the same creation bytecode as `forge build` for PayeeRegistry (1031 bytes) and AllowanceVault (8868 bytes).
+- Deployed runtime code read back with `cast code` equals the compiled runtime code for both contracts (the vault's 9 immutable slots masked on both sides).
+So the upload to the explorer should match byte for byte, but that is not the same as the explorer accepting it.
+Exact output of `forge verify-contract` from this sandbox (it fails before reaching the explorer):
+```
+Start verifying contract `0xe7f1...0512` deployed on 44005
+EVM version: paris
+Compiler version: v0.8.26+commit.8a97fa7a
+Optimizations:    200
+Error: error sending request for url (https://binaries.soliditylang.org/bin/list.txt)
+Context:
+- Error #0: client error (Connect)
+- Error #1: dns error
+- Error #2: failed to lookup address information: Name or service not known
+exit code: 1
+```
+That error is the sandbox, not the explorer. The owner's run will give the real answer.
+
+## T1.10 Reuse kit
+
+`contracts/README.md`: "Integrate Parapet in 10 minutes" (see it work, deploy, three roles, make a payment, read receipts, approve), plus reference tables for the 10 block reasons with the plain messages, reverts, events, and a list of things to know.
+`contracts/examples/`: `EndToEnd.s.sol` (Foundry script, local only, chain 31337 enforced), `ExampleToken.sol`, `run-local.sh` (one command: anvil, script, on-chain read-back), `cast-walkthrough.sh` (same flow with plain cast calls). Keys come from the public anvil mnemonic at run time, no key is written in any file.
+Run for real: the Solidity path ends with payee received 1.2, vault 3.8, spent 1.2, and `cast call` read-back 3800000. The cast path shows preview 1/0, blocked payment returns status 0 reason 8, receipts and five event types read back.
+The vault needs nothing from our engine or UI: any app that can call the interface can use it.

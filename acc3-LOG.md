@@ -54,3 +54,12 @@ Real test output for each task is committed under `web/tests/results/`.
 - Fixes found by the tests: small links under 44 px, no h1 on Home.
 - Test: `node web/tests/browser/home.mjs`: 42 checks, all pass. Output in `web/tests/results/t3-3-home.txt`. Screenshots `web/screens/home-*`.
 - Not tested: live mode (T3.10), screen readers, Safari and Firefox.
+
+## T3.4 Wallet connect (done)
+
+- `web/js/wallet.js`: plain EIP-1193. Restores an already authorised wallet with `eth_accounts` (no prompt), connects with `eth_requestAccounts`, reads gas balance, switches to chain 44005 and adds it first when the wallet answers 4902. Reacts to `accountsChanged` and `chainChanged`. Never asks the wallet to sign or send anything.
+- `web/js/views/connect.js`: "Connecting does not let this app move your funds" is the first thing before the button. Status in words (Connected, Wrong network). Plain messages for a closed request and a busy wallet.
+- Header fix found by the test: at 360 px the header overflowed sideways once a wallet address showed. The brand word now hides under 480 px (the logo link keeps its aria-label).
+- Test: `node web/tests/browser/connect.mjs` with a fake EIP-1193 wallet: 24 checks, all pass (`web/tests/results/t3-4-connect.txt`).
+- Assumption: `nativeCurrency.decimals` is 18 for tQDAY. INTERFACES.md does not say. Not tested against a real wallet app.
+- Not tested: MetaMask, Rabby, mobile wallet browsers, hardware wallets.

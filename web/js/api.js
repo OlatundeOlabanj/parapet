@@ -18,6 +18,7 @@
     isMock: cfg.mode === 'mock',
     /* The account the screens act for. Mock: the demo owner. Live: the connected wallet. */
     owner: function () {
+      if (cfg.mode === 'mock') return backend && backend.info.demoOwner;
       if (root.App && root.App.wallet && root.App.wallet.address) return root.App.wallet.address;
       return backend && backend.info.demoOwner ? backend.info.demoOwner : null;
     }

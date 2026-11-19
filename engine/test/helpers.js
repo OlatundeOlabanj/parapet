@@ -33,7 +33,7 @@ export function makeChain(providerOptions = {}, { setup = true } = {}) {
   const provider = new MockProvider(providerOptions);
   const wallet = Wallet.createRandom(); // throwaway test key, never printed
   if (setup) {
-    provider.registry.register(PAYEE, nameHash(PAYEE_NAME), PAYEE_NAME);
+    provider.registerDirect(PAYEE, nameHash(PAYEE_NAME), PAYEE_NAME);
     provider.vault.deposit(OWNER, 100_000_000n);
     provider.vault.setAgent(OWNER, wallet.address, {
       dailyBudget: 20_000_000n,

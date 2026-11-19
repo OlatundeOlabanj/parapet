@@ -66,3 +66,12 @@ Main already holds my T2.1 to T2.5. Changes that touch my work:
 - The mock RPC gained `getBlock` with a configurable finalized lag.
 - Revert message now also mentions a failing token transfer, which the real vault can cause.
 - Engine suite: 68 of 68.
+
+## T2.7 payee check
+
+- `engine/src/payee-check.js`, `engine/src/registry.js`, `engine/src/logs.js`, fuzzy helpers in `engine/src/names.js`.
+- Verdicts as in INTERFACES 8.5 and 1.2: `match`, `close`, `none`. Exact name hash registered to a different address is `none` with `onChainStatus: "Mismatch"` and the real owner in `registered`.
+- Lookalike flag: a word mixing alphabets (Latin plus Cyrillic or Greek), or a whole word written only with Latin look-alike letters. The small confusables table is not complete. The hash is the real check.
+- Registry index is built from `PayeeRegistered` and `PayeeTransferred` events, read in chunks of at most 1,000 blocks (the mock refuses bigger ranges like the real node), and incrementally after the first read.
+- Choice not in the spec: names whose stripped form is under 5 characters must be equal to count as close, so two short unrelated names are never called close.
+- Engine suite: 98 of 98.

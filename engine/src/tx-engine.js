@@ -119,7 +119,7 @@ export class TxEngine {
   async recover() {
     let n = 0;
     for (const rec of this.store.all('payments')) {
-      if (!TERMINAL.has(rec.state)) {
+      if (!TERMINAL.has(rec.state) && rec.agent === this.agent) {
         this._start(rec.recordId ?? rec.idempotencyKey);
         n += 1;
       }

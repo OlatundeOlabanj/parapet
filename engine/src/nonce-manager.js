@@ -22,6 +22,7 @@ export class NonceManager {
   _storedMaxLive() {
     let max = -1;
     for (const rec of this.store?.all('payments') ?? []) {
+      if (rec.agent !== this.address) continue; // another sender's nonces are not ours
       for (const a of rec.attempts ?? []) {
         if (LIVE.has(a.state) && a.nonce > max) max = a.nonce;
       }

@@ -66,7 +66,18 @@ export function makeEngine({ provider, wallet, store = new Store(), options = {}
     options: { pollMs: 2000, stuckAfterMs: 20_000, maxReplacements: 3, giveUpAfterMs: 3_600_000, ...options },
     chaos,
   });
-  return { engine, rpc, vault, clock, store };
+  const engineFor = (w) =>
+    new TxEngine({
+      rpc,
+      wallet: w,
+      vault,
+      chainId: Number(provider.chainId),
+      store,
+      clock,
+      sleep: engine.sleep,
+      options: { pollMs: 2000, stuckAfterMs: 20_000, maxReplacements: 3, giveUpAfterMs: 3_600_000, ...options },
+    });
+  return { engine, rpc, vault, clock, store, engineFor };
 }
 
 export const hang = () => new Promise(() => {}); // a process that died: never resolves

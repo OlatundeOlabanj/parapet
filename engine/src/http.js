@@ -159,7 +159,8 @@ export class EngineApi {
   }
 
   attacks() {
-    return { attacks: ATTACKS.map((a) => ({ ...a, simulated: this.config.backend === 'mock' })) };
+    const list = this.services.redteam?.attacks?.() ?? ATTACKS;
+    return { attacks: list.map((a) => ({ ...a, simulated: this.config.backend === 'mock' })) };
   }
 
   // ------------------------------------------------------------------ routing

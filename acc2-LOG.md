@@ -82,3 +82,19 @@ Main already holds my T2.1 to T2.5. Changes that touch my work:
 - Endpoints: health, config, POST and GET payments, `GET /api/payments?owner=`, payee check, chaos, red team attacks list. Agent runs and red team run are routed to services that T2.9 and T2.10 attach; until then they return 501 `not_available`. The HTTP layer is tested with fake services for those two, and the real ones get end to end tests in their own tasks.
 - `/api/health` and `/api/config` have exactly the 1.2 shapes.
 - Engine suite: 111 of 111.
+
+## T2.9 agent runner
+
+- `agent/src/runner.js`, `guard.js`, `llm.js`, `agent/README.md`. Runs are stored with the engine store, and the run counter is persisted so run ids (and the idempotency keys derived from them) never repeat.
+- Normal mode stops before sending on a guard flag, a close or unmatched payee, or a blocked preview. A blocked preview ends with `{receiptId: null, status: "blocked_preview"}` as INTERFACES 1.2 says. Red team mode (`hostile: true`) keeps going so the contract refuses on chain.
+- Language model: only `GROQ_API_KEY`, only pay or refuse. Falls back to a fixed rule. The real Groq call is NOT tested (no network route from the sandbox).
+- Engine safety fix found while writing this: `_adoptIfOnChain` now refuses (`key_in_use`) when a receipt exists for the key but belongs to a different payment, instead of reporting someone else's receipt as ours.
+- Suite: 135 of 135.
+
+## T2.10 red team
+
+- `engine/src/redteam.js`: the five attacks against the vault. `passed` is true only on a live backend, with a transaction hash, and after the engine re-reads that transaction from the chain and finds a `PaymentBlocked` event with exactly the expected reason. A mock backend never passes and is labelled simulated.
+- prompt_injection runs the agent against the hostile merchant in red team mode. overspend pays cap plus one base unit. wrong_payee registers the look-alike name "Acme Data Limited" to the agent key (once), then pays the merchant address under it. expired_key uses a second key derived from the agent key, funded with a little tQDAY for gas, after the owner authorises it with a 60 second expiry. replay makes one real 0.001 tUSD8 payment, then sends the same key straight to the contract with the engine lookup deliberately bypassed.
+- Bug found and fixed while building it: the nonce manager and `recover()` looked at every payment in the store regardless of sender, which would corrupt nonces once a second key shared the store. They now filter by agent address (tested with two keys).
+- Needs owner action (not something the engine can do): authorise the red team key as an agent with a 60 second expiry (see `ephemeralAgent` in `GET /api/redteam/attacks`). Recorded for the controller in NEEDS_CONTROLLER.md.
+- Suite: 151 of 151.

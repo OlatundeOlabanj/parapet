@@ -119,7 +119,7 @@ export class TxEngine {
   async recover() {
     let n = 0;
     for (const rec of this.store.all('payments')) {
-      if (!TERMINAL.has(rec.state)) {
+      if (!TERMINAL.has(rec.state) && rec.agent === this.agent) {
         this._start(rec.recordId ?? rec.idempotencyKey);
         n += 1;
       }
@@ -325,6 +325,19 @@ export class TxEngine {
     if (rec.bypassExactlyOnce) return false;
     const r = await this._retryRead(() => this.vault.getReceipt(rec.receiptId));
     if (r.status === 'None') return false;
+    // Adopt only the SAME payment. If the key is already used on chain for something else (for example a
+    // run id that was reused after the state file was lost), say so instead of reporting someone else's receipt.
+    if (
+      String(r.payee).toLowerCase() !== rec.payee.toLowerCase() ||
+      r.amount !== rec.amount ||
+      String(r.invoiceId).toLowerCase() !== rec.invoiceId.toLowerCase()
+    ) {
+      throw new AppError(
+        'key_in_use',
+        'This idempotency key is already used on chain for a different payment, so nothing was sent. Use a new key.',
+        { status: 409 },
+      );
+    }
     for (const a of rec.attempts) {
       if (a.state === 'failed') continue;
       const tr = await this._retryRead(() => this.rpc.getTransactionReceipt(a.txHash));

@@ -40,3 +40,10 @@ curl -s localhost:8787/api/config
 ```
 
 Browsers: CORS is open for GET and POST (`Access-Control-Allow-Origin: *` by default, set `CORS_ORIGINS` to restrict). There are no cookies and no secrets in any response.
+
+## Red team notes
+
+- `passed` is `true` only when the backend is live, the attack produced a transaction hash, and the engine re-read that transaction from the chain and found a `PaymentBlocked` event with exactly the expected reason. On a mock backend `passed` is always `false` and `simulated` is `true`.
+- Each result may carry a `note` (plain words) and, if the attack could not complete, an `error {code, message}` with `result` fields set to `null`.
+- Setup the owner must do first returns HTTP 409: `setup_required` (agent not set up, or for `expired_key` the red team key is not authorised yet; `error` says which address) and `not_expired_yet` (with the seconds left). `GET /api/redteam/attacks` lists the red team key as `ephemeralAgent` on the `expired_key` attack.
+- Cost: blocked attacks cost gas only. `replay` makes one real 0.001 tUSD8 payment first. `wrong_payee` registers a look-alike name to the agent key once. `expired_key` may send a small amount of tQDAY to the red team key for gas.

@@ -215,3 +215,17 @@ test('resubmitting a failed payment first looks for it on chain and adopts it in
   assert.equal(provider.vault.payCalls, 1);
   assert.equal(provider.broadcastLog.length, 1);
 });
+
+test('a key already used on chain for a DIFFERENT payment is refused, not adopted as if it were this one', async () => {
+  const { provider, wallet } = makeChain();
+  const a = makeEngine({ provider, wallet });
+  const first = payInput();
+  await a.engine.submit(first);
+  await a.engine.waitFor(first.idempotencyKey);
+  const b = makeEngine({ provider, wallet, store: new Store() });
+  await b.engine.submit({ ...first, invoiceId: `0x${'ab'.repeat(32)}`, amount: '300000' });
+  const v = await b.engine.waitFor(first.idempotencyKey);
+  assert.equal(v.state, 'failed');
+  assert.match(v.error, /already used on chain for a different payment/);
+  assert.equal(provider.broadcastLog.length, 1, 'and nothing new was sent');
+});

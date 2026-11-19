@@ -1,7 +1,7 @@
 // Incremental index of vault payment events, read in chunks of at most 1,000 blocks over HTTPS.
 // Lets /api/payments and the proof feed survive engine restarts: the chain is the source of truth.
 import { getAddress } from 'ethers';
-import { BLOCK_MESSAGES } from './abi.js';
+import { explainBlock } from 'parapet-sdk';
 import { pagedLogs, sortLogs, logIndex } from './logs.js';
 import { receiptIdFor } from './keys.js';
 
@@ -93,7 +93,7 @@ export class VaultEvents {
       const row = { ...r };
       if (r.status === 'Blocked') {
         row.blockReason = reasonNames[r.blockReasonIndex];
-        row.reason = BLOCK_MESSAGES[row.blockReason] ?? null;
+        row.reason = explainBlock(row.blockReason);
       }
       delete row.blockReasonIndex;
       out.push(row);

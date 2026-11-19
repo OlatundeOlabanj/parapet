@@ -1,0 +1,20 @@
+{
+  "name": "parapet-sdk",
+  "version": "0.1.0",
+  "description": "Small SDK for Parapet: hash names, build and preview payments, send them through the vault, and explain a block in plain words.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./mock": "./src/mock/index.js"
+  },
+  "files": ["src", "README.md"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test --test-reporter=spec \"test/**/*.test.js\"",
+    "quickstart": "node examples/quickstart.js"
+  },
+  "peerDependencies": { "ethers": "^6.13.0" },
+  "devDependencies": { "ethers": "^6.17.0" },
+  "license": "MIT"
+}

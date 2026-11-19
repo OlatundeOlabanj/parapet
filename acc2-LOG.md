@@ -105,3 +105,10 @@ Main already holds my T2.1 to T2.5. Changes that touch my work:
 - `config/addresses.json` on main still has `address: null` for the vault and registry (Account 1 has not deployed). Until it does, auto mode is a mock and says why. Once it holds addresses and deploy blocks plus `AGENT_PRIVATE_KEY`, auto becomes live.
 - Real output from this sandbox: `npm start` in mock mode ran a full seven step agent run over HTTP. `npm run check:live` fails with `getaddrinfo ENOTFOUND rpc-test.qday.info`: the sandbox cannot resolve the RPC host at all (so no RPC call has ever been made by me).
 - Suite: 160 of 160.
+
+## T2.12 SDK
+
+- New package `sdk/` (`parapet-sdk`, ESM, ethers v6 as a peer dependency): `normalizeName`, `nameHash`, `buildPayment`, `previewPay`, `pay`, `waitForReceipt`, `getReceipt`, `explainBlock` (the ten plain messages), key helpers, ABIs, plus a simulated chain at `parapet-sdk/mock`. Typed JSDoc, `sdk/README.md` with install and a five minute quickstart, `sdk/examples/quickstart.js`, 25 tests.
+- Moved (git mv, history kept) from the engine into the SDK: names (the two hash functions), keys, abi, and the mock vault, registry and RPC. The engine keeps one line re-exports and now validates payments with the SDK's `buildPayment` and explains blocks with `explainBlock`. Engine-only fuzzy name helpers (`stripLegal`, lookalike checks) stay in the engine.
+- The engine installs the SDK as a local copy (`file:../sdk` with `install-links=true`, see `engine/.npmrc`) so its `ethers` peer resolves to one install. After editing `sdk/`, run `npm install` in `engine/` to refresh the copy.
+- The Solidity interface check (`abi.test.js`) moved to `sdk/test` because the SDK now owns the ABI.

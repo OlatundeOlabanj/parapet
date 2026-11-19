@@ -1,0 +1,4 @@
+# lint checked 11 files
+# tests 1
+# pass 1
+# fail 0

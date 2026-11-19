@@ -1,0 +1,51 @@
+PASS [file:// 360px] no console errors
+PASS [file:// 360px] no sideways scroll  360 vs 360
+PASS [file:// 360px] ethers v6 loaded from pinned URL
+PASS [file:// 360px] footer says Made by TJS Code
+PASS [file:// 360px] Demo data label visible in mock mode
+PASS [file:// 360px] five nav items  home,queue,receipts,rules,redteam
+PASS [file:// 360px] all tap targets at least 44 px
+PASS [file:// 768px] no console errors
+PASS [file:// 768px] no sideways scroll  768 vs 768
+PASS [file:// 768px] ethers v6 loaded from pinned URL
+PASS [file:// 768px] footer says Made by TJS Code
+PASS [file:// 768px] Demo data label visible in mock mode
+PASS [file:// 768px] five nav items  home,queue,receipts,rules,redteam
+PASS [file:// 768px] all tap targets at least 44 px
+PASS [file:// 1100px] no console errors
+PASS [file:// 1100px] no sideways scroll  1100 vs 1100
+PASS [file:// 1100px] ethers v6 loaded from pinned URL
+PASS [file:// 1100px] footer says Made by TJS Code
+PASS [file:// 1100px] Demo data label visible in mock mode
+PASS [file:// 1100px] five nav items  home,queue,receipts,rules,redteam
+PASS [file:// 1100px] all tap targets at least 44 px
+PASS [static server 360px] no console errors
+PASS [static server 360px] no sideways scroll  360 vs 360
+PASS [static server 360px] ethers v6 loaded from pinned URL
+PASS [static server 360px] footer says Made by TJS Code
+PASS [static server 360px] Demo data label visible in mock mode
+PASS [static server 360px] five nav items  home,queue,receipts,rules,redteam
+PASS [static server 360px] all tap targets at least 44 px
+PASS [static server 768px] no console errors
+PASS [static server 768px] no sideways scroll  768 vs 768
+PASS [static server 768px] ethers v6 loaded from pinned URL
+PASS [static server 768px] footer says Made by TJS Code
+PASS [static server 768px] Demo data label visible in mock mode
+PASS [static server 768px] five nav items  home,queue,receipts,rules,redteam
+PASS [static server 768px] all tap targets at least 44 px
+PASS [static server 1100px] no console errors
+PASS [static server 1100px] no sideways scroll  1100 vs 1100
+PASS [static server 1100px] ethers v6 loaded from pinned URL
+PASS [static server 1100px] footer says Made by TJS Code
+PASS [static server 1100px] Demo data label visible in mock mode
+PASS [static server 1100px] five nav items  home,queue,receipts,rules,redteam
+PASS [static server 1100px] all tap targets at least 44 px
+PASS theme toggle switches light to dark  rgb(237, 234, 227) -> rgb(18, 22, 28)
+PASS theme button reports state
+PASS theme toggle switches back
+PASS first Tab lands on the skip link  skip
+PASS focus ring is amber 2px with 2px offset  rgb(255, 176, 32) 2px 2px
+PASS hash route marks nav item current
+PASS no console errors during interaction
+PASS reduced motion: no running animations in the shell  0
+ALL PASSED (50 checks)

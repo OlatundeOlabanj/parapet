@@ -1,0 +1,34 @@
+/* The one config file. Switch between the mock and the live contracts and engine here.
+   mode "mock": every screen runs on js/mock.js and shows a visible "Demo data" label.
+   mode "live": reads the vault and registry on chain 44005 and calls the engine API.
+   Addresses come from config/addresses.json after Account 1 deploys. Fill them in below,
+   or pass them as a query string: index.html?vault=0x...&registry=0x...&engine=http://localhost:8787
+   No keys or tokens belong in this file. */
+(function (root) {
+  'use strict';
+  var q = {};
+  if (root.location && root.location.search) {
+    root.location.search.slice(1).split('&').forEach(function (p) {
+      var kv = p.split('='); if (kv[0]) q[decodeURIComponent(kv[0])] = decodeURIComponent(kv[1] || '');
+    });
+  }
+  var cfg = {
+    mode: q.mode === 'live' || q.mode === 'mock' ? q.mode : 'mock',
+    engineUrl: q.engine || 'http://localhost:8787',
+    merchantUrl: q.merchant || 'http://localhost:8788',
+    chain: {
+      chainId: 44005,
+      chainIdHex: '0xabe5',
+      name: 'QDay Aevum Testnet',
+      rpc: 'https://rpc-test.qday.info',
+      explorer: 'https://explorer-test.qday.info',
+      nativeSymbol: 'tQDAY'
+    },
+    token: { address: '0x456569838f1d43009A91ebA4263147Afd7233483', decimals: 6, symbol: 'tUSD8' },
+    vault: { address: q.vault || null, deployBlock: Number(q.vaultBlock || 0) },
+    registry: { address: q.registry || null, deployBlock: Number(q.registryBlock || 0) },
+    ethersUrl: 'https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js'
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = cfg;
+  root.PARAPET_CONFIG = cfg;
+})(typeof window !== 'undefined' ? window : globalThis);

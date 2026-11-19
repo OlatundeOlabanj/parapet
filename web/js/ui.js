@@ -1,0 +1,75 @@
+/* Small UI helpers: one inline SVG icon set, HTML escaping, toasts, the confirmation sheet.
+   Everything that comes from a payee, a memo or the chain goes through esc() before it is
+   put into HTML. Payee names and memos are attacker controlled text. */
+(function (root) {
+  'use strict';
+
+  var ICON_PATHS = {
+    home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+    queue: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v7H2v-7z"/>',
+    receipts: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>',
+    rules: '<path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M21 18h-1"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+    redteam: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
+    moon: '<path d="M21 13A9 9 0 1111 3a7 7 0 0010 10z"/>',
+    external: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
+    check: '<path d="M5 12l5 5 9-10"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    stop: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
+    wallet: '<path d="M3 7h16a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M3 7l12-4v4"/><circle cx="17" cy="13.5" r="1"/>'
+  };
+
+  function icon(name) {
+    return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + (ICON_PATHS[name] || '') + '</svg>';
+  }
+
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function toast(text, ms) {
+    var box = document.getElementById('toasts');
+    if (!box) return;
+    var t = document.createElement('div');
+    t.className = 'toast enter';
+    t.textContent = text;
+    box.appendChild(t);
+    setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, ms || 4000);
+  }
+
+  /* Confirmation sheet. The effect is stated in words before the button is pressed.
+     opts: { title, lines:[plain text], confirm, cancel, danger }. Resolves true or false.
+     The Sentry is never shown in here (DESIGN.md section 4). */
+  function confirmSheet(opts) {
+    return new Promise(function (resolve) {
+      var d = document.createElement('dialog');
+      d.setAttribute('aria-labelledby', 'sheet-title');
+      d.innerHTML = '<h2 id="sheet-title">' + esc(opts.title) + '</h2>' +
+        opts.lines.map(function (l) { return '<p>' + esc(l) + '</p>'; }).join('') +
+        '<div class="actions"><button type="button" class="btn" data-a="no">' + esc(opts.cancel || 'Cancel') + '</button>' +
+        '<button type="button" class="btn ' + (opts.danger ? '' : 'primary') + '" data-a="yes">' + esc(opts.confirm || 'Confirm') + '</button></div>';
+      var done = false;
+      function finish(v) { if (done) return; done = true; if (d.open) d.close(); if (d.parentNode) d.parentNode.removeChild(d); resolve(v); }
+      d.addEventListener('click', function (e) {
+        var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+        if (a) finish(a === 'yes');
+      });
+      d.addEventListener('cancel', function () { finish(false); });
+      d.addEventListener('close', function () { finish(false); });
+      document.body.appendChild(d);
+      if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+      var first = d.querySelector('[data-a=no]'); if (first) first.focus();
+    });
+  }
+
+  /* Status word first, colour second. kind: ok, stop, wait, idle. */
+  function status(kind, word) {
+    return '<span class="st ' + kind + '"><span class="dot"></span>' + esc(word) + '</span>';
+  }
+
+  var api = { icon: icon, esc: esc, toast: toast, confirmSheet: confirmSheet, status: status, ICON_PATHS: ICON_PATHS };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.UI = api;
+})(typeof window !== 'undefined' ? window : globalThis);

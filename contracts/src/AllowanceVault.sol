@@ -1,0 +1,313 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.26;
+
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+
+import {IAllowanceVault} from "./interfaces/IAllowanceVault.sol";
+import {IPayeeRegistry} from "./interfaces/IPayeeRegistry.sol";
+
+/// @title AllowanceVault
+/// @notice Singleton vault for Parapet. Many owners, each with a tUSD8 balance and any number of
+///         agent keys. The contract, not the AI, enforces the spending rules.
+/// @dev Design notes:
+///      - Rule violations by a configured agent do not revert. pay() stores nothing, emits
+///        PaymentBlocked and returns status None, so the key is not consumed. Only a caller that
+///        is not a configured agent for that owner reverts (UnknownAgent). A token transfer that
+///        fails (for example a token that blocks the payee) reverts the whole call, nothing stored.
+///      - Order of checks is frozen in docs/INTERFACES.md section 3.3 and lives in _evaluate.
+///      - There is no admin, no deployer privilege, no sweep, no upgrade path. Token and registry
+///        are immutable. Only the token set at construction is ever held.
+///      - The registry is trusted. It is read through check() only, one call, no state changes.
+///      - Fee-on-transfer tokens: deposit credits what the vault actually received. Payouts debit
+///        the full amount, so the vault never owes more than it holds.
+///      - Expiry: an agent is blocked when block.timestamp is strictly greater than expiry.
+contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
+    using SafeERC20 for IERC20;
+
+    /// @dev Constructor argument was the zero address.
+    error ZeroAddress();
+
+    struct AgentData {
+        Rules rules;
+        bool exists;
+        bool revoked;
+    }
+
+    IERC20 private immutable _token;
+    IPayeeRegistry private immutable _registry;
+
+    mapping(address owner => uint256) private _balances;
+    mapping(address owner => mapping(address agent => AgentData)) private _agents;
+    mapping(address owner => mapping(address agent => mapping(uint256 day => uint256))) private _spent;
+    mapping(address owner => mapping(address agent => mapping(address payee => bool))) private _allowed;
+    mapping(bytes32 receiptId => Receipt) private _receipts;
+
+    constructor(address token_, address registry_) {
+        if (token_ == address(0) || registry_ == address(0)) revert ZeroAddress();
+        _token = IERC20(token_);
+        _registry = IPayeeRegistry(registry_);
+    }
+
+    // ------------------------------------------------------------------ owner: funds
+
+    /// @inheritdoc IAllowanceVault
+    /// @dev Credits the amount actually received, so a fee-on-transfer token cannot inflate a balance.
+    function deposit(uint256 amount) external nonReentrant {
+        uint256 before = _token.balanceOf(address(this));
+        _token.safeTransferFrom(msg.sender, address(this), amount);
+        uint256 received = _token.balanceOf(address(this)) - before;
+        _balances[msg.sender] += received;
+        emit Deposited(msg.sender, received);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    function withdraw(uint256 amount) external nonReentrant {
+        uint256 bal = _balances[msg.sender];
+        if (amount > bal) revert InsufficientVaultBalance();
+        unchecked {
+            _balances[msg.sender] = bal - amount;
+        }
+        _token.safeTransfer(msg.sender, amount);
+        emit Withdrawn(msg.sender, amount);
+    }
+
+    // ------------------------------------------------------------------ owner: agents
+
+    /// @inheritdoc IAllowanceVault
+    /// @dev Calling it again for a live agent replaces its rules, same as updateRules.
+    function setAgent(address agent, Rules calldata rules) external {
+        AgentData storage a = _agents[msg.sender][agent];
+        if (a.revoked) revert AgentAlreadyRevoked();
+        _validate(rules);
+        a.rules = rules;
+        a.exists = true;
+        emit AgentSet(msg.sender, agent, rules.dailyBudget, rules.perPaymentCap, rules.approvalThreshold, rules.expiry);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    function updateRules(address agent, Rules calldata rules) external {
+        AgentData storage a = _agents[msg.sender][agent];
+        if (!a.exists) revert UnknownAgent();
+        if (a.revoked) revert AgentAlreadyRevoked();
+        _validate(rules);
+        a.rules = rules;
+        emit AgentSet(msg.sender, agent, rules.dailyBudget, rules.perPaymentCap, rules.approvalThreshold, rules.expiry);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    function revokeAgent(address agent) external {
+        AgentData storage a = _agents[msg.sender][agent];
+        if (!a.exists) revert UnknownAgent();
+        if (a.revoked) revert AgentAlreadyRevoked();
+        a.revoked = true;
+        emit AgentRevoked(msg.sender, agent);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    function setPayeeAllowed(address agent, address payee, bool allowed) external {
+        if (!_agents[msg.sender][agent].exists) revert UnknownAgent();
+        _allowed[msg.sender][agent][payee] = allowed;
+        emit PayeeAllowed(msg.sender, agent, payee, allowed);
+    }
+
+    // ------------------------------------------------------------------ agent: pay
+
+    /// @inheritdoc IAllowanceVault
+    function pay(PaymentRequest calldata req)
+        external
+        nonReentrant
+        returns (bytes32 receiptId, PaymentStatus status, BlockReason reason)
+    {
+        address owner = req.owner;
+        address agent = msg.sender;
+        AgentData storage a = _agents[owner][agent];
+        if (!a.exists) revert UnknownAgent();
+
+        receiptId = _receiptId(owner, req.idempotencyKey);
+        (status, reason) = _evaluate(owner, agent, a, receiptId, req);
+
+        if (reason != BlockReason.None) {
+            emit PaymentBlocked(
+                owner, agent, req.idempotencyKey, req.payee, req.amount, reason, req.reasonHash
+            );
+            return (receiptId, PaymentStatus.None, reason);
+        }
+
+        // Effects first.
+        _receipts[receiptId] = Receipt({
+            owner: owner,
+            agent: agent,
+            payee: req.payee,
+            amount: req.amount,
+            status: status,
+            createdAt: uint64(block.timestamp),
+            executedAt: status == PaymentStatus.Executed ? uint64(block.timestamp) : 0,
+            payeeNameHash: req.payeeNameHash,
+            invoiceId: req.invoiceId,
+            reasonHash: req.reasonHash
+        });
+
+        if (status == PaymentStatus.Executed) {
+            _spent[owner][agent][block.timestamp / 1 days] += req.amount;
+            _balances[owner] -= req.amount;
+            emit PaymentExecuted(receiptId, owner, agent, req.payee, req.amount, req.invoiceId, req.reasonHash);
+            // Interaction last.
+            _token.safeTransfer(req.payee, req.amount);
+        } else {
+            emit PaymentQueued(receiptId, owner, agent, req.payee, req.amount, req.invoiceId, req.reasonHash);
+        }
+    }
+
+    // ------------------------------------------------------------------ owner: approval queue
+
+    /// @inheritdoc IAllowanceVault
+    /// @dev Re-checks steps 2 (revoked), 10 (daily budget) and 11 (balance) at approval time.
+    ///      Expiry and the per-payment cap are not re-checked, the owner is deciding now.
+    ///      Emits PaymentApproved and then PaymentExecuted so readers that only follow
+    ///      PaymentExecuted see every payment that moved tokens.
+    function approvePayment(bytes32 receiptId) external nonReentrant {
+        Receipt storage r = _receipts[receiptId];
+        if (r.status == PaymentStatus.None || r.owner != msg.sender) revert UnknownReceipt();
+        if (r.status != PaymentStatus.Pending) revert NotPending();
+
+        AgentData storage a = _agents[msg.sender][r.agent];
+        if (a.revoked) revert ApprovalBlocked(BlockReason.AgentRevoked);
+        uint256 day = block.timestamp / 1 days;
+        uint256 spent = _spent[msg.sender][r.agent][day];
+        if (spent + r.amount > a.rules.dailyBudget) revert ApprovalBlocked(BlockReason.ExceedsDailyBudget);
+        if (_balances[msg.sender] < r.amount) revert ApprovalBlocked(BlockReason.InsufficientBalance);
+
+        // Effects.
+        r.status = PaymentStatus.Executed;
+        r.executedAt = uint64(block.timestamp);
+        _spent[msg.sender][r.agent][day] = spent + r.amount;
+        _balances[msg.sender] -= r.amount;
+        emit PaymentApproved(receiptId, msg.sender);
+        emit PaymentExecuted(receiptId, msg.sender, r.agent, r.payee, r.amount, r.invoiceId, r.reasonHash);
+
+        // Interaction.
+        _token.safeTransfer(r.payee, r.amount);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    function rejectPayment(bytes32 receiptId) external {
+        Receipt storage r = _receipts[receiptId];
+        if (r.status == PaymentStatus.None || r.owner != msg.sender) revert UnknownReceipt();
+        if (r.status != PaymentStatus.Pending) revert NotPending();
+        r.status = PaymentStatus.Rejected;
+        emit PaymentRejected(receiptId, msg.sender);
+    }
+
+    // ------------------------------------------------------------------ views
+
+    /// @inheritdoc IAllowanceVault
+    function previewPay(address agent, PaymentRequest calldata req)
+        external
+        view
+        returns (PaymentStatus status, BlockReason reason)
+    {
+        AgentData storage a = _agents[req.owner][agent];
+        if (!a.exists) revert UnknownAgent();
+        (status, reason) = _evaluate(req.owner, agent, a, _receiptId(req.owner, req.idempotencyKey), req);
+        if (reason != BlockReason.None) status = PaymentStatus.None;
+    }
+
+    /// @inheritdoc IAllowanceVault
+    function balanceOf(address owner) external view returns (uint256) {
+        return _balances[owner];
+    }
+
+    /// @inheritdoc IAllowanceVault
+    function getAgent(address owner, address agent)
+        external
+        view
+        returns (Rules memory rules, bool exists, bool revoked)
+    {
+        AgentData storage a = _agents[owner][agent];
+        return (a.rules, a.exists, a.revoked);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    function spentToday(address owner, address agent) external view returns (uint256) {
+        return _spent[owner][agent][block.timestamp / 1 days];
+    }
+
+    /// @inheritdoc IAllowanceVault
+    function isPayeeAllowed(address owner, address agent, address payee) external view returns (bool) {
+        return _allowed[owner][agent][payee];
+    }
+
+    /// @inheritdoc IAllowanceVault
+    function getReceipt(bytes32 receiptId) external view returns (Receipt memory) {
+        return _receipts[receiptId];
+    }
+
+    /// @inheritdoc IAllowanceVault
+    function receiptIdFor(address owner, bytes32 idempotencyKey) external view returns (bytes32) {
+        return _receiptId(owner, idempotencyKey);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    function token() external view returns (address) {
+        return address(_token);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    function registry() external view returns (address) {
+        return address(_registry);
+    }
+
+    // ------------------------------------------------------------------ internals
+
+    function _receiptId(address owner, bytes32 key) private view returns (bytes32) {
+        return keccak256(abi.encode(block.chainid, address(this), owner, key));
+    }
+
+    function _validate(Rules calldata rules) private view {
+        if (
+            rules.expiry <= block.timestamp || rules.perPaymentCap == 0 || rules.perPaymentCap > rules.dailyBudget
+                || rules.approvalThreshold > rules.perPaymentCap
+        ) revert InvalidRules();
+    }
+
+    /// @dev Steps 2 to 12 of docs/INTERFACES.md section 3.3, in order, stop at the first failure.
+    ///      Step 1 (agent exists) is done by the callers because it reverts.
+    ///      Returns (None, reason) when blocked, otherwise (Pending or Executed, None).
+    function _evaluate(
+        address owner,
+        address agent,
+        AgentData storage a,
+        bytes32 receiptId,
+        PaymentRequest calldata req
+    ) private view returns (PaymentStatus, BlockReason) {
+        // 2
+        if (a.revoked) return (PaymentStatus.None, BlockReason.AgentRevoked);
+        // 3
+        if (block.timestamp > a.rules.expiry) return (PaymentStatus.None, BlockReason.AgentExpired);
+        // 4
+        if (req.amount == 0) return (PaymentStatus.None, BlockReason.AmountZero);
+        // 5
+        if (_receipts[receiptId].status != PaymentStatus.None) {
+            return (PaymentStatus.None, BlockReason.DuplicateKey);
+        }
+        // 6
+        if (!_allowed[owner][agent][req.payee]) return (PaymentStatus.None, BlockReason.PayeeNotAllowed);
+        // 7 and 8
+        IPayeeRegistry.PayeeStatus ps = _registry.check(req.payeeNameHash, req.payee);
+        if (ps == IPayeeRegistry.PayeeStatus.NoRecord) return (PaymentStatus.None, BlockReason.PayeeNotRegistered);
+        if (ps == IPayeeRegistry.PayeeStatus.Mismatch) return (PaymentStatus.None, BlockReason.PayeeNameMismatch);
+        // 9
+        if (req.amount > a.rules.perPaymentCap) return (PaymentStatus.None, BlockReason.ExceedsPerPaymentCap);
+        // 10
+        if (_spent[owner][agent][block.timestamp / 1 days] + req.amount > a.rules.dailyBudget) {
+            return (PaymentStatus.None, BlockReason.ExceedsDailyBudget);
+        }
+        // 11
+        if (_balances[owner] < req.amount) return (PaymentStatus.None, BlockReason.InsufficientBalance);
+        // 12
+        if (req.amount > a.rules.approvalThreshold) return (PaymentStatus.Pending, BlockReason.None);
+        return (PaymentStatus.Executed, BlockReason.None);
+    }
+}

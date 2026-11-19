@@ -382,7 +382,7 @@ The five attacks, in a fixed order. Each runs against the real vault on the test
 | Path | Owner |
 |---|---|
 | contracts/ , foundry.toml | Account 1 |
-| engine/ , agent/ , merchant/ | Account 2 |
+| engine/ , agent/ , merchant/ , sdk/ , Dockerfile , docker-compose.yml , deploy/ | Account 2 |
 | web/ , README.md , docs/diagrams/ | Account 3 |
 | docs/INTERFACES.md , docs/test-vectors.json , interface .sol files | Controller only |
 | config/addresses.json | Account 1 fills in after each deploy, by pull request |
@@ -400,12 +400,42 @@ Milestone escrow, the wage stream, family roles, the swap pool and the savings v
 | EVM version | QDay's public repos are forks of Polygon zkEVM. Newer Solidity defaults can emit opcodes some zkEVM chains reject | Compile with `evm_version = "paris"` and deploy a trivial contract first. Switch only if the chain accepts more |
 | Contract verification | The DoraHacks page asks for verified source code | After the first deploy, try `forge verify-contract` with the Blockscout verifier against the explorer. Report the exact result |
 | Gas price and limits | Replacement fees and gas estimates differ per chain | Read `eth_gasPrice` and send a test transaction. Record the real numbers for the gas table |
-| Faucet amounts | The faucet page says 5 tQDAY per 24 hours. It does not say it gives tUSD8 | The controller and owner test it. We do not assume tUSD8 is claimable |
+| Faucet amounts | The faucet page says 5 tQDAY per 24 hours. It does not say it gives tUSD8 | SETTLED 18 Nov 2026: the Discord `/faucet <address>` command in the QDay server sent 1 tQDAY and 5 tUSD8 to the owner's Agent address (two explorer transactions shown by the bot). The web faucet gives tQDAY only. Limits per address are not yet known |
 | Paymaster and ERC-4337 | A `demo-paymaster` repo exists in the QDay GitHub org. We have not confirmed anything is deployed | Not used in Tier 1. Say "not integrated" in the README until proven |
-| ERC-8004 on Aevum | Decides whether an adapter is worth building | Owner runs one check from his own machine. Until confirmed, we use our registry |
+| ERC-8004 on Aevum | Decides whether an adapter is worth building | SETTLED 18 Nov 2026: `eth_getCode` on rpc-test.qday.info returned `0x` at both canonical Identity Registry addresses (testnet 0x8004A818BFB912233c491871b3d84c89A494BD9e, mainnet 0x8004A169FB4a3325136EB29fA0ceB6D2e539a432). Not deployed there. We use our own PayeeRegistry. Docs must say "ERC-8004 not found on Aevum testnet at the standard addresses", never claim support |
 | RPC from builder sandboxes | A builder account may be unable to reach the testnet RPC | First session: each account runs one `eth_chainId` call and reports. Deploys and live tests then run on the owner's machine |
 
 ## 13. Changelog
 
 - 1.0 (2026-11-17): first frozen version.
 - 1.1 (2026-11-18): project renamed from Steward to Parapet in text. No interface change. Added `docs/TASKS.md` and git rules.
+
+### 1.2 (controller decisions after first builder reports)
+
+Non-breaking clarifications. Nothing in sections 3 and 4 changed.
+
+- Expiry: an agent is blocked when `block.timestamp > expiry` (strictly greater). Contract and mock already agree.
+- `GET /api/health` returns `{status, chainId, blockNumber, rpcEndpoints, secondaryRpc, chaos}`. `GET /api/config` returns `{chainId, vault, registry, token, explorer, defaults}`. Account 2 implements exactly these.
+- New `GET /api/payments?owner=0x...` returns rows `{idempotencyKey, receiptId, status, reason, reasonHash, amount, payee, createdAt}`. `reason` is the plain sentence from section 9 or null. Account 2 builds it from vault events plus the engine's own log.
+- `GET /api/payee/check` when the name hash is registered to a different address: verdict `none`, plus `onChainStatus: "Mismatch"` and `lookalike` as computed. Not a match.
+- A run where the preview said blocked sends nothing: `result.receiptId` is `null` and `result.status` is `blocked_preview`.
+- `GET /api/catalog` returns `{resources:[{id,title,amount}]}`, amounts as decimal strings in tUSD8 units.
+- ERC-8004 check settled, see section 12. No adapter will be built.
+- File ownership: Account 2 also owns `sdk/`, `Dockerfile`, `docker-compose.yml`, `deploy/`. Account 3 also owns `docs/DEMO_SCRIPT.md` and `docs/SUBMISSION_CHECKLIST.md`. Account 1 owns `contracts/examples/`.
+
+### 1.3 (QDay starter kit docs, read 19 Nov 2026, https://aevum-starter-kit.vercel.app/docs)
+
+Official facts that override earlier assumptions. Source: QDay's own docs, not tested by us yet unless stated.
+
+- EVM target is **Shanghai**, not Cancun. Use `evm_version = "shanghai"`. Cancun opcodes (MCOPY, TSTORE, TLOAD, blob opcodes) deploy and then revert with `invalid opcode`. Run `node tools/check-opcodes.mjs contracts/out` before every deploy. Our current bytecode (compiled for paris) passed it on 19 Nov: 21 artifacts, 0 Cancun-only opcodes.
+- Transactions: the QDay tools send **legacy (type 0)** transactions. Use `forge script ... --legacy`. The engine default is `TX_TYPE=legacy`, with `eip1559` as an option to test. The chain does report EIP-1559 fee data, so type 2 may work, but legacy is the proven path.
+- **No WebSocket RPC.** HTTPS polling only. `ws` in `config/addresses.json` is not usable.
+- `eth_getLogs` fails above **1,000 blocks** per call. Every log reader (engine, proof page, SDK) must page in chunks of at most 1,000 blocks.
+- **Explorer verification is not working yet.** `forge verify-contract` is expected to fail. Instead we publish addresses, explorer links, the exact commit, and a bytecode match proof (see TASKS T1.9).
+- tUSD8 supports EIP-2612 `permit` and EIP-3009. EIP-712 domain: name `tUSD8`, version `2`. Not used in Tier 1. A `depositWithPermit` is a possible Tier 2 add-on, it is NOT in the frozen interface.
+- Gas is about 1 gwei, deploys cost well under 0.01 tQDAY. Multicall3 is at 0xcA11bde05977b3631167028862bE2a173976CA11.
+- Finality: the JSON-RPC tags `safe` and `finalized` exist in principle. QDay's own guide says it has not confirmed which step `finalized` reports. The engine reports two plain states: "seen" (mined) and "final" (`finalized` tag when the node supports it, otherwise N confirmations, N set in config). Say in the README which one is used and that it is unconfirmed.
+- Zero-value transfers are common on the testnet (112 of 9,710 tUSD8 transfers in QDay's 13 to 17 Nov sample) and are used for address poisoning. Our vault only pays allowlisted addresses and pins the token address, so poisoning cannot redirect a payment. Use this in the README and demo.
+- Judging counts only Aevum testnet (44005) activity.
+- Order matching: QDay's guide describes a payment contract with `pay(orderId)` as the robust method. Our `invoiceId` and `idempotencyKey` do the same job and add receipts.
+

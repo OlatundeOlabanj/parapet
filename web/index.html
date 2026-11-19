@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Parapet</title>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/sentry.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<a class="skip" href="#view">Skip to content</a>
+
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="#/home" aria-label="Parapet, home">
+      <svg class="logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="var(--amber)"/><circle cx="12" cy="12" r="3.5" fill="var(--ink)"/></svg>
+      <span>Parapet</span>
+    </a>
+    <div class="top-tools">
+      <span id="demo-pill" class="pill" role="status" hidden>Demo data</span>
+      <a id="wallet-chip" class="chip" href="#/connect">Connect wallet</a>
+      <button id="theme-btn" class="icon-btn" type="button" aria-pressed="false" aria-label="Switch to dark theme"></button>
+    </div>
+  </div>
+</header>
+
+<nav class="tabs" aria-label="Main">
+  <a href="#/home" data-route="home"></a>
+  <a href="#/queue" data-route="queue"></a>
+  <a href="#/receipts" data-route="receipts"></a>
+  <a href="#/rules" data-route="rules"></a>
+  <a href="#/redteam" data-route="redteam"></a>
+</nav>
+
+<main id="view" class="page" tabindex="-1" aria-live="polite"></main>
+
+<footer class="foot">
+  <p>Parapet is an allowance an AI agent cannot overspend. Test network and test tokens only.</p>
+  <p>Made by TJS Code</p>
+</footer>
+
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+
+<script src="js/config.js"></script>
+<script>
+  window.__ethersFailed = false;
+  window.__ethersUrl = window.PARAPET_CONFIG.ethersUrl;
+</script>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"
+        integrity="sha384-6Zl0Pc8zjSz8KvmNeXRvUQgY4ryFb+BwDvKCmLYcBME0joAaru491tQgi9B7zsMM"
+        crossorigin="anonymous"
+        onerror="window.__ethersFailed=true"></script>
+<script src="js/sentry.js"></script>
+<script src="js/core.js"></script>
+<script src="js/mock.js"></script>
+<script src="js/api.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

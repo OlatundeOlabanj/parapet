@@ -97,3 +97,13 @@ Real test output for each task is committed under `web/tests/results/`.
 - Test `node web/tests/browser/rules.mjs`: 45 checks, all pass. It includes five rule sets run through both the UI check and the mock vault, which must agree every time, and a check that removing a payee makes the vault block it (`PayeeNotAllowed`).
 - Test `node web/tests/browser/payee.mjs`: 20 checks, all pass, using the frozen name vectors.
 - Not tested: live vault calls (T3.10), screen readers.
+
+## T3.8 Red team page (done)
+
+- `web/js/views/redteam.js` and store support: five attack cards (prompt injection, overspend, wrong payee, expired key, replay), "Run all five" and "Run this attack", live status (Not run yet, Running, Blocked with Test passed), the plain section 9 message, expected reason next to the reason the contract gave, a transaction hash, a tally and a progress bar, a banner when all five are blocked. A small sentry per card (idle, watching, blocked) that moves only with the run.
+- Honest about outcomes: an attack that goes through shows "Test failed" and says the rules did not stop it; a block for the wrong reason is not a pass; an engine error is shown on that card and the other attacks still run.
+- Honest about cost: "A blocked attack moves no tUSD8. The agent pays a little gas for the transaction that records the refusal." The replay card says it pays a very small amount once. The expired key card says it takes about a minute on the real chain.
+- Simulated is always labelled: mock results are `simulated: true`, shown as a header pill and a line on each card ("This is demo data. Nothing was sent to a chain.").
+- Explorer links: real links in live mode, labelled demo hashes in mock mode.
+- Test: `node web/tests/browser/redteam.mjs`: 24 checks, all pass (`web/tests/results/t3-8-redteam.txt`).
+- Not tested: the five attacks on the live chain (T3.10, owner runs it), engine error shapes beyond a thrown message.

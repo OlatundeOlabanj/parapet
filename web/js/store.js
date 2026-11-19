@@ -188,6 +188,22 @@
     });
   };
 
+
+  /* ---- red team: results are kept here so they survive a change of screen ---- */
+  Store.redteam = { attacks: null, results: {}, running: {}, errors: {} };
+  Store.loadAttacks = function () {
+    if (Store.redteam.attacks) return Promise.resolve(Store.redteam.attacks);
+    return root.Api.backend.attacks().then(function (r) { Store.redteam.attacks = r.attacks; notify(); return r.attacks; });
+  };
+  Store.runAttack = function (id) {
+    var rt = Store.redteam; if (rt.running[id]) return Promise.resolve(null);
+    rt.running[id] = true; delete rt.errors[id]; delete rt.results[id]; Store.setSentry('watching', 'A red team attack is running.');
+    return root.Api.backend.runAttack(id, root.Api.owner()).then(function (res) {
+      rt.results[id] = res; rt.running[id] = false;
+      return Store.load().then(function () { Store.setSentry(res.result && res.result.paymentStatus === 'Blocked' ? 'blocked' : 'idle', res.passed ? 'A red team attack was blocked.' : null); return res; });
+    }).catch(function (e) { rt.running[id] = false; rt.errors[id] = (e && e.message) || String(e); Store.setSentry('idle'); notify(); return null; });
+  };
+
   Store.buildRows = buildRows;
   root.Store = Store;
 })(window);

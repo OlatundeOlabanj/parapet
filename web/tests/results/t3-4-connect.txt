@@ -1,0 +1,25 @@
+PASS no wallet: says so, no connect button
+PASS no wallet: no console errors
+PASS on screen: "Connecting does not let this app move your funds"
+PASS the promise comes before the Connect button in the page
+PASS connecting only shares the address, each action has its own prompt
+PASS Demo data label shown in mock mode
+PASS connected: full address shown, Wrong network in words
+PASS wallet chip shows the short address
+PASS add chain params are exact  [{"chainId":"0xabe5","chainName":"QDay Aevum Testnet","rpcUrls":["https://rpc-test.qday.info"],"nativeCurrency":{"name":"tQDAY","symbol":"tQDAY","decimals":18},"blockExplorerUrls":["https://explorer-test.qday.info"]}]
+PASS tried switch first, then add
+PASS right network: Connected, 1 tQDAY gas, Continue link  Connecting does not let this app move your funds. Connecting only shares your account address. Every deposit, rule change, approval and revoke opens its own wallet prompt, and you read it and confirm 
+PASS never asked the wallet to sign or send anything
+PASS no console errors
+PASS already authorised wallet is restored without eth_requestAccounts
+PASS known chain: switch only, no add
+PASS zero gas gets a plain hint
+PASS account change updates the chip
+PASS network change shows Wrong network again
+PASS disconnect from the wallet shows the Connect button again
+PASS wallet refusal in plain words: You closed the wallet request.
+PASS wallet refusal in plain words: already has a request open
+PASS [360px light] no sideways scroll, tap targets ok
+PASS [360px dark] no sideways scroll, tap targets ok
+PASS [1100px light] no sideways scroll, tap targets ok
+ALL PASSED (24 checks)

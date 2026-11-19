@@ -1,0 +1,28 @@
+ok 1 - contrast of the design tokens
+ok 2 - keccak256 matches known answers and ethers on 300 random inputs
+ok 3 - all five name vectors reproduce exactly
+ok 4 - idempotency key, receiptId and reasonHash reproduce the vectors
+ok 5 - amounts: vectors, formatting and parsing
+ok 6 - rules validation follows the contract rules exactly
+ok 7 - lookalikes, close names and character diffs
+ok 8 - the ten plain messages match INTERFACES.md section 9 word for word
+ok 9 - display helpers
+ok 10 - EIP-55 checksum matches ethers
+ok 11 - no em dash, en dash, spaced double hyphen or emoji
+ok 12 - enums and struct fields come from the .sol file, not from memory
+ok 13 - every event the UI reads has exactly the field names of the .sol event
+ok 14 - the twelve checks run in the frozen order, one block reason each
+ok 15 - blocked payments do not revert, store nothing and do not consume the key; a corrected retry works
+ok 16 - receipt id from a first run equals the frozen vector
+ok 17 - daily budget uses a fixed UTC day and resets on the next one
+ok 18 - approval queue: pending reserves nothing, approve and reject work, approve re-checks 2, 10 and 11
+ok 19 - owner actions: rules validity, permanent revoke, withdraw limit, deposit needs approval
+ok 20 - agent runs: paid, waiting for approval, blocked by preview, lookalike caught, hostile merchant blocked on chain
+ok 21 - chaos switch: always simulated, and the payment still happens exactly once
+ok 22 - red team: five attacks, each blocked for the expected reason with a transaction hash
+ok 23 - payee check: shapes and verdicts from INTERFACES.md 8.5 and the vectors
+ok 24 - engine shapes: config, health, and every address is valid EIP-55
+ok 25 - catalog amounts are decimal strings in tUSD8 units, and no default amount is above 1 tUSD8
+# tests 25
+# pass 25
+# fail 0

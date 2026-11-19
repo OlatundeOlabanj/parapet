@@ -16,7 +16,8 @@ small,.small{font-size:14px}
 .big{font-size:40px;line-height:1.1;font-weight:600;font-variant-numeric:tabular-nums}
 .skip{position:absolute;left:-999px;top:8px;background:var(--amber);color:var(--ink);padding:10px 14px;border-radius:12px;z-index:30}
 .skip:focus{left:8px}
-:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+/* Focus ring (DESIGN.md v1.2): 2 px amber ring after a 2 px gap, plus a 1 px ink outer edge in the light theme. */
+:focus-visible{outline:1px solid var(--ring-edge);outline-offset:4px;box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--amber)}
 [hidden]{display:none!important}
 
 /* header */
@@ -49,7 +50,9 @@ small,.small{font-size:14px}
 /* status */
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;flex:none}
 .st{font-weight:600;display:inline-flex;align-items:center}
-/* the word stays in the body colour (4.5:1), the dot carries ok or stop, see tests/results/t3-1-contrast.txt */
+.st.ok{color:var(--ok)}
+.st.stop{color:var(--stop)}
+/* Both coloured words reach 4.5:1 in both themes, see web/tests/results/t3-1-contrast.txt */
 .st.ok .dot{background:var(--ok)}.st.stop .dot{background:var(--stop)}.st.wait .dot{background:var(--amber)}.st.idle .dot{background:var(--fg)}
 .bar{height:4px;background:var(--line);border-radius:999px;overflow:hidden}
 .bar>i{display:block;height:100%;background:var(--fg);width:0;transition:width .4s cubic-bezier(.2,.7,.2,1)}
@@ -109,3 +112,26 @@ dialog .actions .btn{flex:1;min-width:120px}
   .page{max-width:960px}
   .cols.two{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start}
 }
+
+/* home */
+.hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:8px 0 24px}
+.hero-word{font-weight:600;font-size:20px;display:flex;align-items:center}
+.pill{vertical-align:middle}
+.tl{display:flex;list-style:none;margin:16px 0 8px;padding:0;gap:0}
+.tl li{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:14px;color:var(--muted);position:relative;text-align:center}
+.tl li::before{content:"";position:absolute;top:7px;left:-50%;right:50%;height:2px;background:var(--line)}
+.tl li:first-child::before{display:none}
+.tl li.done::before,.tl li.now::before{background:var(--fg)}
+.tl-dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--muted);background:var(--bg);position:relative;z-index:1}
+.tl li.done .tl-dot{background:var(--fg);border-color:var(--fg)}
+.tl li.done,.tl li.now{color:var(--fg)}
+.tl li.now .tl-dot{background:var(--amber);border-color:var(--fg)}
+.tl li.fail .tl-dot{background:var(--stop);border-color:var(--stop)}
+.steps li{padding:8px 0}
+@media (prefers-reduced-motion:no-preference){.tl li.now .tl-dot{animation:tlpulse 1s ease-in-out infinite alternate}}
+@keyframes tlpulse{to{transform:scale(1.2)}}
+a.small{display:inline-flex;align-items:center;gap:4px;min-height:44px}
+a.small .ico{width:16px;height:16px}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+@media (max-width:480px){.brand span{display:none}.brand{min-width:44px;justify-content:center}.top-in{padding:8px 12px}}
+.addr{overflow-wrap:anywhere}

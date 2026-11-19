@@ -1,0 +1,150 @@
+/* Home: what the agent may do, what it has done, and a way to watch it work. */
+(function (root) {
+  'use strict';
+  var Core = root.Core, UI = root.UI, Store = root.Store, Api = root.Api;
+  var shownBalance = null;
+
+  var KIND = { fetch_invoice: 'Invoice', payee_check: 'Payee check', preview: 'Contract preview', decide: 'Decision', send: 'Payment', wait: 'Waiting', redeem: 'Delivery' };
+  var TL = ['Created', 'Signed', 'Broadcast', 'Mined', 'Confirmed'];
+  var TL_INDEX = { created: 0, signed: 1, broadcast: 2, pending: 2, replaced: 2, mined: 3, confirmed: 4 };
+
+  function rulesSentence(r) {
+    var thr = BigInt(r.approvalThreshold), cap = BigInt(r.perPaymentCap);
+    return 'May pay up to ' + Core.tusd(r.perPaymentCap) + ' per payment and ' + Core.tusd(r.dailyBudget) + ' per day. ' +
+      (thr >= cap ? 'No payment waits for your approval.' : 'Payments over ' + Core.tusd(r.approvalThreshold) + ' wait for you.');
+  }
+
+  function animateNumber(el, to) {
+    var reduce = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var from = shownBalance;
+    shownBalance = to;
+    if (from === null || reduce || from === to) { el.textContent = Core.tusd(to); return; }
+    var a = Number(from), z = Number(to), t0 = performance.now();
+    (function tick(now) {
+      var p = Math.min(1, (now - t0) / 400), e = 1 - Math.pow(1 - p, 3);
+      el.textContent = Core.tusd(String(Math.round(a + (z - a) * e)));
+      if (p < 1) root.requestAnimationFrame(tick);
+    })(t0);
+  }
+
+  function timelineHtml(p) {
+    if (!p) return '';
+    var idx = TL_INDEX[p.state] != null ? TL_INDEX[p.state] : 0, failed = p.state === 'failed';
+    var items = TL.map(function (name, i) {
+      var cls = i < idx || (i === idx && p.state === 'confirmed') ? 'done' : i === idx ? 'now' : '';
+      if (failed && i === idx) cls = 'fail';
+      return '<li class="' + cls + '"><span class="tl-dot"></span><span>' + name + '</span></li>';
+    }).join('');
+    var note = '';
+    if (p.attempts && p.attempts.some(function (a) { return a.state === 'replaced'; })) note += '<p class="small">Replaced, faster fee. The first attempt was swapped for one with a higher fee on the same nonce.</p>';
+    if (p.simulatedFailures && p.simulatedFailures.length) note += '<p class="small"><span class="pill">Simulated</span> ' + UI.esc(p.simulatedFailures[0].note) + '</p>';
+    return '<ol class="tl" aria-label="Payment progress">' + items + '</ol>' + note;
+  }
+
+  function resultHtml(run) {
+    var res = run.result; if (run.status === 'failed') return '<p class="err">' + UI.esc(run.error || 'The run failed.') + '</p>';
+    if (!res || run.status !== 'done') return '';
+    var step = function (k) { return run.steps.filter(function (s) { return s.kind === k; })[0]; };
+    if (res.paymentStatus === 'Executed') return '<p>' + UI.status('ok', 'Paid') + ' The agent bought the resource inside your rules.</p>';
+    if (res.paymentStatus === 'Pending') return '<p>' + UI.status('wait', 'Waiting for you') + ' This payment is over the amount that needs your approval. <a href="#/queue">Open the queue</a></p>';
+    var sent = !!step('send');
+    return '<p>' + UI.status('stop', 'Blocked') + ' ' + UI.esc(Core.messageFor(res.blockReason)) + ' ' + (sent ? 'The contract refused it on chain. Nothing was spent.' : 'The agent did not send it. Nothing was spent.') + '</p>';
+  }
+
+  function runPanelHtml(run) {
+    if (!run) return '';
+    var steps = run.steps.map(function (s) {
+      return '<li class="enter"><strong>' + UI.esc(KIND[s.kind] || s.kind) + '</strong>' + (s.simulated ? ' <span class="pill">Simulated</span>' : '') + '<div class="small">' + UI.esc(s.summary) + '</div></li>';
+    }).join('');
+    return '<ul class="list steps" aria-live="polite">' + (steps || '<li class="small muted">Starting...</li>') + '</ul>' + timelineHtml(run.payment) + resultHtml(run);
+  }
+
+  function render(el) {
+    el.innerHTML = '<h1 class="sr">Home</h1>' +
+      '<div class="cols two">' +
+      '<section aria-label="Status"><div class="hero" id="hero"></div><div id="status" class="stack"></div></section>' +
+      '<section aria-label="Activity"><div id="runbox"></div><div class="section" id="recent"></div></section></div>';
+    var chaosMode = null, scenarios = [];
+
+    function paintHero() {
+      var st = Store.sentryState(), hero = el.querySelector('#hero'), svg = hero.querySelector('svg');
+      var note = Store.sentry.note || UI_NOTE[st];
+      if (!svg) { hero.innerHTML = Sentry.markup(st) + '<div class="hero-word" id="hw"></div><div class="small muted" id="hn"></div>'; svg = hero.querySelector('svg'); }
+      Sentry.set(svg, st);
+      hero.querySelector('#hw').innerHTML = Sentry.wordHtml(st);
+      hero.querySelector('#hn').textContent = note;
+    }
+    var UI_NOTE = { idle: 'Waiting. Nothing has happened yet today.', watching: 'Reading the invoice against your rules.', approved: 'Inside your rules. Payment sent.', blocked: 'Outside your rules. Nothing was spent.', revoked: 'This agent key is switched off for good.' };
+
+    function paintStatus(snap) {
+      var box = el.querySelector('#status');
+      if (Store.error) { box.innerHTML = '<p class="err">' + UI.esc(Store.error) + '</p><button class="btn" type="button" id="retry">Try again</button>'; box.querySelector('#retry').onclick = function () { Store.load(); }; return; }
+      if (!snap) { box.innerHTML = '<p class="muted">Loading your vault...</p>'; return; }
+      if (!snap.owner) { box.innerHTML = '<h1>Connect your wallet</h1><p>Parapet reads your vault from the chain. Connect the wallet that owns it.</p><a class="btn primary" href="#/connect">Connect wallet</a>'; return; }
+      var a = snap.agent, s = Store.agentStatus(a), spent = a ? BigInt(a.spentToday) : 0n, daily = a ? BigInt(a.rules.dailyBudget) : 0n;
+      var pct = daily > 0n ? Number(spent * 100n / daily) : 0;
+      var html = '<div><div class="small muted">Vault balance</div><div class="big" id="bal"></div></div>';
+      if (a) {
+        html += '<div><div class="row"><span>Spent today</span><span class="num">' + Core.formatAmount(a.spentToday) + ' of ' + Core.tusd(a.rules.dailyBudget) + '</span></div>' +
+          '<div class="bar" role="progressbar" aria-label="Spent today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.min(100, pct) + '"><i style="width:' + Math.min(100, pct) + '%"></i></div></div>' +
+          '<div><div class="row"><span>Agent <span class="num">' + UI.esc(Core.shortHex(a.agent, 6, 4)) + '</span></span><span>' + UI.status(s.kind, s.word) + '</span></div>' +
+          '<p class="small muted">' + UI.esc(rulesSentence(a.rules)) + ' Time limit: ' + UI.esc(Core.formatTime(a.rules.expiry)) + '.</p></div>';
+      } else {
+        html += '<div class="card"><h3>No agent yet</h3><p class="small">Give an agent a small allowance under Rules.</p><a class="btn primary" href="#/rules">Set up an agent</a></div>';
+      }
+      var n = snap.pending.length;
+      if (a && !a.revoked) html += '<button class="btn block" type="button" id="hrevoke">Revoke agent</button>';
+      html += '<a class="card row" href="#/queue" style="text-decoration:none"><span>Waiting for you: <strong class="num">' + n + '</strong></span><span class="small">' + (n ? 'Review' : 'Nothing to approve') + '</span></a>';
+      box.innerHTML = html;
+      animateNumber(box.querySelector('#bal'), snap.balance);
+      var rv = box.querySelector('#hrevoke'); if (rv) rv.onclick = function () { Store.revoke(); };
+    }
+
+    function paintRecent(snap) {
+      var box = el.querySelector('#recent');
+      if (!snap || !snap.owner) { box.innerHTML = ''; return; }
+      var rows = snap.rows.slice(0, 5);
+      box.innerHTML = '<div class="row"><h2>Recent activity</h2><a class="small" href="#/receipts">All receipts</a></div>' +
+        (rows.length ? '<ul class="list">' + rows.map(function (r) { return Store.rowHtml(r, { noLink: true }); }).join('') + '</ul>'
+          : '<div class="empty">' + Sentry.markup('idle', 'md') + '<p>The agent has not spent anything yet.</p></div>');
+    }
+
+    function paintRun() {
+      var box = el.querySelector('#runbox');
+      var out = box.querySelector('#runout');
+      if (!out) return;
+      out.innerHTML = runPanelHtml(Store.run);
+      var busy = Store.run && (Store.run.status === 'running' || Store.run.status === 'starting');
+      var btn = box.querySelector('#go'); if (btn) btn.disabled = !!busy;
+    }
+
+    function buildRunBox() {
+      var b = Api.backend, box = el.querySelector('#runbox'); if (!b) return;
+      var opts = scenarios.map(function (r) { return '<option value="' + UI.esc(r.id) + '">' + UI.esc(r.title) + ', ' + UI.esc(r.amount) + ' tUSD8</option>'; }).join('');
+      box.innerHTML = '<div class="card"><h2>Watch the agent work</h2>' +
+        '<p class="small muted">The agent reads an invoice, checks the payee, asks the contract, then pays or stops.</p>' +
+        '<div class="stack"><label class="field"><span>Task</span><select id="res">' + opts + '</select></label>' +
+        '<label class="check"><input type="checkbox" id="hostile"><span>Hostile merchant (red team mode)</span></label>' +
+        '<label class="field"><span>Simulated network problem</span><select id="chaos"><option value="">Off</option><option value="drop_after_broadcast">Connection drops after sending</option><option value="timeout_before_broadcast">Request times out before sending</option></select></label>' +
+        '<button class="btn primary block" type="button" id="go">Run the agent</button></div>' +
+        '<div id="runout" class="section"></div></div>';
+      box.querySelector('#chaos').onchange = function (e) {
+        chaosMode = e.target.value || null;
+        Store.setChaos(chaosMode).then(function () { UI.toast(chaosMode ? 'Simulated network problem is on. Results will say Simulated.' : 'Simulated network problem is off.'); });
+      };
+      box.querySelector('#go').onclick = function () {
+        Store.startRun({ resource: box.querySelector('#res').value, hostile: box.querySelector('#hostile').checked });
+      };
+      paintRun();
+    }
+
+    function paintAll() { paintHero(); paintStatus(Store.snap); paintRecent(Store.snap); paintRun(); }
+    var unsub = Store.subscribe(paintAll);
+    paintAll();
+    Store.load();
+    if (Api.backend && Api.owner()) Api.backend.catalog().then(function (c) { scenarios = c.resources || c; buildRunBox(); }).catch(function () { /* run box stays hidden */ });
+    return function () { unsub(); };
+  }
+
+  root.App.register('home', { title: 'Home', render: render });
+})(window);

@@ -6,7 +6,7 @@
   var cfg = root.PARAPET_CONFIG;
   var backend = null, error = null;
   if (cfg.mode === 'mock') {
-    backend = root.MockBackend.create();
+    backend = root.MockBackend.create({ stepDelay: cfg.mockStepDelay, latency: cfg.mockLatency });
   } else if (root.LiveBackend) {
     try { backend = root.LiveBackend.create(cfg); } catch (e) { error = e.message; }
   } else {
@@ -18,6 +18,7 @@
     isMock: cfg.mode === 'mock',
     /* The account the screens act for. Mock: the demo owner. Live: the connected wallet. */
     owner: function () {
+      if (cfg.mode === 'mock') return backend && backend.info.demoOwner;
       if (root.App && root.App.wallet && root.App.wallet.address) return root.App.wallet.address;
       return backend && backend.info.demoOwner ? backend.info.demoOwner : null;
     }

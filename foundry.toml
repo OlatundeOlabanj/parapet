@@ -14,7 +14,10 @@ remappings = [
   "@openzeppelin/=contracts/lib/openzeppelin-contracts/",
   "forge-std/=contracts/lib/forge-std/src/",
 ]
-fs_permissions = [{ access = "read-write", path = "./config" }]
+fs_permissions = [
+  { access = "read-write", path = "./config" },
+  { access = "read-write", path = "./contracts/deployments" },
+]
 
 [fuzz]
 runs = 1000

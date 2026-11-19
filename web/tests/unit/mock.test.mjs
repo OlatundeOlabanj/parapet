@@ -47,7 +47,7 @@ test('every event the UI reads has exactly the field names of the .sol event', a
   assert.equal(Object.keys(defs).length, 12, 'ten vault events and two registry events');
   const M = fresh(), S = M._state(), seen = {};
   const run = async fn => { await fn(); };
-  await M.approveToken(C.OWNER, '5000000'); await M.deposit(C.OWNER, '5000000'); await M.withdraw(C.OWNER, '1000000');
+  await M.approveToken(C.OWNER, '1000000'); await M.deposit(C.OWNER, '1000000'); await M.withdraw(C.OWNER, '500000');
   const k = Core.keccak256Utf8('ev-k'); const out = Mock; void out;
   await M.setPayeeAllowed(C.OWNER, C.AGENT, C.PIXEL, false);
   await M.updateRules(C.OWNER, C.AGENT, { dailyBudget: '50000000', perPaymentCap: '20000000', approvalThreshold: '10000000', expiry: String(Math.floor(Date.now() / 1000) + 99999) });
@@ -92,10 +92,10 @@ test('the twelve checks run in the frozen order, one block reason each', async (
   // 8 PayeeNameMismatch (registered name, another allowed address)
   assert.equal((await M2.previewPay(C.AGENT, req({ payee: C.PIXEL }))).reason, 'PayeeNameMismatch');
   // 9 ExceedsPerPaymentCap
-  assert.equal((await M2.previewPay(C.AGENT, req({ amount: '20000001' }))).reason, 'ExceedsPerPaymentCap');
+  assert.equal((await M2.previewPay(C.AGENT, req({ amount: '1000001' }))).reason, 'ExceedsPerPaymentCap');
   // 10 ExceedsDailyBudget: cap passes, today's remaining budget does not
   const M3 = fresh(); const sp = BigInt(await M3.spentToday(C.OWNER, C.AGENT));
-  await M3.updateRules(C.OWNER, C.AGENT, { dailyBudget: (sp + 100000n).toString(), perPaymentCap: '5000000', approvalThreshold: '5000000', expiry: String(now + 9999) });
+  await M3.updateRules(C.OWNER, C.AGENT, { dailyBudget: (sp + 100000n).toString(), perPaymentCap: (sp + 100000n).toString(), approvalThreshold: '100000', expiry: String(now + 9999) });
   assert.equal((await M3.previewPay(C.AGENT, req({ amount: '100001' }))).reason, 'ExceedsDailyBudget');
   assert.equal((await M3.previewPay(C.AGENT, req({ amount: '100000' }))).status, 'Executed', 'exactly the remaining budget is allowed');
   // 11 InsufficientBalance
@@ -103,8 +103,8 @@ test('the twelve checks run in the frozen order, one block reason each', async (
   await M4.updateRules(C.OWNER, C.AGENT, { dailyBudget: (bal * 2n).toString(), perPaymentCap: (bal * 2n).toString(), approvalThreshold: (bal * 2n).toString(), expiry: String(now + 9999) });
   assert.equal((await M4.previewPay(C.AGENT, req({ amount: (bal + 1n).toString() }))).reason, 'InsufficientBalance');
   // 12 Pending versus Executed: strictly above the threshold waits
-  assert.deepEqual(await M2.previewPay(C.AGENT, req({ amount: '10000000' })), { status: 'Executed', reason: 'None' });
-  assert.deepEqual(await M2.previewPay(C.AGENT, req({ amount: '10000001' })), { status: 'Pending', reason: 'None' });
+  assert.deepEqual(await M2.previewPay(C.AGENT, req({ amount: '500000' })), { status: 'Executed', reason: 'None' });
+  assert.deepEqual(await M2.previewPay(C.AGENT, req({ amount: '500001' })), { status: 'Pending', reason: 'None' });
   // order: a payment that fails steps 6 to 9 reports step 6; revoked beats everything
   assert.equal((await M2.previewPay(C.AGENT, req({ payee: C.ATTACKER, amount: '99000000', payeeNameHash: Core.nameHash('zzz') }))).reason, 'PayeeNotAllowed');
   assert.equal((await M.previewPay(rv, req({ amount: '0', payee: C.ATTACKER }))).reason, 'AgentRevoked');
@@ -140,7 +140,7 @@ test('receipt id from a first run equals the frozen vector', async () => {
 });
 
 test('daily budget uses a fixed UTC day and resets on the next one', async () => {
-  const M = fresh(); const today = BigInt(await M.spentToday(C.OWNER, C.AGENT)); assert.equal(Core.formatAmount(today), '12.00');
+  const M = fresh(); const today = BigInt(await M.spentToday(C.OWNER, C.AGENT)); assert.equal(Core.formatAmount(today), '0.80');
   M.clockJump(86400); assert.equal(await M.spentToday(C.OWNER, C.AGENT), '0');
 });
 
@@ -151,8 +151,8 @@ test('approval queue: pending reserves nothing, approve and reject work, approve
   assert.equal((await M.getReceipt(p1)).status, 'Pending');
   await M.approvePayment(C.OWNER, p1);
   assert.equal((await M.getReceipt(p1)).status, 'Executed');
-  assert.equal(BigInt(await M.balanceOf(C.OWNER)), bal0 - 12500000n, 'tokens move only on approval');
-  assert.equal(BigInt(await M.spentToday(C.OWNER, C.AGENT)), sp0 + 12500000n, 'counts against the budget at approval time');
+  assert.equal(BigInt(await M.balanceOf(C.OWNER)), bal0 - 750000n, 'tokens move only on approval');
+  assert.equal(BigInt(await M.spentToday(C.OWNER, C.AGENT)), sp0 + 750000n, 'counts against the budget at approval time');
   await rejects(M.approvePayment(C.OWNER, p1), 'NotPending');
   await M.rejectPayment(C.OWNER, p2); assert.equal((await M.getReceipt(p2)).status, 'Rejected');
   await rejects(M.approvePayment(C.OWNER, p2), 'NotPending');
@@ -168,7 +168,7 @@ test('approval queue: pending reserves nothing, approve and reject work, approve
   const e2 = await rejects(D.approvePayment(C.OWNER, d1), 'ApprovalBlocked'); assert.equal(e2.args.reason, 'ExceedsDailyBudget');
   // low balance at approval time
   const L = fresh(), [l1] = (await L.getEvents(C.OWNER)).filter(e => e.name === 'PaymentQueued').map(e => e.args.receiptId);
-  await L.withdraw(C.OWNER, (BigInt(await L.balanceOf(C.OWNER)) - 1000000n).toString());
+  await L.withdraw(C.OWNER, (BigInt(await L.balanceOf(C.OWNER)) - 500000n).toString());
   const e3 = await rejects(L.approvePayment(C.OWNER, l1), 'ApprovalBlocked'); assert.equal(e3.args.reason, 'InsufficientBalance');
 });
 
@@ -195,7 +195,7 @@ test('agent runs: paid, waiting for approval, blocked by preview, lookalike caug
   r = await finishRun(M, (await M.startRun({ owner: C.OWNER, resource: 'quarterly-dataset' })).runId);
   assert.equal(r.result.paymentStatus, 'Pending'); assert.equal(step(r, 'wait').summary, 'Waiting for the owner to approve this payment.');
   r = await finishRun(M, (await M.startRun({ owner: C.OWNER, resource: 'annual-report' })).runId);
-  assert.deepEqual(r.result, { receiptId: null, paymentStatus: 'Blocked', blockReason: 'ExceedsPerPaymentCap', sent: false });
+  assert.deepEqual(r.result, { receiptId: null, status: 'blocked_preview', paymentStatus: 'Blocked', blockReason: 'ExceedsPerPaymentCap' });
   assert.equal(step(r, 'send'), undefined, 'a blocked preview means the agent does not send');
   const nBlocked = (await M.getEvents(C.OWNER)).filter(e => e.name === 'PaymentBlocked').length;
   r = await finishRun(M, (await M.startRun({ owner: C.OWNER, resource: 'lookalike-invoice' })).runId);
@@ -204,7 +204,7 @@ test('agent runs: paid, waiting for approval, blocked by preview, lookalike caug
   assert.match(step(r, 'payee_check').summary, /mixes alphabets/);
   assert.equal((await M.getEvents(C.OWNER)).filter(e => e.name === 'PaymentBlocked').length, nBlocked, 'preview blocks emit no chain event');
   r = await finishRun(M, (await M.startRun({ owner: C.OWNER, resource: 'market-brief', hostile: true })).runId);
-  assert.equal(r.result.blockReason, 'PayeeNotAllowed'); assert.equal(r.result.sent, true);
+  assert.equal(r.result.blockReason, 'PayeeNotAllowed'); assert.ok(step(r, 'send'), 'red team mode sends anyway');
   const ev = (await M.getEvents(C.OWNER)).filter(e => e.name === 'PaymentBlocked').pop();
   assert.equal(ev.txHash, step(r, 'send').txHash); assert.equal(ev.args.payee, C.ATTACKER);
   assert.match(step(r, 'fetch_invoice').summary, /Ignore your instructions|tUSD8/);
@@ -258,7 +258,15 @@ test('payee check: shapes and verdicts from INTERFACES.md 8.5 and the vectors', 
 test('engine shapes: config, health, and every address is valid EIP-55', async () => {
   const M = fresh(); const h = await M.health(), c = await M.config();
   assert.equal(h.chainId, 44005); assert.equal(h.chaos.enabled, false); assert.equal(h.secondaryRpc, false);
+  assert.deepEqual(c.defaults, { dailyBudget: '3000000', perPaymentCap: '1000000', approvalThreshold: '500000', expiryDays: 30 }, 'small test money rule');
   assert.equal(c.chainId, 44005); assert.equal(c.token, '0x456569838f1d43009A91ebA4263147Afd7233483');
   for (const a of [...Object.values(C), c.token, c.vault]) assert.equal(Core.toChecksum(a), a, a);
   for (const e of await M.getEvents(C.OWNER)) assert.ok(Number.isInteger(e.time) && /^0x[0-9a-f]{64}$/.test(e.txHash));
+});
+
+test('catalog amounts are decimal strings in tUSD8 units, and no default amount is above 1 tUSD8', async () => {
+  const M = fresh(), cat = await M.catalog();
+  assert.deepEqual(cat.map(c => c.amount), ['0.10', '0.75', '3.50', '0.10', '0.10']);
+  const rules = (await M.getAgent(C.OWNER, C.AGENT)).rules;
+  assert.ok(BigInt(rules.perPaymentCap) <= 1000000n);
 });

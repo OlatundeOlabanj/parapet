@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.26;
+
+import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+import {IAllowanceVault} from "../../src/interfaces/IAllowanceVault.sol";
+
+interface IHook {
+    function onTokenHook() external;
+}
+
+/// @dev Malicious token. After a transfer or transferFrom it calls back into `hookTarget` once.
+///      The hook is armed for one call only, so it cannot loop forever. Tests only.
+contract ReentrantToken is ERC20 {
+    address public hookTarget;
+    bool public armed;
+
+    constructor() ERC20("Reentrant", "RE") {}
+
+    function decimals() public pure override returns (uint8) {
+        return 6;
+    }
+
+    function mint(address to, uint256 amount) external {
+        _mint(to, amount);
+    }
+
+    function arm(address target) external {
+        hookTarget = target;
+        armed = true;
+    }
+
+    function transfer(address to, uint256 amount) public override returns (bool ok) {
+        ok = super.transfer(to, amount);
+        _hook();
+    }
+
+    function transferFrom(address from, address to, uint256 amount) public override returns (bool ok) {
+        ok = super.transferFrom(from, to, amount);
+        _hook();
+    }
+
+    function _hook() internal {
+        if (armed) {
+            armed = false;
+            IHook(hookTarget).onTokenHook();
+        }
+    }
+}
+
+/// @dev Acts as both the owner and the agent. When the malicious token calls back, it tries to
+///      re-enter the vault and records what happened. Tests only.
+contract ReentrantActor is IHook {
+    enum Attack {
+        None,
+        Withdraw,
+        Pay,
+        Approve,
+        Deposit
+    }
+
+    IAllowanceVault public immutable vault;
+    ReentrantToken public immutable tok;
+
+    Attack public attack;
+    uint256 public attempts;
+    bool public reentrySucceeded;
+    bytes4 public lastError;
+    uint256 public balanceSeenInHook;
+    IAllowanceVault.PaymentRequest internal hookReq;
+    bytes32 internal hookReceipt;
+
+    constructor(IAllowanceVault v, ReentrantToken t) {
+        vault = v;
+        tok = t;
+    }
+
+    function setup(IAllowanceVault.Rules calldata rules, address payee, uint256 amount) external {
+        tok.approve(address(vault), type(uint256).max);
+        vault.deposit(amount);
+        vault.setAgent(address(this), rules);
+        vault.setPayeeAllowed(address(this), payee, true);
+    }
+
+    function prepare(Attack a, IAllowanceVault.PaymentRequest calldata req, bytes32 receiptToApprove) external {
+        attack = a;
+        hookReq = req;
+        hookReceipt = receiptToApprove;
+        tok.arm(address(this));
+    }
+
+    function doWithdraw(uint256 amount) external {
+        vault.withdraw(amount);
+    }
+
+    function doDeposit(uint256 amount) external {
+        vault.deposit(amount);
+    }
+
+    function doPay(IAllowanceVault.PaymentRequest calldata req)
+        external
+        returns (bytes32, IAllowanceVault.PaymentStatus, IAllowanceVault.BlockReason)
+    {
+        return vault.pay(req);
+    }
+
+    function doApprove(bytes32 id) external {
+        vault.approvePayment(id);
+    }
+
+    function onTokenHook() external {
+        require(msg.sender == address(tok), "only token");
+        attempts++;
+        balanceSeenInHook = vault.balanceOf(address(this));
+        Attack a = attack;
+        if (a == Attack.Withdraw) {
+            try vault.withdraw(1) {
+                reentrySucceeded = true;
+            } catch (bytes memory e) {
+                lastError = bytes4(e);
+            }
+        } else if (a == Attack.Pay) {
+            try vault.pay(hookReq) {
+                reentrySucceeded = true;
+            } catch (bytes memory e) {
+                lastError = bytes4(e);
+            }
+        } else if (a == Attack.Approve) {
+            try vault.approvePayment(hookReceipt) {
+                reentrySucceeded = true;
+            } catch (bytes memory e) {
+                lastError = bytes4(e);
+            }
+        } else if (a == Attack.Deposit) {
+            try vault.deposit(1) {
+                reentrySucceeded = true;
+            } catch (bytes memory e) {
+                lastError = bytes4(e);
+            }
+        }
+    }
+}

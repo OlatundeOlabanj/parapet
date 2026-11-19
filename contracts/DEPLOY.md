@@ -1,0 +1,100 @@
+# Deploy Parapet (owner commands)
+
+Run these on your own machine. The builder sandbox cannot reach `https://rpc-test.qday.info`, so nothing here has been run against chain 44005 by a builder. A local rehearsal on anvil passed (see the T1.7 pull request).
+
+You need Foundry (`foundryup`) and a little tQDAY on the deployer address for gas (QDay faucet).
+
+## 0. One time setup
+
+```bash
+# Store the deployer key in an encrypted keystore. Paste the key when asked. Nothing goes in shell history.
+cast wallet import parapet-deployer --interactive
+
+export RPC_URL=https://rpc-test.qday.info
+export TOKEN_ADDRESS=0x456569838f1d43009A91ebA4263147Afd7233483   # tUSD8
+export DEPLOYER_ADDRESS=<the address of that key>
+
+bash contracts/install-deps.sh
+forge build
+```
+
+Check the chain and your gas balance first:
+
+```bash
+cast chain-id --rpc-url $RPC_URL          # expect 44005
+cast balance $DEPLOYER_ADDRESS --rpc-url $RPC_URL
+cast gas-price --rpc-url $RPC_URL         # note this number for the gas table
+```
+
+## 1. Smoke test deploy (do this first)
+
+Deploys a trivial contract and calls `ping()` once. It proves the `paris` target is accepted.
+
+```bash
+forge script contracts/script/SmokeDeploy.s.sol \
+  --rpc-url $RPC_URL --account parapet-deployer --sender $DEPLOYER_ADDRESS --broadcast
+```
+
+Report back: the full output, the SmokePing address, and whether the transaction shows as successful on `https://explorer-test.qday.info`.
+
+If it fails with a gas or fee error, try again with `--legacy`. If it fails with an invalid opcode style error, tell the controller. Do not change `evm_version` yourself.
+
+## 2. Real deploy (only after the smoke test passed)
+
+```bash
+WRITE_DEPLOYMENT_FILE=true forge script contracts/script/Deploy.s.sol \
+  --rpc-url $RPC_URL --account parapet-deployer --sender $DEPLOYER_ADDRESS --broadcast
+```
+
+Environment names the script reads: `TOKEN_ADDRESS` (required), `EXPECTED_CHAIN_ID` (default 44005), `WRITE_DEPLOYMENT_FILE` (optional). It refuses to run on the wrong chain or if the token address has no code.
+
+Outputs:
+
+- Console: the PayeeRegistry and AllowanceVault addresses.
+- `contracts/deployments/44005.json`: addresses (git tracked on purpose, no secrets in it).
+- `broadcast/Deploy.s.sol/44005/run-latest.json`: transactions and block numbers (git ignored).
+
+Then check on chain:
+
+```bash
+cast call <VAULT> "token()(address)" --rpc-url $RPC_URL      # equals TOKEN_ADDRESS
+cast call <VAULT> "registry()(address)" --rpc-url $RPC_URL   # equals the registry address
+```
+
+Local rehearsal gas (anvil, paris, optimizer 200): PayeeRegistry 269,219 gas, AllowanceVault 1,928,881 gas.
+
+Never commit `.env`, a keystore, or a private key. The repo only has `contracts/.env.example` with fake values.
+
+## 3. Put the addresses in the repo (T1.8)
+
+After the real deploy, from the repo root:
+
+```bash
+python3 contracts/script/update-addresses.py --dry-run   # look at the result first
+python3 contracts/script/update-addresses.py             # writes config/addresses.json
+git checkout -b acc1/t1-8-addresses
+git add config/addresses.json contracts/deployments/44005.json
+git commit -m "Add deployed addresses and deploy blocks for chain 44005"
+```
+
+Open a pull request into `main`. The script reads `contracts/deployments/44005.json` and `broadcast/Deploy.s.sol/44005/run-latest.json`, checks that both contracts have a successful receipt, and updates only `address`, `deployBlock` and `deployTx` for PayeeRegistry and AllowanceVault. Then open both addresses on `https://explorer-test.qday.info/address/<ADDRESS>` and confirm they show contract code.
+
+## 4. Verify the source on the explorer (T1.9)
+
+```bash
+bash contracts/script/verify.sh
+```
+
+It reads the addresses from `config/addresses.json` (so run step 3 first), then:
+
+1. Writes `contracts/verify/standard-input.json` (only the two contracts and their imports, offline, no network).
+2. Prints the vault constructor arguments (token, registry).
+3. Tries `forge verify-contract` against Blockscout (`https://explorer-test.qday.info/api/`) for both contracts.
+
+Paste the full terminal output into the pull request or send it to the controller, success or failure.
+
+If step 3 fails, use the explorer website instead: open the contract address, choose Verify and publish, method "Solidity (Standard JSON input)", upload `contracts/verify/standard-input.json`, compiler `v0.8.26+commit.8a97fa7a`, EVM version `paris`, and for the vault the constructor arguments the script printed. The settings are: optimizer on, 200 runs, metadata bytecode hash none.
+
+You can run only the file generation with `bash contracts/script/verify.sh --json`.
+
+tUSD8 itself is the organisers' proxy and is not ours to verify.

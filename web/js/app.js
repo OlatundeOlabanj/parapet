@@ -103,6 +103,7 @@
     }
     paintTheme();
     App.paintWallet();
+    if (root.Wallet) root.Wallet.init();
     root.addEventListener('hashchange', render);
     render();
   }

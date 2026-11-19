@@ -100,3 +100,9 @@ Local rehearsal on anvil (chain id 31337, paris): smoke deploy and ping succeede
 $ forge test
 Ran 7 test suites in 6.60s (6.59s CPU time): 155 tests passed, 0 failed, 0 skipped (155 total tests)
 ```
+
+## T1.8 Addresses into config
+
+Status: NOT DONE, blocked on the owner. A builder cannot deploy: the sandbox cannot resolve rpc-test.qday.info or explorer-test.qday.info (curl: "Could not resolve host"), and a builder never holds a deployer key. config/addresses.json still has null addresses and was not changed.
+Delivered instead: `contracts/script/update-addresses.py` and step 3 in `contracts/DEPLOY.md`. After the owner deploys, one command fills address, deployBlock and deployTx for both contracts and refuses a chain id mismatch, a missing or failed receipt, or a vault block earlier than the registry block. Rehearsed against a local anvil deploy with a temp copy of the config: the two contracts were written with block 2 and 3, every other field was unchanged, a wrong chain id was refused.
+Note for the controller: `deployTx` is a new optional field next to `address` and `deployBlock`. Readers that ignore unknown keys are unaffected. schemaVersion is unchanged.

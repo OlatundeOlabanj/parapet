@@ -64,3 +64,17 @@ cast call <VAULT> "registry()(address)" --rpc-url $RPC_URL   # equals the regist
 Local rehearsal gas (anvil, paris, optimizer 200): PayeeRegistry 269,219 gas, AllowanceVault 1,928,881 gas.
 
 Never commit `.env`, a keystore, or a private key. The repo only has `contracts/.env.example` with fake values.
+
+## 3. Put the addresses in the repo (T1.8)
+
+After the real deploy, from the repo root:
+
+```bash
+python3 contracts/script/update-addresses.py --dry-run   # look at the result first
+python3 contracts/script/update-addresses.py             # writes config/addresses.json
+git checkout -b acc1/t1-8-addresses
+git add config/addresses.json contracts/deployments/44005.json
+git commit -m "Add deployed addresses and deploy blocks for chain 44005"
+```
+
+Open a pull request into `main`. The script reads `contracts/deployments/44005.json` and `broadcast/Deploy.s.sol/44005/run-latest.json`, checks that both contracts have a successful receipt, and updates only `address`, `deployBlock` and `deployTx` for PayeeRegistry and AllowanceVault. Then open both addresses on `https://explorer-test.qday.info/address/<ADDRESS>` and confirm they show contract code.

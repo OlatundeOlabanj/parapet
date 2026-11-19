@@ -134,3 +134,4 @@ a.small{display:inline-flex;align-items:center;gap:4px;min-height:44px}
 a.small .ico{width:16px;height:16px}
 .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 @media (max-width:480px){.brand span{display:none}.brand{min-width:44px;justify-content:center}.top-in{padding:8px 12px}}
+.addr{overflow-wrap:anywhere}

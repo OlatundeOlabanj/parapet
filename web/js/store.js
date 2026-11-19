@@ -121,6 +121,71 @@
   };
   Store.clearRun = function () { Store.run = null; Store.setSentry('idle'); };
 
+
+  /* ---- owner actions: confirm in words, send, reload, move the Sentry only on the real result ---- */
+  Store.explainError = function (e) {
+    var UI = root.UI, code = e && e.code, args = (e && e.args) || {};
+    if (code === 4001 || code === 'ACTION_REJECTED') return 'You closed the wallet request. Nothing was sent.';
+    if (code === 'ApprovalBlocked') return Core.messageFor(args.reason) + ' The payment stays waiting. You can reject it.';
+    if (code === 'NotPending') return 'This payment was already handled.';
+    if (code === 'UnknownReceipt') return 'The contract does not know this payment.';
+    if (code === 'AgentAlreadyRevoked') return 'This agent key is already switched off for good.';
+    if (code === 'InsufficientVaultBalance') return 'The vault does not hold that much tUSD8.';
+    if (code === 'InsufficientAllowance') return 'Approve the amount for the vault first.';
+    if (code === 'InsufficientTokenBalance') return 'Your wallet does not hold that much tUSD8.';
+    if (code === 'InvalidRules') return (args.problems || []).map(function (p) { return p.message; }).join(' ') || 'The contract would not accept these rules.';
+    return (e && e.message) ? 'Something went wrong: ' + e.message : 'Something went wrong.';
+  };
+
+  function money(base) { return Core.tusd(base); }
+  function whoOf(row) { return row.payeeName || Core.shortHex(row.payee, 8, 6); }
+
+  Store.approve = function (row) {
+    var snap = Store.snap, a = snap.agent, after = BigInt(snap.balance) - BigInt(row.amount), spent = BigInt(a.spentToday), spentAfter = spent + BigInt(row.amount);
+    return root.UI.confirmSheet({
+      title: 'Approve this payment?',
+      lines: ['You are about to send ' + money(row.amount) + ' to ' + whoOf(row) + '.',
+        'Your vault balance goes from ' + money(snap.balance) + ' to ' + (after < 0n ? 'less than zero, so the contract will refuse it' : money(after.toString())) + '.',
+        'It counts toward today\'s budget: ' + Core.formatAmount(spent.toString()) + ' of ' + money(a.rules.dailyBudget) + ' becomes ' + Core.formatAmount(spentAfter.toString()) + '. This cannot be undone.'],
+      confirm: 'Approve and send', cancel: 'Not now'
+    }).then(function (yes) {
+      if (!yes) return false;
+      return root.Api.backend.approvePayment(root.Api.owner(), row.receiptId).then(function () {
+        root.UI.toast('Approved. ' + money(row.amount) + ' sent to ' + whoOf(row) + '.');
+        return Store.load().then(function () { Store.setSentry('approved', 'You approved a payment of ' + money(row.amount) + '.'); return true; });
+      }).catch(function (e) { root.UI.toast(Store.explainError(e), 7000); return Store.load().then(function () { return false; }); });
+    });
+  };
+
+  Store.reject = function (row) {
+    return root.UI.confirmSheet({
+      title: 'Reject this payment?',
+      lines: ['You are about to reject ' + money(row.amount) + ' to ' + whoOf(row) + '.', 'Nothing is sent and your balance stays ' + money(Store.snap.balance) + '. The agent can make a new request.'],
+      confirm: 'Reject payment', cancel: 'Not now'
+    }).then(function (yes) {
+      if (!yes) return false;
+      return root.Api.backend.rejectPayment(root.Api.owner(), row.receiptId).then(function () {
+        root.UI.toast('Rejected. Nothing was sent.');
+        return Store.load().then(function () { Store.setSentry('blocked', 'You rejected a payment. Nothing was spent.'); return true; });
+      }).catch(function (e) { root.UI.toast(Store.explainError(e), 7000); return Store.load().then(function () { return false; }); });
+    });
+  };
+
+  Store.revoke = function () {
+    var snap = Store.snap, a = snap.agent; if (!a || a.revoked) return Promise.resolve(false);
+    var n = snap.pending.length, total = snap.pending.reduce(function (t, r) { return t + BigInt(r.amount); }, 0n);
+    var lines = ['Revoking is permanent. This agent key can never spend again, even if you set new rules for it. To give an agent an allowance again you must use a new key.'];
+    if (n) lines.push(n + ' waiting ' + (n === 1 ? 'payment' : 'payments') + ' totalling ' + money(total.toString()) + ' can no longer be approved.');
+    lines.push('Your vault balance of ' + money(snap.balance) + ' stays yours. You can withdraw it.');
+    return root.UI.confirmSheet({ title: 'Revoke this agent for good?', lines: lines, confirm: 'Revoke for good', cancel: 'Keep agent', danger: true }).then(function (yes) {
+      if (!yes) return false;
+      return root.Api.backend.revokeAgent(root.Api.owner(), a.agent).then(function () {
+        root.UI.toast('Agent revoked. It can no longer spend.');
+        return Store.load().then(function () { Store.setSentry('revoked'); return true; });
+      }).catch(function (e) { root.UI.toast(Store.explainError(e), 7000); return Store.load().then(function () { return false; }); });
+    });
+  };
+
   Store.buildRows = buildRows;
   root.Store = Store;
 })(window);

@@ -63,3 +63,12 @@ Real test output for each task is committed under `web/tests/results/`.
 - Test: `node web/tests/browser/connect.mjs` with a fake EIP-1193 wallet: 24 checks, all pass (`web/tests/results/t3-4-connect.txt`).
 - Assumption: `nativeCurrency.decimals` is 18 for tQDAY. INTERFACES.md does not say. Not tested against a real wallet app.
 - Not tested: MetaMask, Rabby, mobile wallet browsers, hardware wallets.
+
+## T3.5 Approval queue (done)
+
+- `web/js/views/queue.js`: pending payments as cards (the only place cards are used for items you can act on), Approve and Reject, a 56 px Revoke button, empty state with the sentry.
+- `web/js/store.js` owner actions: `approve`, `reject`, `revoke`. Each opens a confirmation sheet that states the effect in tUSD8 first (balance before and after, effect on today's budget, "cannot be undone"), puts the safe button first and focuses it, closes on Escape, and has no sentry in it. The Sentry moves only after the real result (approved, rejected, revoked). A contract refusal (revoked, budget, balance) shows the plain section 9 message and leaves the payment waiting.
+- Revoke is also on Home, so it is always reachable.
+- Fixes found by the tests: long payee addresses caused sideways scroll at 360 px (new `addr` class).
+- Test: `node web/tests/browser/queue.mjs`: 25 checks, all pass (`web/tests/results/t3-5-queue.txt`). Earlier suites re-run, all pass.
+- Not tested: live approve and revoke (T3.10, owner runs it), real wallet prompts.

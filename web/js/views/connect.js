@@ -17,7 +17,7 @@
       } else if (!s.address) {
         html += '<button class="btn primary block" type="button" id="connect">Connect wallet</button>';
       } else {
-        html += '<ul class="list"><li><div class="row"><span>Wallet</span>' + UI.status('ok', 'Connected') + '</div><div class="small num" style="word-break:break-all">' + UI.esc(s.address) + '</div></li>';
+        html += '<ul class="list"><li><div class="row"><span>Wallet</span>' + UI.status('ok', 'Connected') + '</div><div class="small num addr">' + UI.esc(s.address) + '</div></li>';
         if (W.onRightChain()) {
           html += '<li><div class="row"><span>Network</span>' + UI.status('ok', chain.name) + '</div><div class="small muted">Chain ' + chain.chainId + '</div></li>';
           var g = W.formatGas(s.gas);

@@ -93,9 +93,11 @@
         html += '<div class="card"><h3>No agent yet</h3><p class="small">Give an agent a small allowance under Rules.</p><a class="btn primary" href="#/rules">Set up an agent</a></div>';
       }
       var n = snap.pending.length;
+      if (a && !a.revoked) html += '<button class="btn block" type="button" id="hrevoke">Revoke agent</button>';
       html += '<a class="card row" href="#/queue" style="text-decoration:none"><span>Waiting for you: <strong class="num">' + n + '</strong></span><span class="small">' + (n ? 'Review' : 'Nothing to approve') + '</span></a>';
       box.innerHTML = html;
       animateNumber(box.querySelector('#bal'), snap.balance);
+      var rv = box.querySelector('#hrevoke'); if (rv) rv.onclick = function () { Store.revoke(); };
     }
 
     function paintRecent(snap) {

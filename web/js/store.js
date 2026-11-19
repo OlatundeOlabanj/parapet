@@ -75,17 +75,19 @@
 
   var ROW_WORD = { Paid: ['ok', 'Paid'], Waiting: ['wait', 'Waiting'], Rejected: ['stop', 'Rejected'], Blocked: ['stop', 'Blocked'] };
   /* One receipt row. Rows, not cards (DESIGN.md section 6). */
-  Store.rowHtml = function (r, opts) {
+  Store.rowInner = function (r, opts) {
     var UI = root.UI, w = ROW_WORD[r.kind], cfg = root.PARAPET_CONFIG;
     var who = r.payeeName ? UI.esc(r.payeeName) : '<span class="num">' + UI.esc(Core.shortHex(r.payee, 8, 6)) + '</span>';
     var word = r.kind === 'Paid' && r.approved ? 'Paid, approved by you' : w[1];
     var msg = r.kind === 'Blocked' ? '<div class="small">' + UI.esc(Core.messageFor(r.reason)) + '</div>' : '';
     var link = cfg.mode === 'mock' ? '<span class="small muted">Explorer link (demo, will not open a real page)</span>'
       : '<a class="small" href="' + UI.esc(Core.explorerTx(cfg.chain.explorer, r.txHash)) + '" target="_blank" rel="noopener">View on explorer' + UI.icon('external') + '</a>';
-    return '<li class="enter"><div class="row"><span>' + UI.status(w[0], word) + '</span><span class="num"><strong>' + UI.esc(Core.tusd(r.amount)) + '</strong></span></div>' +
+    return '<div class="row"><span>' + UI.status(w[0], word) + '</span><span class="num"><strong>' + UI.esc(Core.tusd(r.amount)) + '</strong></span></div>' +
       '<div class="row small"><span>' + who + '</span><span class="muted">' + UI.esc(Core.formatTime(r.time)) + '</span></div>' + msg +
-      (opts && opts.noLink ? '' : link) + '</li>';
+      (opts && opts.noLink ? '' : link);
   };
+  Store.rowHtml = function (r, opts) { return '<li class="enter">' + Store.rowInner(r, opts) + '</li>'; };
+
 
 
   /* ---- agent runs: started here so a run keeps going when the person changes screen ---- */
@@ -184,6 +186,22 @@
         return Store.load().then(function () { Store.setSentry('revoked'); return true; });
       }).catch(function (e) { root.UI.toast(Store.explainError(e), 7000); return Store.load().then(function () { return false; }); });
     });
+  };
+
+
+  /* ---- red team: results are kept here so they survive a change of screen ---- */
+  Store.redteam = { attacks: null, results: {}, running: {}, errors: {} };
+  Store.loadAttacks = function () {
+    if (Store.redteam.attacks) return Promise.resolve(Store.redteam.attacks);
+    return root.Api.backend.attacks().then(function (r) { Store.redteam.attacks = r.attacks; notify(); return r.attacks; });
+  };
+  Store.runAttack = function (id) {
+    var rt = Store.redteam; if (rt.running[id]) return Promise.resolve(null);
+    rt.running[id] = true; delete rt.errors[id]; delete rt.results[id]; Store.setSentry('watching', 'A red team attack is running.');
+    return root.Api.backend.runAttack(id, root.Api.owner()).then(function (res) {
+      rt.results[id] = res; rt.running[id] = false;
+      return Store.load().then(function () { Store.setSentry(res.result && res.result.paymentStatus === 'Blocked' ? 'blocked' : 'idle', res.passed ? 'A red team attack was blocked.' : null); return res; });
+    }).catch(function (e) { rt.running[id] = false; rt.errors[id] = (e && e.message) || String(e); Store.setSentry('idle'); notify(); return null; });
   };
 
   Store.buildRows = buildRows;

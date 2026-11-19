@@ -72,3 +72,38 @@ Real test output for each task is committed under `web/tests/results/`.
 - Fixes found by the tests: long payee addresses caused sideways scroll at 360 px (new `addr` class).
 - Test: `node web/tests/browser/queue.mjs`: 25 checks, all pass (`web/tests/results/t3-5-queue.txt`). Earlier suites re-run, all pass.
 - Not tested: live approve and revoke (T3.10, owner runs it), real wallet prompts.
+
+## T3.6 Receipts (done)
+
+- `web/js/views/receipts.js`: every payment and blocked attempt, filters with counts (All, Paid, Blocked, Waiting, Rejected), rows with the plain section 9 message for blocked ones, expandable detail (why it was blocked with the code name, the agent's reason marked "not checked on chain", full payee address, receipt id or payment key, reason hash, transaction, sentry small 48 px), 20 at a time with "Show more".
+- Explorer links: in live mode every transaction is a link to `https://explorer-test.qday.info/tx/<hash>` (new tab, `rel=noopener`). In mock mode the hashes are fake, so they are shown as text labelled "demo hash, no real page".
+- `web/messages.html`: static test page showing all ten messages as receipt rows.
+- Mock got `submitPayment` (mirrors `POST /api/payments`) so tests can produce every block reason.
+- Test: `node web/tests/browser/receipts.mjs`: 22 checks, all pass (`web/tests/results/t3-6-receipts.txt`). It compares `messages.html` and the Receipts screen against the ten sentences parsed out of INTERFACES.md, produces all ten block reasons through the mock, and tries a hostile payee name and reason as text (no script runs).
+- Not tested: live explorer pages (hashes are real only in live mode), screen readers.
+
+## INTERFACES 1.3 adopted (first commit of the T3.7 branch)
+
+- Log reads: `Core.pagedLogs` pages `eth_getLogs` in chunks of at most 1,000 blocks (inclusive ranges, no gap, no overlap, error not swallowed). The live layer (T3.10) and the proof page (T3.13) will use it. Unit-tested at 1,000 and 1,001 blocks, empty and single-block ranges, clamping of larger chunks.
+- No WebSocket: a lint test fails if `WebSocket`, `ws://`, `wss://` or `eth_subscribe` appears anywhere under `web/` (tests excluded). The app uses HTTPS polling only.
+- "Seen" and "final": the payment timeline now reads Created, Signed, Sent, Seen, Final, with one plain line under it. The mock reports a `finality` field like the engine (`seen` then `final`). The README must say which rule the engine uses for final and that QDay has not confirmed what its `finalized` tag means.
+- Config moved to `web/config.js` (TASKS T3.14 names that path) with an empty `feedbackUrl` for the owner to fill.
+- Shanghai, legacy transactions and the opcode scan are contract and engine matters (Builders 1 and 2). Nothing in `web/` sends a transaction type itself: wallet prompts are made by the wallet.
+
+## T3.7 Agent setup, funds, allowlist, payee check (done)
+
+- `web/js/views/rules.js`: vault funds (deposit asks the wallet twice when an allowance is needed, withdraw), the rules as inline sentences ("Spend up to [3.00] tUSD8 a day, [1.00] per payment. Ask me first above [0.50] tUSD8."), a "do not ask me" box, a time limit, a plain-words restatement, live validation that mirrors the contract, confirmation sheets with the effect, the payee allowlist, and a new-key form for a revoked agent. Defaults are small (3.00, 1.00, 0.50).
+- `web/js/views/payee.js` (DESIGN screen 5): Match, Close or No match. A lookalike stacks the two names with the differing characters marked by highlight, underline and bold (not colour alone) and names the alphabet and code point of each.
+- Test `node web/tests/browser/rules.mjs`: 45 checks, all pass. It includes five rule sets run through both the UI check and the mock vault, which must agree every time, and a check that removing a payee makes the vault block it (`PayeeNotAllowed`).
+- Test `node web/tests/browser/payee.mjs`: 20 checks, all pass, using the frozen name vectors.
+- Not tested: live vault calls (T3.10), screen readers.
+
+## T3.8 Red team page (done)
+
+- `web/js/views/redteam.js` and store support: five attack cards (prompt injection, overspend, wrong payee, expired key, replay), "Run all five" and "Run this attack", live status (Not run yet, Running, Blocked with Test passed), the plain section 9 message, expected reason next to the reason the contract gave, a transaction hash, a tally and a progress bar, a banner when all five are blocked. A small sentry per card (idle, watching, blocked) that moves only with the run.
+- Honest about outcomes: an attack that goes through shows "Test failed" and says the rules did not stop it; a block for the wrong reason is not a pass; an engine error is shown on that card and the other attacks still run.
+- Honest about cost: "A blocked attack moves no tUSD8. The agent pays a little gas for the transaction that records the refusal." The replay card says it pays a very small amount once. The expired key card says it takes about a minute on the real chain.
+- Simulated is always labelled: mock results are `simulated: true`, shown as a header pill and a line on each card ("This is demo data. Nothing was sent to a chain.").
+- Explorer links: real links in live mode, labelled demo hashes in mock mode.
+- Test: `node web/tests/browser/redteam.mjs`: 24 checks, all pass (`web/tests/results/t3-8-redteam.txt`).
+- Not tested: the five attacks on the live chain (T3.10, owner runs it), engine error shapes beyond a thrown message.

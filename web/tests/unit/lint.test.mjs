@@ -37,3 +37,13 @@ test('no em dash, en dash, spaced double hyphen or emoji', () => {
   assert.deepEqual(bad, []);
   console.log('lint checked ' + files.length + ' files');
 });
+
+test('no WebSocket anywhere in the app: HTTPS polling only (INTERFACES.md 1.3)', () => {
+  const files = [];
+  const skip = new Set(['node_modules', 'screens', 'tests']);
+  (function walk(p) { for (const f of fs.readdirSync(p)) { const q = path.join(p, f); const st = fs.statSync(q); if (st.isDirectory()) { if (!skip.has(f)) walk(q); } else if (/\.(html|js|css)$/.test(f)) files.push(q); } })(path.join(root, 'web'));
+  assert.ok(files.length > 5);
+  const bad = [];
+  for (const f of files) fs.readFileSync(f, 'utf8').split('\n').forEach((line, i) => { if (/WebSocket|\bwss?:\/\/|eth_subscribe|\.on\(['"]block['"]/.test(line)) bad.push(path.relative(root, f) + ':' + (i + 1)); });
+  assert.deepEqual(bad, []);
+});

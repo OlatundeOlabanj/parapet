@@ -5,7 +5,7 @@
   var shownBalance = null;
 
   var KIND = { fetch_invoice: 'Invoice', payee_check: 'Payee check', preview: 'Contract preview', decide: 'Decision', send: 'Payment', wait: 'Waiting', redeem: 'Delivery' };
-  var TL = ['Created', 'Signed', 'Broadcast', 'Mined', 'Confirmed'];
+  var TL = ['Created', 'Signed', 'Sent', 'Seen', 'Final'];
   var TL_INDEX = { created: 0, signed: 1, broadcast: 2, pending: 2, replaced: 2, mined: 3, confirmed: 4 };
 
   function rulesSentence(r) {
@@ -38,7 +38,7 @@
     var note = '';
     if (p.attempts && p.attempts.some(function (a) { return a.state === 'replaced'; })) note += '<p class="small">Replaced, faster fee. The first attempt was swapped for one with a higher fee on the same nonce.</p>';
     if (p.simulatedFailures && p.simulatedFailures.length) note += '<p class="small"><span class="pill">Simulated</span> ' + UI.esc(p.simulatedFailures[0].note) + '</p>';
-    return '<ol class="tl" aria-label="Payment progress">' + items + '</ol>' + note;
+    return '<ol class="tl" aria-label="Payment progress">' + items + '</ol><p class="small muted">Seen means the payment is in a block. Final means the engine has waited for finality.</p>' + note;
   }
 
   function resultHtml(run) {

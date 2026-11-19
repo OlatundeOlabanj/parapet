@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>The ten plain messages - Parapet</title>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/sentry.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main class="page" id="view">
+  <h1>The ten plain messages</h1>
+  <p class="muted">When the contract blocks a payment, the owner sees one of these sentences. They come word for word from section 9 of docs/INTERFACES.md. Each one is shown below as a receipt row, the way it appears on the Receipts screen.</p>
+  <ul class="list" id="ten"></ul>
+</main>
+<footer class="foot"><p>Made by TJS Code</p></footer>
+<script src="config.js"></script>
+<script src="js/core.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/store.js"></script>
+<script>
+(function () {
+  var ul = document.getElementById('ten'), t = 1795000000;
+  Core.BLOCK_REASONS.filter(function (r) { return r !== 'None'; }).forEach(function (reason, i) {
+    var row = { kind: 'Blocked', reason: reason, amount: '500000', payee: '0x3333333333333333333333333333333333333333', payeeName: 'Acme Data Ltd', time: t + i * 60, txHash: '0x' + String(i + 1).repeat(64).slice(0, 64) };
+    var li = document.createElement('li');
+    li.setAttribute('data-reason', reason);
+    li.innerHTML = '<div class="small muted num">' + UI.esc(reason) + '</div>' + Store.rowInner(row, { noLink: true });
+    ul.appendChild(li);
+  });
+})();
+</script>
+</body>
+</html>

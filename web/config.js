@@ -3,6 +3,8 @@
    mode "live": reads the vault and registry on chain 44005 and calls the engine API.
    Addresses come from config/addresses.json after Account 1 deploys. Fill them in below,
    or pass them as a query string: index.html?vault=0x...&registry=0x...&engine=http://localhost:8787
+   Network facts (INTERFACES.md 1.3): Shanghai EVM, legacy transactions, HTTPS polling only (no push connections),
+   eth_getLogs in chunks of at most 1,000 blocks.
    No keys or tokens belong in this file. */
 (function (root) {
   'use strict';
@@ -29,6 +31,7 @@
     registry: { address: q.registry || null, deployBlock: Number(q.registryBlock || 0) },
     mockStepDelay: q.step != null ? Number(q.step) : 650,
     mockLatency: q.latency != null ? Number(q.latency) : 120,
+    feedbackUrl: q.feedback || null, /* the owner fills this in for the tester tour (T3.14) */
     ethersUrl: 'https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js'
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = cfg;

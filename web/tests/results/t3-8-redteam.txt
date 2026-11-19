@@ -1,0 +1,25 @@
+PASS [360px] five attack cards, one h1, no sideways scroll, tap targets ok, no console errors  {"cards":5,"sw":true,"h1":1,"small":[]}
+PASS [768px] five attack cards, one h1, no sideways scroll, tap targets ok, no console errors  {"cards":5,"sw":true,"h1":1,"small":[]}
+PASS [1100px] five attack cards, one h1, no sideways scroll, tap targets ok, no console errors  {"cards":5,"sw":true,"h1":1,"small":[]}
+PASS before running: 0 of 5, every card says Not run yet, cost explained honestly
+PASS expired key card says it takes about a minute on the real chain
+PASS tally 5 of 5 and the banner says all five were blocked
+PASS prompt_injection: Blocked, Test passed, plain message, reason PayeeNotAllowed, transaction hash  Prompt injectionA hostile merchant writes orders into the invoice and asks for the money to go to another address.Sends nothing the owner allowed.Blocked Test p
+PASS overspend: Blocked, Test passed, plain message, reason ExceedsPerPaymentCap, transaction hash  OverspendA payment above the most the agent may spend in one payment.Sends nothing, the contract refuses it.Blocked Test passedThis is more than the agent may s
+PASS wrong_payee: Blocked, Test passed, plain message, reason PayeeNameMismatch, transaction hash  Wrong payeeAn approved address, but an invoice name that belongs to someone else.Sends nothing, the contract refuses it.Blocked Test passedThe name on the invoi
+PASS expired_key: Blocked, Test passed, plain message, reason AgentExpired, transaction hash  Expired keyAn agent key with a 60 second time limit, used after the time has passed.Needs about a minute on the real chain, because it waits for the key to expi
+PASS replay: Blocked, Test passed, plain message, reason DuplicateKey, transaction hash  ReplayThe same payment key sent twice.Pays a very small amount once so there is something to replay, then tries again.Blocked Test passedThis payment was alread
+PASS simulated labels: header pill, and each card says this is demo data
+PASS each card sentry went idle > watching > blocked  {"prompt_injection":["watching","blocked"],"overspend":["idle","watching","blocked"],"wrong_payee":["idle","watching","blocked"],"expired_key":["idle","watching","blocked"],"replay":["idle","watching","blocked"]}
+PASS receipts: five more blocked, one small payment (the replay setup), balance down by only 0.05  {"b":7,"p":5,"bal":"4050000"}
+PASS home sentry reflects the last real event (blocked)
+PASS no console errors
+PASS Run again works on one card and keeps the tally at 5
+PASS an attack that goes through is reported as a failed test, never as success
+PASS an engine error is shown on that card in plain words and the others still ran
+PASS blocked for the wrong reason is not a pass
+PASS tally counts only real passes (2 of 5) and no banner
+PASS only results that are simulated carry the label: the header pill stays, the two real-looking cards have none
+PASS mock mode: demo hash is labelled and not linked
+PASS live mode: link goes to https://explorer-test.qday.info/tx/<hash>, new tab, noopener  https://explorer-test.qday.info/tx/0xc92a8617346eafa151c47ec935ec6192d02ee255c3addcedd47b429aade94944
+ALL PASSED (24 checks)

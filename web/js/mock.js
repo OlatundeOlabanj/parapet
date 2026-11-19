@@ -183,7 +183,7 @@
     };
 
     /* ------------------------------------------------------------ views */
-    B.info = { mode: 'mock', demo: true, chainId: CHAIN_ID, vault: VAULT, registry: REGISTRY, token: TOKEN, tokenSymbol: 'tUSD8', explorer: EXPLORER, demoOwner: OWNER, demoAgent: AGENT };
+    B.info = { mode: 'mock', demo: true, chainId: CHAIN_ID, vault: VAULT, registry: REGISTRY, token: TOKEN, tokenSymbol: 'tUSD8', explorer: EXPLORER, demoOwner: OWNER, demoAgent: AGENT, demoPayee: ACME, demoPayeeName: 'Acme Data Ltd' };
     B.balanceOf = function (owner) { return lat().then(function () { return bal(owner).toString(); }); };
     B.walletToken = function (owner) { return lat().then(function () { return { balance: S.token[low(owner)] || '0', allowance: S.allowance[low(owner)] || '0' }; }); };
     B.getAgent = function (owner, agent) {
@@ -305,7 +305,7 @@
     function execRun(run, r) {
       var owner = r.owner || OWNER, hostile = !!r.hostile, inv = invoiceFor(r.resource, hostile, S.runCount);
       var key = Core.idempotencyKey(run.runId, 'step-1'), reason = 'Buying ' + (CATALOG.filter(function (x) { return x.id === inv.resource; })[0] || CATALOG[0]).title.toLowerCase() + ' for the weekly report';
-      var rid = receiptIdFor(owner, key), pay_ = { idempotencyKey: key, receiptId: rid, state: 'created', paymentStatus: null, blockReason: 'None', attempts: [], simulatedFailures: [] };
+      var rid = receiptIdFor(owner, key), pay_ = { idempotencyKey: key, receiptId: rid, state: 'created', paymentStatus: null, blockReason: 'None', attempts: [], simulatedFailures: [], finality: null };
       function step(kind, summary, extra) { var s = { at: now(), kind: kind, summary: summary }; for (var k in (extra || {})) s[k] = extra[k]; run.steps.push(s); }
       function setState(st) { pay_.state = st; }
       var chain = Promise.resolve();
@@ -352,9 +352,9 @@
         }
         S.payments[key] = pay_;
       });
-      then(function () { setState('mined'); if (run.result.paymentStatus === 'Executed' && S.chaos.mode === 'drop_after_broadcast' && S.chaos.enabled) step('wait', 'Receipt found on chain. No second payment was sent (simulated drop).', { simulated: true }); });
+      then(function () { setState('mined'); pay_.finality = 'seen'; if (run.result.paymentStatus === 'Executed' && S.chaos.mode === 'drop_after_broadcast' && S.chaos.enabled) step('wait', 'Receipt found on chain. No second payment was sent (simulated drop).', { simulated: true }); });
       then(function () {
-        setState('confirmed');
+        setState('confirmed'); pay_.finality = 'final';
         var st = run.result.paymentStatus;
         if (st === 'Executed') step('redeem', 'Merchant released the data.');
         else if (st === 'Pending') step('wait', 'Waiting for the owner to approve this payment.');
@@ -370,6 +370,15 @@
       else if (!S.registry[h]) Object.keys(S.registry).some(function (rh) { var dn = S.names[low(S.registry[rh])]; if (dn && Core.isCloseName(name, dn)) { verdict = 'close'; return true; } return false; });
       return { verdict: verdict, lookalike: mixed };
     }
+    /* POST /api/payments (INTERFACES 8.3): the engine submits one payment as the agent key. */
+    B.submitPayment = function (r) {
+      return lat().then(function () {
+        var key = r.idempotencyKey || Core.keccak256Utf8('submit:' + (S.tx + 1) + ':' + r.payee + ':' + r.amount);
+        var req = { owner: r.owner || OWNER, payee: r.payee, amount: String(r.amount), payeeNameHash: Core.nameHash(r.payeeName || ''), invoiceId: r.invoiceId || Core.keccak256Utf8('inv:' + key), reasonHash: Core.reasonHash(r.reason || 'manual'), idempotencyKey: key };
+        var out = pay(r.agent || AGENT, req, now(), { reason: r.reason || 'manual', payeeName: r.payeeName });
+        return { idempotencyKey: key, receiptId: out.receiptId, status: out.status, reason: out.reason, txHash: out.txHash };
+      });
+    };
     B.getPayment = function (key) { return lat().then(function () { var p = S.payments[key]; if (!p) throw new VaultRevert('payment_not_found'); return clone(p); }); };
 
     /* ------------------------------------------------------------ engine: red team (section 8.7) */

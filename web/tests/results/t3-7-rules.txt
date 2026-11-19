@@ -1,0 +1,46 @@
+PASS [360px] one h1, no sideways scroll, all targets at least 44 px, no console errors  {"sw":true,"h1":1,"small":[]}
+PASS [768px] one h1, no sideways scroll, all targets at least 44 px, no console errors  {"sw":true,"h1":1,"small":[]}
+PASS [1100px] one h1, no sideways scroll, all targets at least 44 px, no console errors  {"sw":true,"h1":1,"small":[]}
+PASS rules read as sentences with inline numbers, defaults 3.00 and 1.00 and 0.50
+PASS plain words restate the rules  The agent may spend up to 3.00 tUSD8 a day and 1.00 tUSD8 per payment. Payments over 0.50 tUSD8 wait for you. The key stops working on 19 Dec 2026, 06:37 UTC.
+PASS a valid form can be saved
+PASS invalid: cap above the daily budget  The most per payment cannot be more than the daily budget.
+PASS invalid: cap of zero  The most per payment must be more than 0 tUSD8.
+PASS invalid: threshold above the cap  The amount that needs your approval cannot be more than the most per payment.
+PASS invalid: not a number  Use a number for the daily budget, with at most 6 decimals.
+PASS invalid: seven decimals  Use a number for the most per payment, with at most 6 decimals.
+PASS valid edge: cap equal to the daily budget and threshold equal to the cap
+PASS valid edge: threshold 0 (every payment waits for you)
+PASS invalid field is marked for assistive tech
+PASS "Do not ask me" ties the threshold to the cap and says nobody waits
+PASS five rule sets: the UI check and the vault agree every time  [true,true,true,true,true]
+PASS save sheet restates the rules and the effect  Save these rules?The agent may spend up to 3.00 tUSD8 a day and 0.80 tUSD8 per payment. Payments over 0.50 tUSD8 wait for you. The key stops working on 19 Dec 2026, 06:37 UTC.You can change these rules later and you can revoke the key at any time.Not nowSave rules
+PASS saved: the vault has the new cap
+PASS loosening the rules is called out
+PASS Not now changes nothing
+PASS funds show vault and wallet
+PASS bad amount gives a plain error
+PASS deposit above the wallet is refused in words
+PASS deposit sheet says the wallet asks twice and shows the balance change  Deposit into the vault?Your wallet will ask you twice. First to let the vault take exactly 1.00 tUSD8, then to deposit it.Your vault balance goes from 4.10 tUSD8 to 5.10 tUSD8. You can withdraw it at any time.Not nowDeposit 1.00 tUSD8
+PASS deposited: vault 5.10, wallet 1.00
+PASS withdraw above the vault is refused in words
+PASS withdraw sheet states the new balance
+PASS withdrawn: vault 5.00
+PASS allowlist shows both payees with their registered names and Allowed  Who the agent may payThe agent can only pay addresses on this list. The payee must also have a registered name that matches the invoice.Check a payee nameAcme Data LtdAllowed0x333333333333333333333333
+PASS before: the vault would let Pixel Fonts be paid
+PASS stop-allowing sheet names the address and says what stays
+PASS after: the vault blocks Pixel Fonts with PayeeNotAllowed
+PASS not an address: plain error
+PASS mixed-case address with a typo: plain error
+PASS allowing an address with no registered name warns it stays blocked
+PASS added: listed as Allowed with No registered name
+PASS and the vault still blocks it for the missing name, not the list
+PASS revoked agent: the page says it cannot be reused and offers a new key
+PASS Save is off until an address is given
+PASS the revoked key is refused
+PASS not an address is refused
+PASS typo in capitals is refused
+PASS valid new key can be saved
+PASS new agent sheet names the key and the rules
+PASS new agent is live and its list is empty
+ALL PASSED (45 checks)

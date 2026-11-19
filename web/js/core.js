@@ -100,6 +100,12 @@
     }
     return Object.keys(found);
   }
+  /* The alphabet of one character, for showing why two names that look the same are not. */
+  function scriptOf(ch) {
+    var names = ['Latin', 'Cyrillic', 'Greek', 'Armenian', 'Hebrew', 'Arabic'];
+    for (var i = 0; i < names.length; i++) if (new RegExp('\\p{Script=' + names[i] + '}', 'u').test(ch)) return names[i];
+    return /\p{N}/u.test(ch) ? 'Digit' : /\s/.test(ch) ? 'Space' : 'Other';
+  }
   function hasMixedScripts(s) { return scriptsIn(s).length > 1; }
 
   /* Marks which characters differ between two strings, by longest common subsequence.
@@ -190,11 +196,29 @@
   function isAddress(a) { return /^0x[0-9a-fA-F]{40}$/.test(String(a)); }
   function utcDay(sec) { return Math.floor(Number(sec) / 86400); }
 
+  /* ---------------------------------------------------------------- log paging (INTERFACES 1.3)
+     The Aevum RPC fails eth_getLogs above 1,000 blocks per call, so every log read goes through this.
+     getLogs(filter) is any function that returns a promise of logs. Ranges are inclusive. HTTPS polling only. */
+  var MAX_LOG_RANGE = 1000;
+  function pagedLogs(getLogs, filter, range) {
+    var size = Math.max(1, Math.min(Number(range.chunk) || MAX_LOG_RANGE, MAX_LOG_RANGE));
+    var from = Number(range.fromBlock), to = Number(range.toBlock), out = [];
+    function next(start) {
+      if (start > to) return Promise.resolve(out);
+      var end = Math.min(start + size - 1, to);
+      return Promise.resolve(getLogs(Object.assign({}, filter, { fromBlock: start, toBlock: end }))).then(function (logs) {
+        out.push.apply(out, logs); return next(end + 1);
+      });
+    }
+    return next(from);
+  }
+
   var api = {
+    MAX_LOG_RANGE: MAX_LOG_RANGE, pagedLogs: pagedLogs,
     keccak256Bytes: keccak256Bytes, keccak256Utf8: keccak256Utf8, hexToBytes: hexToBytes,
     receiptId: receiptId, idempotencyKey: idempotencyKey, reasonHash: reasonHash,
     normalizeName: normalizeName, nameHash: nameHash, stripSuffix: stripSuffix, editDistance: editDistance,
-    isCloseName: isCloseName, scriptsIn: scriptsIn, hasMixedScripts: hasMixedScripts, diffMarks: diffMarks, codepoints: codepoints,
+    isCloseName: isCloseName, scriptsIn: scriptsIn, scriptOf: scriptOf, hasMixedScripts: hasMixedScripts, diffMarks: diffMarks, codepoints: codepoints,
     formatAmount: formatAmount, tusd: tusd, parseAmount: parseAmount, UINT128_MAX: UINT128_MAX.toString(),
     validateRules: validateRules, BLOCK_REASONS: BLOCK_REASONS, PAYMENT_STATUS: PAYMENT_STATUS,
     MESSAGES: MESSAGES, messageFor: messageFor,

@@ -70,34 +70,35 @@ Never commit `.env`, a keystore, or a private key. The repo only has `contracts/
 
 ## 3. Put the addresses in the repo (T1.8)
 
-After the real deploy, from the repo root:
+Run this on the SAME clean checkout you deployed from, so the commit recorded in `docs/DEPLOYMENTS.md` is the deployed one. From the repo root:
 
 ```bash
 python3 contracts/script/update-addresses.py --dry-run   # look at the result first
 python3 contracts/script/update-addresses.py             # writes config/addresses.json
+python3 contracts/script/write-deployments.py            # writes docs/DEPLOYMENTS.md
 git checkout -b acc1/t1-8-addresses
-git add config/addresses.json contracts/deployments/44005.json
+git add config/addresses.json contracts/deployments/44005.json docs/DEPLOYMENTS.md
 git commit -m "Add deployed addresses and deploy blocks for chain 44005"
 ```
 
-Open a pull request into `main`. The script reads `contracts/deployments/44005.json` and `broadcast/Deploy.s.sol/44005/run-latest.json`, checks that both contracts have a successful receipt, and updates only `address`, `deployBlock` and `deployTx` for PayeeRegistry and AllowanceVault. Then open both addresses on `https://explorer-test.qday.info/address/<ADDRESS>` and confirm they show contract code.
+Open a pull request into `main`. `update-addresses.py` reads `contracts/deployments/44005.json` and `broadcast/Deploy.s.sol/44005/run-latest.json`, checks that both contracts have a successful receipt, and updates only `address`, `deployBlock` and `deployTx` for PayeeRegistry and AllowanceVault. Then open both addresses on `https://explorer-test.qday.info/address/<ADDRESS>` and confirm they show contract code.
 
-## 4. Verify the source on the explorer (T1.9)
+## 4. Prove the deployed code is ours (T1.9)
+
+QDay says explorer source verification does not work yet, so the proof is a bytecode match. It needs only a read-only RPC:
+
+```bash
+make -C contracts verify-bytecode        # same as: bash contracts/script/verify-bytecode.sh
+```
+
+Expected last line: `RESULT: MATCH for both contracts`. Paste the full output into the pull request. What the script does with immutables and the metadata tail is explained in `docs/DEPLOYMENTS.md` and at the top of `contracts/script/bytecode_match.py`.
+
+Then try the explorer once, as the controller asked, and report the exact output whether it works or not:
 
 ```bash
 bash contracts/script/verify.sh
 ```
 
-It reads the addresses from `config/addresses.json` (so run step 3 first), then:
-
-1. Writes `contracts/verify/standard-input.json` (only the two contracts and their imports, offline, no network).
-2. Prints the vault constructor arguments (token, registry).
-3. Tries `forge verify-contract` against Blockscout (`https://explorer-test.qday.info/api/`) for both contracts.
-
-Paste the full terminal output into the pull request or send it to the controller, success or failure.
-
-If step 3 fails, use the explorer website instead: open the contract address, choose Verify and publish, method "Solidity (Standard JSON input)", upload `contracts/verify/standard-input.json`, compiler `v0.8.26+commit.8a97fa7a`, EVM version `shanghai`, and for the vault the constructor arguments the script printed. The settings are: optimizer on, 200 runs, metadata bytecode hash none.
-
-You can run only the file generation with `bash contracts/script/verify.sh --json`.
+If it fails, that is expected. The fallback is the explorer's "Solidity (Standard JSON input)" form with `contracts/verify/standard-input.json` (the script writes it), compiler `v0.8.26+commit.8a97fa7a`, EVM version `shanghai`, optimizer on with 200 runs, and for the vault the constructor arguments the script printed.
 
 tUSD8 itself is the organisers' proxy and is not ours to verify.

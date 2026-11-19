@@ -57,3 +57,12 @@ Main already holds my T2.1 to T2.5. Changes that touch my work:
 - 1.2: `/api/health`, `/api/config`, `GET /api/payments?owner=` shapes, preview-blocked run result (`receiptId: null`, `status: blocked_preview`). Used in T2.8 and T2.9.
 - 1.3: legacy (type 0) transactions by default with `eip1559` as an option, seen and final states, getLogs paged at 1000 blocks, no WebSocket. My merged T2.3 does not do the first two yet. Follow-up pull request "T2.3 follow-up" below.
 - New tasks for my account: T2.12 SDK, T2.13 Docker and deploy, T2.14 proof feed. T1.10, T3.11 and T3.12 belong to other accounts and are not touched.
+
+## T2.3 follow-up (INTERFACES 1.3): legacy tx default, seen and final
+
+- `txType` option: `legacy` (type 0, default, QDay's proven path) or `eip1559`. Replacement stays 12 percent or more in both.
+- Finality: after a transaction is mined the engine reads the vault event and sets `finality: "seen"` (state `mined`). It sets `finality: "final"` and state `confirmed` when the `finalized` block tag reaches the mined block (auto mode), otherwise after N confirmations (`confirmations`, default 2). If the tag is unsupported, or has not advanced after `finalityFallbackMs` (default 120 s), it counts confirmations instead, so a payment never hangs on an unverified tag.
+- `engine.finalityInfo()` reports which method is in use and says the finalized tag is unconfirmed. It will be shown in `/api/config`.
+- The mock RPC gained `getBlock` with a configurable finalized lag.
+- Revert message now also mentions a failing token transfer, which the real vault can cause.
+- Engine suite: 68 of 68.

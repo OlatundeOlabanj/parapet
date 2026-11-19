@@ -36,7 +36,7 @@ test('public view has the documented field names', async () => {
   const v = await engine.waitFor(input.idempotencyKey);
   assert.deepEqual(
     Object.keys(v).sort(),
-    ['attempts', 'blockReason', 'idempotencyKey', 'paymentStatus', 'receiptId', 'simulatedFailures', 'state'],
+    ['attempts', 'blockReason', 'finality', 'idempotencyKey', 'paymentStatus', 'receiptId', 'simulatedFailures', 'state'],
   );
   assert.deepEqual(Object.keys(v.attempts[0]).sort(), ['maxFeePerGas', 'nonce', 'state', 'txHash']);
   assert.equal(typeof v.attempts[0].maxFeePerGas, 'string');

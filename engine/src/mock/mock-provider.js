@@ -25,6 +25,7 @@ export class MockProvider {
     blockTime = 2,
     startTime = 1_795_000_000,
     legacyFees = false,
+    finalizedLag = null, // null: the finalized tag is unsupported. A number: finalized = head minus lag.
     blockTxLimit = 100,
   } = {}) {
     this.chainId = BigInt(chainId);
@@ -33,6 +34,7 @@ export class MockProvider {
     this.blockTime = blockTime;
     this.time = startTime;
     this.legacyFees = legacyFees;
+    this.finalizedLag = finalizedLag;
     this.blockTxLimit = blockTxLimit;
     this.blockNumber = 100;
     this.registry = new MockRegistry({ address: registryAddress });
@@ -108,6 +110,16 @@ export class MockProvider {
   async getBlockNumber() {
     this._maybeFail('getBlockNumber');
     return this.blockNumber;
+  }
+
+  async getBlock(tag = 'latest') {
+    this._maybeFail('getBlock');
+    if (tag === 'latest') return { number: this.blockNumber };
+    if (tag === 'finalized' || tag === 'safe') {
+      if (this.finalizedLag === null) throw rpcError('invalid block tag', 'UNSUPPORTED_OPERATION');
+      return { number: Math.max(0, this.blockNumber - this.finalizedLag) };
+    }
+    return { number: Number(tag) };
   }
 
   async getBalance(addr) {

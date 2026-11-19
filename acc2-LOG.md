@@ -82,3 +82,11 @@ Main already holds my T2.1 to T2.5. Changes that touch my work:
 - Endpoints: health, config, POST and GET payments, `GET /api/payments?owner=`, payee check, chaos, red team attacks list. Agent runs and red team run are routed to services that T2.9 and T2.10 attach; until then they return 501 `not_available`. The HTTP layer is tested with fake services for those two, and the real ones get end to end tests in their own tasks.
 - `/api/health` and `/api/config` have exactly the 1.2 shapes.
 - Engine suite: 111 of 111.
+
+## T2.9 agent runner
+
+- `agent/src/runner.js`, `guard.js`, `llm.js`, `agent/README.md`. Runs are stored with the engine store, and the run counter is persisted so run ids (and the idempotency keys derived from them) never repeat.
+- Normal mode stops before sending on a guard flag, a close or unmatched payee, or a blocked preview. A blocked preview ends with `{receiptId: null, status: "blocked_preview"}` as INTERFACES 1.2 says. Red team mode (`hostile: true`) keeps going so the contract refuses on chain.
+- Language model: only `GROQ_API_KEY`, only pay or refuse. Falls back to a fixed rule. The real Groq call is NOT tested (no network route from the sandbox).
+- Engine safety fix found while writing this: `_adoptIfOnChain` now refuses (`key_in_use`) when a receipt exists for the key but belongs to a different payment, instead of reporting someone else's receipt as ours.
+- Suite: 135 of 135.

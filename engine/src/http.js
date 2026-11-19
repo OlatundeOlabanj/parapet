@@ -67,6 +67,7 @@ export class EngineApi {
         merchantUrl: c.merchantUrl,
         merchantName: c.merchantName,
         merchantPayee: c.merchantPayee,
+        ...(c.mockOwner ? { mockOwner: c.mockOwner } : {}), // mock backend only: the simulated owner to use in the UI
         txType: this.engine.opts.txType,
         finality: this.engine.finalityInfo(),
       },

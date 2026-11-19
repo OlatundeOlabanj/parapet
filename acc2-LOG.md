@@ -98,3 +98,10 @@ Main already holds my T2.1 to T2.5. Changes that touch my work:
 - Bug found and fixed while building it: the nonce manager and `recover()` looked at every payment in the store regardless of sender, which would corrupt nonces once a second key shared the store. They now filter by agent address (tested with two keys).
 - Needs owner action (not something the engine can do): authorise the red team key as an agent with a 60 second expiry (see `ephemeralAgent` in `GET /api/redteam/attacks`). Recorded for the controller in NEEDS_CONTROLLER.md.
 - Suite: 151 of 151.
+
+## T2.11 config, live wiring, owner commands
+
+- `engine/src/config.js` (env names plus `config/addresses.json`, secrets only from env, `redact()`), `engine/src/app.js` (live or mock composition), `engine/src/server.js` (`npm start`), `merchant/src/server.js` (`npm run start:merchant`), `engine/scripts/{gen-agent-key,register-payee,live-check}.js`, `engine/.env.example`, `engine/README.md`.
+- `config/addresses.json` on main still has `address: null` for the vault and registry (Account 1 has not deployed). Until it does, auto mode is a mock and says why. Once it holds addresses and deploy blocks plus `AGENT_PRIVATE_KEY`, auto becomes live.
+- Real output from this sandbox: `npm start` in mock mode ran a full seven step agent run over HTTP. `npm run check:live` fails with `getaddrinfo ENOTFOUND rpc-test.qday.info`: the sandbox cannot resolve the RPC host at all (so no RPC call has ever been made by me).
+- Suite: 160 of 160.

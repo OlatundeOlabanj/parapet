@@ -1,0 +1,148 @@
+// Wires a config into a running engine: live (real RPC) or mock (a simulated chain, loudly labelled).
+import { JsonRpcProvider, Wallet, getAddress } from 'ethers';
+import { Rpc } from './rpc.js';
+import { VaultClient } from './vault.js';
+import { RegistryClient } from './registry.js';
+import { VaultEvents } from './vault-events.js';
+import { Store } from './store.js';
+import { Chaos } from './chaos.js';
+import { TxEngine } from './tx-engine.js';
+import { EngineApi } from './http.js';
+import { RedTeam } from './redteam.js';
+import { hostOf } from './config.js';
+import { nameHash } from './names.js';
+import { MockProvider } from './mock/mock-provider.js';
+import { Merchant } from '../../merchant/src/merchant.js';
+import { AgentRunner } from '../../agent/src/runner.js';
+import { createLlm } from '../../agent/src/llm.js';
+import { checkPayee } from './payee-check.js';
+
+export const MOCK_OWNER = getAddress('0x2222222222222222222222222222222222222222');
+const MOCK_PAYEE = getAddress('0x3333333333333333333333333333333333333333');
+const MOCK_VAULT = '0x1111111111111111111111111111111111111111';
+const MOCK_REGISTRY = '0x7777777777777777777777777777777777777777';
+
+/** HTTPS polling only, no WebSocket. One request per call, some nodes reject batches. */
+export const defaultProviderFactory = (url, chainId) => new JsonRpcProvider(url, chainId, { staticNetwork: true, batchMaxCount: 1 });
+
+/**
+ * @param {{config: ReturnType<import('./config.js').loadConfig>, providerFactory?: Function, log?: Function, realTimers?: boolean}} o
+ */
+export async function buildApp({ config, providerFactory = defaultProviderFactory, log = () => {}, mockMineMs = 150 }) {
+  const live = config.mode === 'live';
+  const clock = { now: () => Date.now() };
+  let provider;
+  let secondary = null;
+  let mock = null;
+  let wallet;
+  if (live) {
+    provider = providerFactory(config.rpc, config.chainId);
+    if (config.rpcSecondary) secondary = providerFactory(config.rpcSecondary, config.chainId);
+    wallet = new Wallet(config.secrets.agentPrivateKey);
+  } else {
+    mock = new MockProvider({
+      chainId: config.chainId,
+      vaultAddress: config.vault ?? MOCK_VAULT,
+      registryAddress: config.registry ?? MOCK_REGISTRY,
+      tokenAddress: config.token ?? '0x456569838f1d43009A91ebA4263147Afd7233483',
+    });
+    provider = mock;
+    wallet = config.secrets.agentPrivateKey ? new Wallet(config.secrets.agentPrivateKey) : Wallet.createRandom();
+  }
+  const rpc = new Rpc({ primary: provider, secondary });
+  const vaultAddress = live ? config.vault : mock.vault.address;
+  const registryAddress = live ? config.registry : mock.registry.address;
+  const tokenAddress = live ? config.token : mock.vault.tokenAddress;
+  const vault = new VaultClient({ address: vaultAddress, chainId: config.chainId, rpc });
+  const registry = new RegistryClient({ address: registryAddress, rpc, fromBlock: live ? config.registryDeployBlock : 0 });
+  const vaultEvents = new VaultEvents({ vault, rpc, fromBlock: live ? config.vaultDeployBlock : 0 });
+  const store = new Store({ file: config.engineStateFile });
+  const chaos = new Chaos();
+  const engineOptions = live
+    ? { txType: config.txType, finalityMode: config.finalityMode, confirmations: config.confirmations, pollMs: config.pollMs }
+    : { txType: config.txType, finalityMode: 'confirmations', confirmations: 2, pollMs: 200, stuckAfterMs: 60_000 };
+  const mkEngine = (w) => new TxEngine({ rpc, wallet: w, vault, chainId: config.chainId, store, clock, options: engineOptions, chaos, log });
+  const engine = mkEngine(wallet);
+
+  const merchantPayee = config.merchantPayee ?? (live ? null : MOCK_PAYEE);
+  const llm = createLlm({ env: { GROQ_API_KEY: config.secrets.groqApiKey ?? undefined, GROQ_MODEL: config.groqModel ?? undefined }, mock: config.mockLlm });
+  const runner = new AgentRunner({
+    engine,
+    vault,
+    payeeChecker: ({ name, address }) => checkPayee({ registry, name, address }),
+    llm,
+    store,
+    config: { chainId: config.chainId, vault: vaultAddress, token: tokenAddress, agent: wallet.address, maxPerPurchase: config.maxPerPurchase, approvalWaitMs: config.approvalWaitMs, ...(live ? {} : { pollMs: 300 }) },
+  });
+  const redteam = merchantPayee
+    ? new RedTeam({
+        engine,
+        engineFactory: mkEngine,
+        vault,
+        rpc,
+        registry,
+        wallet,
+        agentRunner: runner,
+        config: { backend: live ? 'live' : 'mock', explorer: config.explorer, merchantPayee, merchantName: config.merchantName, merchantUrl: config.merchantUrl, fundWei: config.redteamFundWei },
+        clock,
+        sleep: live ? undefined : (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 300))),
+      })
+    : null;
+
+  // A mock chain needs a world to run in: an owner with a deposit, this agent, an allowlisted registered merchant,
+  // and the red team key authorised with a short expiry. All of it is simulated.
+  let merchant = null;
+  let merchantServer = null;
+  if (!live) {
+    mock.registerDirect(merchantPayee, nameHash(config.merchantName), config.merchantName);
+    mock.vault.deposit(MOCK_OWNER, 3_000_000n);
+    const rules = { dailyBudget: 3_000_000n, perPaymentCap: 1_000_000n, approvalThreshold: 500_000n, expiry: BigInt(mock.time + 30 * 86400) };
+    mock.vault.setAgent(MOCK_OWNER, wallet.address, rules);
+    mock.vault.setPayeeAllowed(MOCK_OWNER, wallet.address, merchantPayee, true);
+    if (redteam) mock.vault.setAgent(MOCK_OWNER, redteam.expiredWallet.address, { ...rules, dailyBudget: 500_000n, perPaymentCap: 100_000n, approvalThreshold: 50_000n, expiry: BigInt(mock.time + 60) });
+    merchant = new Merchant({ vault, clock, store: new Store({ file: config.merchantStateFile }), config: { name: config.merchantName, payee: merchantPayee, chainId: config.chainId, token: tokenAddress, corsOrigin: config.corsOrigin } });
+    merchantServer = merchant.server();
+  }
+
+  const apiConfig = {
+    chainId: config.chainId,
+    explorer: config.explorer,
+    vault: vaultAddress,
+    registry: registryAddress,
+    token: tokenAddress,
+    backend: live ? 'live' : 'mock',
+    merchantUrl: config.merchantUrl,
+    merchantName: config.merchantName,
+    merchantPayee,
+    agent: wallet.address,
+    mockOwner: live ? undefined : MOCK_OWNER,
+    rpcHosts: { primary: live ? hostOf(config.rpc) : 'mock (simulated)', secondary: config.rpcSecondary ? hostOf(config.rpcSecondary) : undefined },
+    corsOrigin: config.corsOrigin,
+  };
+  const services = { agent: runner, ...(redteam ? { redteam } : {}) };
+  const api = new EngineApi({ engine, rpc, chaos, vaultEvents, registry, config: apiConfig, services });
+  const engineServer = api.server();
+  let miner = null;
+
+  const listen = (srv, port) => new Promise((res, rej) => { srv.once('error', rej); srv.listen(port, config.host, () => res(srv.address().port)); });
+  return {
+    config, engine, runner, redteam, api, registry, vaultEvents, store, rpc, provider, mock, merchant, wallet,
+    async start() {
+      if (live) {
+        const n = await engine.recover();
+        if (n > 0) log(`resumed ${n} unfinished payment(s) from the state file`);
+      } else {
+        miner = setInterval(() => mock.mine(), mockMineMs);
+        miner.unref?.();
+      }
+      const enginePort = await listen(engineServer, config.enginePort);
+      const merchantPort = merchantServer ? await listen(merchantServer, config.merchantPort) : null;
+      return { enginePort, merchantPort };
+    },
+    async stop() {
+      if (miner) clearInterval(miner);
+      await Promise.race([engine.idle(), new Promise((r) => setTimeout(r, 10_000))]); // state is persisted either way
+      await Promise.all([engineServer, merchantServer].filter(Boolean).map((s) => new Promise((r) => s.close(r))));
+    },
+  };
+}

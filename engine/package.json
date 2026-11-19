@@ -8,6 +8,11 @@
     "node": ">=22"
   },
   "scripts": {
+    "start": "node src/server.js",
+    "start:merchant": "node ../merchant/src/server.js",
+    "keygen": "node scripts/gen-agent-key.js",
+    "register-payee": "node scripts/register-payee.js",
+    "check:live": "node scripts/live-check.js",
     "test": "node --test --test-reporter=spec \"test/**/*.test.js\" \"../merchant/test/**/*.test.js\" \"../agent/test/**/*.test.js\""
   },
   "license": "MIT",

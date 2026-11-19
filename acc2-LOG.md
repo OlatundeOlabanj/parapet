@@ -75,3 +75,10 @@ Main already holds my T2.1 to T2.5. Changes that touch my work:
 - Registry index is built from `PayeeRegistered` and `PayeeTransferred` events, read in chunks of at most 1,000 blocks (the mock refuses bigger ranges like the real node), and incrementally after the first read.
 - Choice not in the spec: names whose stripped form is under 5 characters must be equal to count as close, so two short unrelated names are never called close.
 - Engine suite: 98 of 98.
+
+## T2.8 engine HTTP API
+
+- `engine/src/http.js` (router and server), `engine/src/vault-events.js` (incremental, paged index of vault events), `engine/src/attacks.js`, `engine/API.md`.
+- Endpoints: health, config, POST and GET payments, `GET /api/payments?owner=`, payee check, chaos, red team attacks list. Agent runs and red team run are routed to services that T2.9 and T2.10 attach; until then they return 501 `not_available`. The HTTP layer is tested with fake services for those two, and the real ones get end to end tests in their own tasks.
+- `/api/health` and `/api/config` have exactly the 1.2 shapes.
+- Engine suite: 111 of 111.

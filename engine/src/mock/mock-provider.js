@@ -38,6 +38,7 @@ export class MockProvider {
     this.finalizedLag = finalizedLag;
     this.blockTxLimit = blockTxLimit;
     this.maxLogRange = maxLogRange;
+    this.blockTimes = new Map(); // block number -> unix seconds
     this.logRanges = []; // every getLogs range asked for, for assertions
     this.blockNumber = 100;
     this.registry = new MockRegistry({ address: registryAddress });
@@ -79,6 +80,7 @@ export class MockProvider {
     const events = this.registry.register(sender, nameHash, displayName);
     this.blockNumber += 1;
     this.time += this.blockTime;
+    this.blockTimes.set(this.blockNumber, this.time);
     return this._emit(this.registry.address, events, `0x${'00'.repeat(31)}${this.blockNumber.toString(16).padStart(2, '0').slice(-2)}`, 0);
   }
 
@@ -86,6 +88,7 @@ export class MockProvider {
     const events = this.registry.transferName(sender, nameHash, newPayee);
     this.blockNumber += 1;
     this.time += this.blockTime;
+    this.blockTimes.set(this.blockNumber, this.time);
     return this._emit(this.registry.address, events, `0x${'00'.repeat(32)}`, 0);
   }
 
@@ -132,12 +135,13 @@ export class MockProvider {
 
   async getBlock(tag = 'latest') {
     this._maybeFail('getBlock');
-    if (tag === 'latest') return { number: this.blockNumber };
+    if (tag === 'latest') return { number: this.blockNumber, timestamp: this.time };
     if (tag === 'finalized' || tag === 'safe') {
       if (this.finalizedLag === null) throw rpcError('invalid block tag', 'UNSUPPORTED_OPERATION');
       return { number: Math.max(0, this.blockNumber - this.finalizedLag) };
     }
-    return { number: Number(tag) };
+    const n = Number(tag);
+    return { number: n, timestamp: this.blockTimes.get(n) ?? this.time };
   }
 
   async getBalance(addr) {
@@ -321,6 +325,7 @@ export class MockProvider {
   _mineOne() {
     this.blockNumber += 1;
     this.time += this.blockTime;
+    this.blockTimes.set(this.blockNumber, this.time);
     let included = 0;
     let progressed = true;
     while (progressed && included < this.blockTxLimit) {

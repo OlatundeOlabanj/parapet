@@ -438,4 +438,5 @@ Official facts that override earlier assumptions. Source: QDay's own docs, not t
 - Zero-value transfers are common on the testnet (112 of 9,710 tUSD8 transfers in QDay's 13 to 17 Nov sample) and are used for address poisoning. Our vault only pays allowlisted addresses and pins the token address, so poisoning cannot redirect a payment. Use this in the README and demo.
 - Judging counts only Aevum testnet (44005) activity.
 - Order matching: QDay's guide describes a payment contract with `pay(orderId)` as the robust method. Our `invoiceId` and `idempotencyKey` do the same job and add receipts.
+- Account 1 also owns `integration/` (end to end tests across all three accounts' code; read-only use of their folders).
 

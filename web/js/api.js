@@ -6,7 +6,7 @@
   var cfg = root.PARAPET_CONFIG;
   var backend = null, error = null;
   if (cfg.mode === 'mock') {
-    backend = root.MockBackend.create();
+    backend = root.MockBackend.create({ stepDelay: cfg.mockStepDelay, latency: cfg.mockLatency });
   } else if (root.LiveBackend) {
     try { backend = root.LiveBackend.create(cfg); } catch (e) { error = e.message; }
   } else {

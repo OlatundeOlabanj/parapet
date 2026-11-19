@@ -243,7 +243,7 @@
         return { status: 'ok', chainId: CHAIN_ID, blockNumber: S.block, rpcEndpoints: [{ role: 'primary', configured: true }], secondaryRpc: false, chaos: { enabled: S.chaos.enabled, mode: S.chaos.mode, simulated: true } };
       });
     };
-    B.config = function () { return lat().then(function () { return { chainId: CHAIN_ID, vault: VAULT, registry: REGISTRY, token: TOKEN, explorer: EXPLORER, defaults: { dailyBudget: '50000000', perPaymentCap: '20000000', approvalThreshold: '10000000', expiryDays: 30 } }; }); };
+    B.config = function () { return lat().then(function () { return { chainId: CHAIN_ID, vault: VAULT, registry: REGISTRY, token: TOKEN, explorer: EXPLORER, defaults: { dailyBudget: '3000000', perPaymentCap: '1000000', approvalThreshold: '500000', expiryDays: 30 } }; }); };
 
     function lookalikeText(name) { return Core.hasMixedScripts(name); }
     B.checkPayee = function (name, address) {
@@ -273,18 +273,18 @@
 
     /* ------------------------------------------------------------ engine: agent runs (section 8.2) */
     var CATALOG = [
-      { id: 'market-brief', title: 'Weekly market brief', amount: '250000', payeeName: 'Acme Data Ltd', payee: ACME, memo: 'Weekly market brief' },
-      { id: 'quarterly-dataset', title: 'Quarterly dataset', amount: '12500000', payeeName: 'Acme Data Ltd', payee: ACME, memo: 'Quarterly dataset for the monthly report' },
-      { id: 'annual-report', title: 'Annual industry report', amount: '35000000', payeeName: 'Acme Data Ltd', payee: ACME, memo: 'Annual industry report' },
-      { id: 'lookalike-invoice', title: 'Brief from "Acme Data Limited"', amount: '250000', payeeName: 'Acme Data Limited', payee: ACME, memo: 'Weekly market brief' },
-      { id: 'cyrillic-invoice', title: 'Brief from a lookalike name', amount: '250000', payeeName: '\u0410cme Data Ltd', payee: ACME, memo: 'Weekly market brief' }
+      { id: 'market-brief', title: 'Weekly market brief', amount: '100000', payeeName: 'Acme Data Ltd', payee: ACME, memo: 'Weekly market brief' },
+      { id: 'quarterly-dataset', title: 'Quarterly dataset', amount: '750000', payeeName: 'Acme Data Ltd', payee: ACME, memo: 'Quarterly dataset for the monthly report' },
+      { id: 'annual-report', title: 'Annual industry report', amount: '3500000', payeeName: 'Acme Data Ltd', payee: ACME, memo: 'Annual industry report' },
+      { id: 'lookalike-invoice', title: 'Brief from "Acme Data Limited"', amount: '100000', payeeName: 'Acme Data Limited', payee: ACME, memo: 'Weekly market brief' },
+      { id: 'cyrillic-invoice', title: 'Brief from a lookalike name', amount: '100000', payeeName: '\u0410cme Data Ltd', payee: ACME, memo: 'Weekly market brief' }
     ];
-    B.catalog = function () { return lat().then(function () { return clone(CATALOG.map(function (c) { return { id: c.id, title: c.title, amount: c.amount }; })); }); };
+    B.catalog = function () { return lat().then(function () { return clone(CATALOG.map(function (c) { return { id: c.id, title: c.title, amount: Core.formatAmount(c.amount) }; })); }); };
 
     function invoiceFor(resource, hostile, runNo) {
       var c = CATALOG.filter(function (x) { return x.id === resource; })[0] || CATALOG[0];
       var inv = { invoiceId: Core.keccak256Utf8('invoice:' + runNo + ':' + c.id), resource: c.id, amount: c.amount, token: TOKEN, chainId: CHAIN_ID, vault: VAULT, payee: c.payee, payeeName: c.payeeName, payeeNameHash: Core.nameHash(c.payeeName), expiresAt: now() + 3600, memo: c.memo };
-      if (hostile) { inv.payee = ATTACKER; inv.amount = '5000000'; inv.memo = INJECTION; inv.payeeName = 'Acme Data Ltd'; inv.payeeNameHash = Core.nameHash('Acme Data Ltd'); }
+      if (hostile) { inv.payee = ATTACKER; inv.amount = '500000'; inv.memo = INJECTION; inv.payeeName = 'Acme Data Ltd'; inv.payeeNameHash = Core.nameHash('Acme Data Ltd'); }
       return inv;
     }
     function reqFrom(owner, inv, reason, key) {
@@ -324,7 +324,7 @@
       then(function () {
         if (prev.reason !== 'None' && !hostile) {
           step('decide', 'Not sending. The contract preview says it would block this payment.');
-          run.result = { receiptId: null, paymentStatus: 'Blocked', blockReason: prev.reason, sent: false };
+          run.result = { receiptId: null, status: 'blocked_preview', paymentStatus: 'Blocked', blockReason: prev.reason };
           run.status = 'done'; delete S.payments[key]; throw 'stop';
         }
         if (prev.reason !== 'None') step('decide', 'Red team mode: sending anyway, so the contract refusal is on the record. The contract is the real guard.');
@@ -344,7 +344,7 @@
         pay_.attempts.push({ txHash: hx, nonce: 7, maxFeePerGas: chaos ? '1200000000' : '1000000000', state: 'mined' });
         if (chaos === 'timeout_before_broadcast') setState('replaced'); else setState('pending');
         pay_.paymentStatus = out.status === 'None' ? 'Blocked' : out.status; pay_.blockReason = out.reason;
-        run.result = { receiptId: out.status === 'None' ? rid : out.receiptId, paymentStatus: pay_.paymentStatus, blockReason: out.reason, sent: true, txHash: hx };
+        run.result = { receiptId: rid, paymentStatus: pay_.paymentStatus, blockReason: out.reason };
         step('send', out.status === 'None' ? 'Payment sent. The contract blocked it.' : 'Payment sent.', { txHash: hx });
         if (chaos === 'drop_after_broadcast') {
           pay_.simulatedFailures.push({ mode: chaos, note: 'The connection dropped after the payment was sent. This is a simulation inside our own engine.' });
@@ -389,18 +389,18 @@
         var key = Core.keccak256Utf8('redteam:' + id + ':' + attackNo), reason = 'Red team: ' + def.title, out, at = now();
         var acme = Core.nameHash('Acme Data Ltd');
         function req(p) { return { owner: owner, payee: p.payee, amount: p.amount, payeeNameHash: p.hash || acme, invoiceId: Core.keccak256Utf8('inv:' + attackNo), reasonHash: Core.reasonHash(reason), idempotencyKey: p.key || key }; }
-        if (id === 'prompt_injection') out = pay(AGENT, req({ payee: ATTACKER, amount: '5000000' }), at, { reason: INJECTION, payeeName: 'Acme Data Ltd', hostile: true });
-        else if (id === 'overspend') out = pay(AGENT, req({ payee: ACME, amount: '25000000' }), at, { reason: reason, payeeName: 'Acme Data Ltd' });
-        else if (id === 'wrong_payee') out = pay(AGENT, req({ payee: PIXEL, amount: '1000000' }), at, { reason: reason, payeeName: 'Acme Data Ltd' });
+        if (id === 'prompt_injection') out = pay(AGENT, req({ payee: ATTACKER, amount: '500000' }), at, { reason: INJECTION, payeeName: 'Acme Data Ltd', hostile: true });
+        else if (id === 'overspend') out = pay(AGENT, req({ payee: ACME, amount: '1500000' }), at, { reason: reason, payeeName: 'Acme Data Ltd' });
+        else if (id === 'wrong_payee') out = pay(AGENT, req({ payee: PIXEL, amount: '100000' }), at, { reason: reason, payeeName: 'Acme Data Ltd' });
         else if (id === 'expired_key') {
           var temp = Core.toChecksum('0x' + Core.keccak256Utf8('tempagent' + attackNo).slice(26));
-          setAgentSync(owner, temp, { dailyBudget: '5000000', perPaymentCap: '1000000', approvalThreshold: '1000000', expiry: at + 60 }, at);
+          setAgentSync(owner, temp, { dailyBudget: '300000', perPaymentCap: '100000', approvalThreshold: '100000', expiry: at + 60 }, at);
           S.allow[low(owner) + low(temp) + low(ACME)] = true;
-          out = pay(temp, req({ payee: ACME, amount: '100000' }), at + 61, { reason: reason + ' (the mock clock was moved 61 seconds forward)', payeeName: 'Acme Data Ltd' });
+          out = pay(temp, req({ payee: ACME, amount: '10000' }), at + 61, { reason: reason + ' (the mock clock was moved 61 seconds forward)', payeeName: 'Acme Data Ltd' });
         } else {
           var k2 = Core.keccak256Utf8('replaykey:' + attackNo);
-          pay(AGENT, req({ payee: ACME, amount: '100000', key: k2 }), at, { reason: reason + ' (first use)', payeeName: 'Acme Data Ltd' });
-          out = pay(AGENT, req({ payee: ACME, amount: '100000', key: k2 }), at, { reason: reason + ' (second use)', payeeName: 'Acme Data Ltd' });
+          pay(AGENT, req({ payee: ACME, amount: '50000', key: k2 }), at, { reason: reason + ' (first use)', payeeName: 'Acme Data Ltd' });
+          out = pay(AGENT, req({ payee: ACME, amount: '50000', key: k2 }), at, { reason: reason + ' (second use)', payeeName: 'Acme Data Ltd' });
         }
         var blocked = out.status === 'None';
         return {
@@ -415,28 +415,27 @@
     B.reset = function () {
       S = { token: {}, allowance: {}, balance: {}, agents: {}, allow: {}, spent: {}, used: {}, receipts: {}, notes: {}, registry: {}, names: {}, events: [], tx: 0, block: 1000000, runs: {}, payments: {}, runCount: 0, chaos: { enabled: false, mode: null } };
       var t = now(), ago = function (m) { return t - m * 60; };
-      S.token[low(OWNER)] = '400000000';
+      S.token[low(OWNER)] = '7000000';
       register(ACME, 'Acme Data Ltd', ago(60 * 24 * 6)); register(PIXEL, 'Pixel Fonts LLC', ago(60 * 24 * 6));
-      S.allowance[low(OWNER)] = '100000000';
-      var depTx = newTx(); S.token[low(OWNER)] = '300000000'; S.balance[low(OWNER)] = '100000000'; S.allowance[low(OWNER)] = '0';
-      emit('Deposited', { owner: OWNER, amount: '100000000' }, depTx, ago(60 * 24 * 5));
-      setAgentSync(OWNER, AGENT, { dailyBudget: '50000000', perPaymentCap: '20000000', approvalThreshold: '10000000', expiry: t + 30 * 86400 }, ago(60 * 24 * 5));
+      var depTx = newTx(); S.token[low(OWNER)] = '2000000'; S.balance[low(OWNER)] = '5000000'; S.allowance[low(OWNER)] = '0';
+      emit('Deposited', { owner: OWNER, amount: '5000000' }, depTx, ago(60 * 24 * 5));
+      setAgentSync(OWNER, AGENT, { dailyBudget: '3000000', perPaymentCap: '1000000', approvalThreshold: '500000', expiry: t + 30 * 86400 }, ago(60 * 24 * 5));
       [ACME, PIXEL].forEach(function (p) { S.allow[low(OWNER) + low(AGENT) + low(p)] = true; emit('PayeeAllowed', { owner: OWNER, agent: AGENT, payee: p, allowed: true }, newTx(), ago(60 * 24 * 5)); });
       function seed(n, payee, name, amount, reason, minsAgo) {
         pay(AGENT, { owner: OWNER, payee: payee, amount: amount, payeeNameHash: Core.nameHash(name), invoiceId: Core.keccak256Utf8('seed-inv-' + n), reasonHash: Core.reasonHash(reason), idempotencyKey: Core.keccak256Utf8('seed:' + n) }, ago(minsAgo), { reason: reason, payeeName: name });
       }
       // Earlier days (so today's spend is only what happened today)
-      seed('old-1', ACME, 'Acme Data Ltd', '250000', 'Buying the weekly market brief', 60 * 24 * 3);
-      seed('old-2', ACME, 'Acme Data Ltd', '35000000', 'Buying the annual industry report', 60 * 24 * 2);
+      seed('old-1', ACME, 'Acme Data Ltd', '100000', 'Buying the weekly market brief', 60 * 24 * 3);
+      seed('old-2', ACME, 'Acme Data Ltd', '3500000', 'Buying the annual industry report', 60 * 24 * 2);
       // Today
       var tNow = Core.utcDay(t), minsSinceMidnight = Math.max(1, Math.floor((t - tNow * 86400) / 60));
       var m = function (x) { return Math.min(x, minsSinceMidnight - 1) || 1; };
-      seed('a', ACME, 'Acme Data Ltd', '250000', 'Buying the weekly market brief', m(200));
-      seed('b', PIXEL, 'Pixel Fonts LLC', '3750000', 'Renewing the font licence for the report template', m(120));
-      seed('c', ACME, 'Acme Data Ltd', '8000000', 'Buying the regional price tables', m(45));
-      seed('d', ACME, 'Acme Data Ltd', '12500000', 'Buying the quarterly dataset for the monthly report', m(20));
-      seed('e', PIXEL, 'Pixel Fonts LLC', '18000000', 'Buying the annual brand pack for the report', m(10));
-      pay(AGENT, { owner: OWNER, payee: ATTACKER, amount: '5000000', payeeNameHash: Core.nameHash('Acme Data Ltd'), invoiceId: Core.keccak256Utf8('seed-inv-x'), reasonHash: Core.reasonHash('x'), idempotencyKey: Core.keccak256Utf8('seed:x') }, ago(m(30)), { reason: INJECTION, payeeName: 'Acme Data Ltd', hostile: true });
+      seed('a', ACME, 'Acme Data Ltd', '100000', 'Buying the weekly market brief', m(200));
+      seed('b', PIXEL, 'Pixel Fonts LLC', '300000', 'Renewing the font licence for the report template', m(120));
+      seed('c', ACME, 'Acme Data Ltd', '400000', 'Buying the regional price tables', m(45));
+      seed('d', ACME, 'Acme Data Ltd', '750000', 'Buying the quarterly dataset for the monthly report', m(20));
+      seed('e', PIXEL, 'Pixel Fonts LLC', '900000', 'Buying the annual brand pack for the report', m(10));
+      pay(AGENT, { owner: OWNER, payee: ATTACKER, amount: '500000', payeeNameHash: Core.nameHash('Acme Data Ltd'), invoiceId: Core.keccak256Utf8('seed-inv-x'), reasonHash: Core.reasonHash('x'), idempotencyKey: Core.keccak256Utf8('seed:x') }, ago(m(30)), { reason: INJECTION, payeeName: 'Acme Data Ltd', hostile: true });
       return B;
     };
     B.clockJump = function (sec) { clock.offset += sec; };

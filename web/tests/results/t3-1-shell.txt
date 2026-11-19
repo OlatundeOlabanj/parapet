@@ -44,7 +44,7 @@ PASS theme toggle switches light to dark  rgb(237, 234, 227) -> rgb(18, 22, 28)
 PASS theme button reports state
 PASS theme toggle switches back
 PASS first Tab lands on the skip link  skip
-PASS focus ring is amber 2px with 2px offset  rgb(255, 176, 32) 2px 2px
+PASS focus ring: 1px ink outer edge at 4px offset, 2px gap then 2px amber ring  rgb(18, 22, 28) 1px 4px | rgb(237, 234, 227) 0px 0px 0px 2px, rgb(255, 176, 32) 0px 0px 0px 4px
 PASS hash route marks nav item current
 PASS no console errors during interaction
 PASS reduced motion: no running animations in the shell  0

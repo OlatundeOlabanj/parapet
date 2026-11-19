@@ -27,6 +27,8 @@
     token: { address: '0x456569838f1d43009A91ebA4263147Afd7233483', decimals: 6, symbol: 'tUSD8' },
     vault: { address: q.vault || null, deployBlock: Number(q.vaultBlock || 0) },
     registry: { address: q.registry || null, deployBlock: Number(q.registryBlock || 0) },
+    mockStepDelay: q.step != null ? Number(q.step) : 650,
+    mockLatency: q.latency != null ? Number(q.latency) : 120,
     ethersUrl: 'https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js'
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = cfg;

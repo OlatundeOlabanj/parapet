@@ -39,3 +39,18 @@ Real test output for each task is committed under `web/tests/results/`.
 - Tests: `npm test` in `web/tests`. They read the enums, struct fields and event fields out of `IAllowanceVault.sol` and `IPayeeRegistry.sol` and compare them with what the mock emits. Output in `web/tests/results/t3-2-unit.txt`.
 - Decisions to confirm (also in NEEDS_CONTROLLER.md): expiry is treated as blocked when `now > expiry`; `setAgent` on an existing live agent just replaces its rules in the mock; a name registered to a different address gives verdict `none` with `onChainStatus: Mismatch`; shapes of `/api/health` and `/api/config` are not frozen, so the mock uses an assumed shape.
 - Not tested: nothing here touches a real chain or engine.
+
+## Controller decisions 1.2 adopted (new tasks T1.10, T2.12, T2.13, T2.14, T3.11 to T3.14 noted)
+
+- `docs/TASKS.md` on main now lists new tasks. Mine: T3.11 and T3.12 (named in the message), and T3.13 and T3.14 (in the file). I do them after T3.10.
+- DESIGN v1.2: `--ok` light is #2A7253 (4.81:1 measured). Focus ring now has a 1 px ink outer edge in light theme (done with a box-shadow ring plus an outline, ink edge 15.10:1). Both status words (Paid, Blocked) use their colour, both 4.5:1 or better in both themes.
+- INTERFACES 1.2: mock follows the clarified shapes (`blocked_preview` run result with `receiptId: null`, catalog amounts as decimal strings).
+- Small test money rule: mock and every default are now small (daily 3, per payment 1, approval threshold 0.50, vault 5.00 deposit, wallet 2.00). No default amount above 1 tUSD8.
+
+## T3.3 Home screen (done)
+
+- `web/js/store.js`: shared state, receipt rows built from vault events, run polling that keeps going when you change screen, Sentry state owner. The Sentry never replays Paid on page load, it changes only on a real event in the session (run result, approval, rejection, revoke).
+- `web/js/views/home.js`: balance with count-up, spent today bar, agent status in words, rules as one sentence, waiting count, run panel (task, hostile merchant, simulated network problem), step list, five-dot payment timeline, recent activity.
+- Fixes found by the tests: small links under 44 px, no h1 on Home.
+- Test: `node web/tests/browser/home.mjs`: 42 checks, all pass. Output in `web/tests/results/t3-3-home.txt`. Screenshots `web/screens/home-*`.
+- Not tested: live mode (T3.10), screen readers, Safari and Firefox.

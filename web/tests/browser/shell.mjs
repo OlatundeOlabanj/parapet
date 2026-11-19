@@ -18,7 +18,7 @@ for (const [label, url] of [['file://', fileUrl('index.html')], ['static server'
       ethers: typeof window.ethers !== 'undefined' && typeof window.ethers.keccak256 === 'function',
       foot: document.querySelector('.foot').textContent.includes('Made by TJS Code'),
       demo: !document.getElementById('demo-pill').hidden && document.getElementById('demo-pill').textContent === 'Demo data',
-      small: [...document.querySelectorAll('a,button,input,select')].filter(e => e.offsetParent !== null).map(e => ({ n: (e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 20), r: e.getBoundingClientRect() })).filter(x => x.r.height < 43.5 || (x.r.width < 43.5 && !x.n)).map(x => x.n + ' ' + Math.round(x.r.width) + 'x' + Math.round(x.r.height)),
+      small: [...document.querySelectorAll('a,button,input:not([type=checkbox]),label.check,select')].filter(e => e.offsetParent !== null).map(e => ({ n: (e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 20), r: e.getBoundingClientRect() })).filter(x => x.r.height < 43.5 || (x.r.width < 43.5 && !x.n)).map(x => x.n + ' ' + Math.round(x.r.width) + 'x' + Math.round(x.r.height)),
       nav: [...document.querySelectorAll('.tabs a')].map(a => a.getAttribute('data-route')).join(',')
     }));
     check(tag + 'no console errors', errors.length === 0, errors.join(' | '));
@@ -50,8 +50,8 @@ for (const [label, url] of [['file://', fileUrl('index.html')], ['static server'
   await page.keyboard.press('Tab');
   const skip = await page.evaluate(() => document.activeElement.className);
   check('first Tab lands on the skip link', skip === 'skip', skip);
-  const ring = await (async () => { await page.keyboard.press('Tab'); return page.evaluate(() => { const s = getComputedStyle(document.activeElement); return s.outlineColor + ' ' + s.outlineWidth + ' ' + s.outlineOffset; }); })();
-  check('focus ring is amber 2px with 2px offset', ring === 'rgb(255, 176, 32) 2px 2px', ring);
+  const ring = await (async () => { await page.keyboard.press('Tab'); return page.evaluate(() => { const s = getComputedStyle(document.activeElement); return s.outlineColor + ' ' + s.outlineWidth + ' ' + s.outlineOffset + ' | ' + s.boxShadow; }); })();
+  check('focus ring: 1px ink outer edge at 4px offset, 2px gap then 2px amber ring', ring.startsWith('rgb(18, 22, 28) 1px 4px') && ring.includes('rgb(255, 176, 32) 0px 0px 0px 4px'), ring);
   await page.goto(base + 'index.html#/receipts');
   await page.waitForSelector('#view h1');
   check('hash route marks nav item current', (await page.getAttribute('.tabs a[data-route=receipts]', 'aria-current')) === 'page');

@@ -96,7 +96,7 @@ It reads the addresses from `config/addresses.json` (so run step 3 first), then:
 
 Paste the full terminal output into the pull request or send it to the controller, success or failure.
 
-If step 3 fails, use the explorer website instead: open the contract address, choose Verify and publish, method "Solidity (Standard JSON input)", upload `contracts/verify/standard-input.json`, compiler `v0.8.26+commit.8a97fa7a`, EVM version `paris`, and for the vault the constructor arguments the script printed. The settings are: optimizer on, 200 runs, metadata bytecode hash none.
+If step 3 fails, use the explorer website instead: open the contract address, choose Verify and publish, method "Solidity (Standard JSON input)", upload `contracts/verify/standard-input.json`, compiler `v0.8.26+commit.8a97fa7a`, EVM version `shanghai`, and for the vault the constructor arguments the script printed. The settings are: optimizer on, 200 runs, metadata bytecode hash none.
 
 You can run only the file generation with `bash contracts/script/verify.sh --json`.
 

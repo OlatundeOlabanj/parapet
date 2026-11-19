@@ -27,7 +27,10 @@ export const DEFAULT_OPTIONS = {
   stuckAfterMs: 30_000,
   maxReplacements: 5,
   giveUpAfterMs: 15 * 60_000,
-  confirmations: 1,
+  txType: 'legacy', // 'legacy' (type 0, the path QDay's own tools use) or 'eip1559'
+  finalityMode: 'auto', // 'auto' tries the finalized block tag, then falls back; 'confirmations' only counts blocks
+  confirmations: 2, // N blocks on top of the mined block, used when the finalized tag is unavailable or too slow
+  finalityFallbackMs: 120_000, // auto mode: if the finalized tag has not reached us by then, count confirmations
   bumpPercent: 12,
   gasBufferPercent: 120,
   maxBroadcastRetries: 5,
@@ -134,6 +137,7 @@ export class TxEngine {
       attempts: rec.attempts.map((a) => ({ txHash: a.txHash, nonce: a.nonce, maxFeePerGas: a.maxFeePerGas, state: a.state })),
       simulatedFailures: rec.simulatedFailures,
     };
+    v.finality = rec.finality ?? null; // 'seen' (mined, read from the event) or 'final'
     if (rec.error) v.error = rec.error;
     if (rec.adopted) v.adopted = true;
     if (rec.simulatedFailures.length > 0) v.simulated = true;
@@ -357,10 +361,11 @@ export class TxEngine {
 
   async _fees() {
     const fd = await this.rpc.getFeeData();
-    if (fd.maxFeePerGas != null && fd.maxPriorityFeePerGas != null) {
+    if (this.opts.txType === 'eip1559' && fd.maxFeePerGas != null && fd.maxPriorityFeePerGas != null) {
       return { type: 2, maxFeePerGas: BigInt(fd.maxFeePerGas), maxPriorityFeePerGas: BigInt(fd.maxPriorityFeePerGas) };
     }
-    const gp = BigInt(fd.gasPrice ?? 0n);
+    // Default and fallback: a legacy transaction with one gas price.
+    const gp = BigInt(fd.gasPrice ?? fd.maxFeePerGas ?? 0n);
     if (gp <= 0n) throw new AppError('no_fee_data', 'The RPC returned no gas price.');
     return { type: 0, gasPrice: gp, maxFeePerGas: gp, maxPriorityFeePerGas: gp };
   }
@@ -564,11 +569,46 @@ export class TxEngine {
     throw new AppError('replacement_rejected', 'The node kept rejecting the higher fee. Nothing more was sent.');
   }
 
-  async _waitConfirmations(blockNumber) {
-    const need = blockNumber + this.opts.confirmations - 1;
+  /** How finality is decided, for /api/config and the README. Honest about what is unconfirmed. */
+  finalityInfo() {
+    return {
+      mode: this.opts.finalityMode,
+      method: this.finalityMethod ?? (this.opts.finalityMode === 'confirmations' ? 'confirmations' : 'not decided yet'),
+      confirmations: this.opts.confirmations,
+      fallbackAfterMs: this.opts.finalityFallbackMs,
+      note: 'Unconfirmed: QDay has not said which step the finalized tag reports. If it is unsupported or too slow the engine counts confirmations.',
+    };
+  }
+
+  async _confirmationsReached(blockNumber) {
+    const head = await this._retryRead(() => this.rpc.getBlockNumber());
+    return head >= blockNumber + this.opts.confirmations - 1;
+  }
+
+  /** True when the block is final. Tries the finalized tag first (auto mode), else counts confirmations. */
+  async _isFinal(blockNumber, startedAt) {
+    const useTag = this.opts.finalityMode === 'auto' && this.tagUnsupported !== true && this.clock.now() - startedAt < this.opts.finalityFallbackMs;
+    if (useTag) {
+      try {
+        const b = await this.rpc.getBlock('finalized');
+        if (b && b.number != null) {
+          this.finalityMethod = 'finalized-tag';
+          return Number(b.number) >= blockNumber;
+        }
+        this.tagUnsupported = true;
+      } catch (e) {
+        if (isNetworkError(e)) throw e;
+        this.tagUnsupported = true; // the node does not know the tag
+      }
+    }
+    this.finalityMethod = 'confirmations';
+    return this._confirmationsReached(blockNumber);
+  }
+
+  async _waitFinal(blockNumber) {
+    const startedAt = this.clock.now();
     for (;;) {
-      const head = await this._retryRead(() => this.rpc.getBlockNumber());
-      if (head >= need) return;
+      if (await this._retryRead(() => this._isFinal(blockNumber, startedAt))) return;
       await this.sleep(this.opts.pollMs);
     }
   }
@@ -583,23 +623,28 @@ export class TxEngine {
     if (Number(receipt.status) === 0) {
       throw new AppError(
         'tx_reverted',
-        'The transaction was mined but reverted. The vault only reverts when this key is not an agent for this owner. No payment was made.',
+        'The transaction was mined but reverted. The vault only reverts when this key is not an agent for this owner, or when the token transfer itself fails. No payment was made.',
       );
     }
-    await this._waitConfirmations(Number(receipt.blockNumber));
     const outcome = this.vault.outcomeFromLogs(receipt.logs, { receiptId: rec.receiptId, idempotencyKey: rec.idempotencyKey, owner: rec.owner });
     if (!outcome) {
       throw new AppError('no_payment_event', 'The transaction was mined but the vault emitted no payment event for this key.');
     }
+    // "seen": mined and read from the event, but not yet final.
+    rec.paymentStatus = outcome.paymentStatus;
+    rec.blockReason = outcome.blockReason;
+    rec.txHash = attempt.txHash;
+    rec.finality = 'seen';
+    this._save(rec);
+    // "final": by the finalized tag when the node supports it, otherwise N confirmations.
+    await this._waitFinal(Number(receipt.blockNumber));
     if (outcome.paymentStatus === 'Executed' || outcome.paymentStatus === 'Pending') {
       const onChain = await this._retryRead(() => this.vault.getReceipt(rec.receiptId));
       if (onChain.status !== outcome.paymentStatus) {
         throw new AppError('state_mismatch', `The event says ${outcome.paymentStatus} but the vault receipt says ${onChain.status}.`);
       }
     }
-    rec.paymentStatus = outcome.paymentStatus;
-    rec.blockReason = outcome.blockReason;
-    rec.txHash = attempt.txHash;
+    rec.finality = 'final';
     this._setState(rec, 'confirmed');
     this._save(rec);
   }

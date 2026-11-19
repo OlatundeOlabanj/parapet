@@ -40,3 +40,12 @@ Running log of what was done and the real test output. Newest last.
 - Every chaos state and error carries `simulated: true`. Payments that had an injected failure carry `simulatedFailures[]` (each with `simulated: true`) and `simulated: true`.
 - This is a simulation inside our own engine. It is not a real RPC outage and the docs say so.
 - 59 of 59 tests pass.
+
+## T2.3 follow-up (INTERFACES 1.3): legacy tx default, seen and final
+
+- `txType` option: `legacy` (type 0, default, QDay's proven path) or `eip1559`. Replacement stays 12 percent or more in both.
+- Finality: after a transaction is mined the engine reads the vault event and sets `finality: "seen"` (state `mined`). It sets `finality: "final"` and state `confirmed` when the `finalized` block tag reaches the mined block (auto mode), otherwise after N confirmations (`confirmations`, default 2). If the tag is unsupported, or has not advanced after `finalityFallbackMs` (default 120 s), it counts confirmations instead, so a payment never hangs on an unverified tag.
+- `engine.finalityInfo()` reports which method is in use and says the finalized tag is unconfirmed. It will be shown in `/api/config`.
+- The mock RPC gained `getBlock` with a configurable finalized lag.
+- Revert message now also mentions a failing token transfer, which the real vault can cause.
+- Engine suite: 68 of 68.

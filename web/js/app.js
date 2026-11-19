@@ -26,7 +26,7 @@
   }
 
   function paintNav() {
-    var cur = routeId();
+    var cur = routeId(); if (cur === 'payee') cur = 'rules';
     [].forEach.call(document.querySelectorAll('.tabs a'), function (a) {
       var r = ROUTES.filter(function (x) { return x.id === a.getAttribute('data-route'); })[0];
       var b = badges[r.id];

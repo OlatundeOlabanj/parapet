@@ -100,6 +100,12 @@
     }
     return Object.keys(found);
   }
+  /* The alphabet of one character, for showing why two names that look the same are not. */
+  function scriptOf(ch) {
+    var names = ['Latin', 'Cyrillic', 'Greek', 'Armenian', 'Hebrew', 'Arabic'];
+    for (var i = 0; i < names.length; i++) if (new RegExp('\\p{Script=' + names[i] + '}', 'u').test(ch)) return names[i];
+    return /\p{N}/u.test(ch) ? 'Digit' : /\s/.test(ch) ? 'Space' : 'Other';
+  }
   function hasMixedScripts(s) { return scriptsIn(s).length > 1; }
 
   /* Marks which characters differ between two strings, by longest common subsequence.
@@ -212,7 +218,7 @@
     keccak256Bytes: keccak256Bytes, keccak256Utf8: keccak256Utf8, hexToBytes: hexToBytes,
     receiptId: receiptId, idempotencyKey: idempotencyKey, reasonHash: reasonHash,
     normalizeName: normalizeName, nameHash: nameHash, stripSuffix: stripSuffix, editDistance: editDistance,
-    isCloseName: isCloseName, scriptsIn: scriptsIn, hasMixedScripts: hasMixedScripts, diffMarks: diffMarks, codepoints: codepoints,
+    isCloseName: isCloseName, scriptsIn: scriptsIn, scriptOf: scriptOf, hasMixedScripts: hasMixedScripts, diffMarks: diffMarks, codepoints: codepoints,
     formatAmount: formatAmount, tusd: tusd, parseAmount: parseAmount, UINT128_MAX: UINT128_MAX.toString(),
     validateRules: validateRules, BLOCK_REASONS: BLOCK_REASONS, PAYMENT_STATUS: PAYMENT_STATUS,
     MESSAGES: MESSAGES, messageFor: messageFor,

@@ -150,3 +150,15 @@ details>summary::-webkit-details-marker{display:none}
 .kv{display:grid;gap:2px}
 .kv dt{font-size:14px;color:var(--muted)}
 .kv dd{margin:0}
+
+/* rules */
+.sentence{font-size:18px;line-height:2.6;margin:0}
+.inl{display:inline-block;width:6.5em;min-height:44px;text-align:right;margin:0 2px;vertical-align:middle}
+input[aria-invalid=true],select[aria-invalid=true]{border:2px solid var(--stop)}
+.actions-row{display:flex;gap:12px}
+.actions-row .btn{flex:1}
+
+/* payee check */
+.stacked{border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0}
+.nm{font-size:20px;letter-spacing:.02em;margin-bottom:8px;overflow-wrap:anywhere}
+.diff{background:var(--amber);color:var(--ink);font-weight:700;text-decoration:underline;text-decoration-thickness:2px;border-radius:2px;padding:0 1px}

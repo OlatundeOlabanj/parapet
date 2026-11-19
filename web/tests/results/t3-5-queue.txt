@@ -21,6 +21,6 @@ PASS revoke sheet: permanent, never spends again, waiting payments and total, ba
 PASS revoke sheet: cancel button says Keep agent
 PASS Keep agent changes nothing
 PASS revoked: sentry revoked, button disabled, cards say they cannot be approved  {"bal":"4100000","pend":2,"sentry":"revoked","badge":"Queue, 2 waiting","rows":["Waiting:900000","Waiting:750000","Blocked:500000","Paid:400000","Paid:300000","Paid:100000","Blocked:3500000","Paid:100000"]}
-PASS Home after revoke: agent Revoked, sentry revoked, no revoke button  {"st":"Vault balance4.10 tUSD8Spent today0.80 of 3.00 tUSD8Agent 0x7777...7777RevokedMay pay up to 1.00 tUSD8 per payment and 3.00 tUSD8 per day. Payments over 0.50 tUSD8 wait for you. Time limit: 19 Dec 2026, 01:15 UTC.Waiting for you: 2Review","hero":"revoked","btn":false}
+PASS Home after revoke: agent Revoked, sentry revoked, no revoke button  {"st":"Vault balance4.10 tUSD8Spent today0.80 of 3.00 tUSD8Agent 0x7777...7777RevokedMay pay up to 1.00 tUSD8 per payment and 3.00 tUSD8 per day. Payments over 0.50 tUSD8 wait for you. Time limit: 19 Dec 2026, 06:37 UTC.Waiting for you: 2Review","hero":"revoked","btn":false}
 PASS Home revoke opens the same permanent sheet
 ALL PASSED (25 checks)

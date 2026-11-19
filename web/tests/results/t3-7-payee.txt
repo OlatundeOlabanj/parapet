@@ -1,0 +1,21 @@
+PASS [360px] one h1, Rules tab current, no sideways scroll, tap targets ok, no console errors  {"sw":true,"h1":1,"cur":"rules","small":[]}
+PASS [768px] one h1, Rules tab current, no sideways scroll, tap targets ok, no console errors  {"sw":true,"h1":1,"cur":"rules","small":[]}
+PASS [1100px] one h1, Rules tab current, no sideways scroll, tap targets ok, no console errors  {"sw":true,"h1":1,"cur":"rules","small":[]}
+PASS empty name: plain error
+PASS bad address: plain error
+PASS exact name and right address: Match, the name hash is the frozen vector
+PASS normalised variant still matches: case and spaces collapse to the baseline hash
+PASS normalised variant still matches: fullwidth A, NFKC folds it to the baseline hash
+PASS the page shows the name the way the contract reads it
+PASS close name: "Close, not the same", blocked, stacked names, nothing about mixed alphabets
+PASS close name: registered name above the typed one, extra letters marked  imie
+PASS lookalike: Mixed alphabets flagged and the hash is the frozen vector  Close, not the sameThis name is close to a registered payee, but it is not the same. Payment would be blocked. The name mixes alphabets, which is a common trick.Mixed alphabets A name that mixes alpha
+PASS lookalike: the two differing characters are marked, one on each line
+PASS lookalike: says which alphabet each differing character is from  In your text: "А" (U+0410, Cyrillic). In the registered name: "A" (U+0041, Latin).
+PASS marks are not colour only: underlined and bold  underline,700
+PASS right name, wrong address: No match, registered to a different address
+PASS unknown name: No match, nobody registered it, no stacked names
+PASS "Try these" lookalike sample runs the check
+PASS hostile text in the name is shown as text
+PASS no console errors
+ALL PASSED (20 checks)

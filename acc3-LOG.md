@@ -81,3 +81,19 @@ Real test output for each task is committed under `web/tests/results/`.
 - Mock got `submitPayment` (mirrors `POST /api/payments`) so tests can produce every block reason.
 - Test: `node web/tests/browser/receipts.mjs`: 22 checks, all pass (`web/tests/results/t3-6-receipts.txt`). It compares `messages.html` and the Receipts screen against the ten sentences parsed out of INTERFACES.md, produces all ten block reasons through the mock, and tries a hostile payee name and reason as text (no script runs).
 - Not tested: live explorer pages (hashes are real only in live mode), screen readers.
+
+## INTERFACES 1.3 adopted (first commit of the T3.7 branch)
+
+- Log reads: `Core.pagedLogs` pages `eth_getLogs` in chunks of at most 1,000 blocks (inclusive ranges, no gap, no overlap, error not swallowed). The live layer (T3.10) and the proof page (T3.13) will use it. Unit-tested at 1,000 and 1,001 blocks, empty and single-block ranges, clamping of larger chunks.
+- No WebSocket: a lint test fails if `WebSocket`, `ws://`, `wss://` or `eth_subscribe` appears anywhere under `web/` (tests excluded). The app uses HTTPS polling only.
+- "Seen" and "final": the payment timeline now reads Created, Signed, Sent, Seen, Final, with one plain line under it. The mock reports a `finality` field like the engine (`seen` then `final`). The README must say which rule the engine uses for final and that QDay has not confirmed what its `finalized` tag means.
+- Config moved to `web/config.js` (TASKS T3.14 names that path) with an empty `feedbackUrl` for the owner to fill.
+- Shanghai, legacy transactions and the opcode scan are contract and engine matters (Builders 1 and 2). Nothing in `web/` sends a transaction type itself: wallet prompts are made by the wallet.
+
+## T3.7 Agent setup, funds, allowlist, payee check (done)
+
+- `web/js/views/rules.js`: vault funds (deposit asks the wallet twice when an allowance is needed, withdraw), the rules as inline sentences ("Spend up to [3.00] tUSD8 a day, [1.00] per payment. Ask me first above [0.50] tUSD8."), a "do not ask me" box, a time limit, a plain-words restatement, live validation that mirrors the contract, confirmation sheets with the effect, the payee allowlist, and a new-key form for a revoked agent. Defaults are small (3.00, 1.00, 0.50).
+- `web/js/views/payee.js` (DESIGN screen 5): Match, Close or No match. A lookalike stacks the two names with the differing characters marked by highlight, underline and bold (not colour alone) and names the alphabet and code point of each.
+- Test `node web/tests/browser/rules.mjs`: 45 checks, all pass. It includes five rule sets run through both the UI check and the mock vault, which must agree every time, and a check that removing a payee makes the vault block it (`PayeeNotAllowed`).
+- Test `node web/tests/browser/payee.mjs`: 20 checks, all pass, using the frozen name vectors.
+- Not tested: live vault calls (T3.10), screen readers.

@@ -183,7 +183,7 @@
     };
 
     /* ------------------------------------------------------------ views */
-    B.info = { mode: 'mock', demo: true, chainId: CHAIN_ID, vault: VAULT, registry: REGISTRY, token: TOKEN, tokenSymbol: 'tUSD8', explorer: EXPLORER, demoOwner: OWNER, demoAgent: AGENT };
+    B.info = { mode: 'mock', demo: true, chainId: CHAIN_ID, vault: VAULT, registry: REGISTRY, token: TOKEN, tokenSymbol: 'tUSD8', explorer: EXPLORER, demoOwner: OWNER, demoAgent: AGENT, demoPayee: ACME, demoPayeeName: 'Acme Data Ltd' };
     B.balanceOf = function (owner) { return lat().then(function () { return bal(owner).toString(); }); };
     B.walletToken = function (owner) { return lat().then(function () { return { balance: S.token[low(owner)] || '0', allowance: S.allowance[low(owner)] || '0' }; }); };
     B.getAgent = function (owner, agent) {

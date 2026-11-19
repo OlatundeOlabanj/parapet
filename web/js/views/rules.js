@@ -1,0 +1,188 @@
+/* Rules: put tUSD8 in the vault, give an agent key an allowance written as sentences, and choose who it may pay.
+   Rules validate with Core.validateRules, which mirrors the contract's own checks. */
+(function (root) {
+  'use strict';
+  var Core = root.Core, UI = root.UI, Store = root.Store, Api = root.Api;
+  var DAYS = [[1, '1 day'], [7, '7 days'], [30, '30 days'], [90, '90 days']];
+  var FIELD_FOR = { perPaymentCap: 'cap', approvalThreshold: 'thr', expiry: 'days', all: 'daily' };
+
+  function plain(base) { return Core.formatAmount(base).replace(/,/g, ''); }
+  function nowSec() { return Math.floor(Date.now() / 1000); }
+  function amountInput(id, label, value) {
+    return '<input class="inl num" id="' + id + '" inputmode="decimal" autocomplete="off" aria-label="' + label + '" value="' + UI.esc(value) + '">';
+  }
+
+  /* Turns the form values into contract rules, or a list of problems. */
+  function readForm(f, current) {
+    var errs = [], daily = Core.parseAmount(f.daily), cap = Core.parseAmount(f.cap), thr = f.never ? cap : Core.parseAmount(f.thr);
+    if (daily === null) errs.push({ field: 'daily', message: 'Use a number for the daily budget, with at most 6 decimals.' });
+    if (cap === null) errs.push({ field: 'cap', message: 'Use a number for the most per payment, with at most 6 decimals.' });
+    if (thr === null && !f.never) errs.push({ field: 'thr', message: 'Use a number for the amount that needs your approval, with at most 6 decimals.' });
+    var expiry = f.days === 'keep' && current ? current.expiry : String(nowSec() + Number(f.days) * 86400);
+    if (errs.length) return { errs: errs };
+    var rules = { dailyBudget: daily, perPaymentCap: cap, approvalThreshold: thr, expiry: expiry };
+    var v = Core.validateRules(rules, nowSec()).map(function (e) { return { field: FIELD_FOR[e.field] || 'daily', message: e.message }; });
+    return { rules: rules, errs: v };
+  }
+
+  function sentence(r) {
+    var never = BigInt(r.approvalThreshold) >= BigInt(r.perPaymentCap);
+    return 'The agent may spend up to ' + Core.tusd(r.dailyBudget) + ' a day and ' + Core.tusd(r.perPaymentCap) + ' per payment. ' +
+      (never ? 'No payment waits for your approval.' : 'Payments over ' + Core.tusd(r.approvalThreshold) + ' wait for you.') +
+      ' The key stops working on ' + Core.formatTime(r.expiry) + '.';
+  }
+
+  function render(el) {
+    el.innerHTML = '<h1>Rules</h1><p class="muted">Give an agent a small allowance and say who it may pay. The contract enforces every rule on this page.</p>' +
+      '<div class="stack"><section id="funds" class="card" aria-label="Vault funds"></section><section id="agent" class="card" aria-label="Agent rules"></section><section id="allow" class="card" aria-label="Payees the agent may pay"></section></div>';
+    var funds = el.querySelector('#funds'), agentBox = el.querySelector('#agent'), allow = el.querySelector('#allow');
+    var sig = { funds: '', agent: '', allow: '' }, form = null, wallet = { balance: '0', allowance: '0' }, busy = false;
+
+    function guard(p) { busy = true; return p.then(function (v) { busy = false; return v; }, function (e) { busy = false; throw e; }); }
+
+    /* ------------------------------------------------------------ funds */
+    function paintFunds(snap) {
+      var s = snap.balance + '|' + wallet.balance + '|' + wallet.allowance; if (s === sig.funds) return; sig.funds = s;
+      funds.innerHTML = '<h2>Vault funds</h2><div class="row"><span>In the vault</span><strong class="num">' + Core.tusd(snap.balance) + '</strong></div>' +
+        '<div class="row"><span>In your wallet</span><span class="num">' + Core.tusd(wallet.balance) + '</span></div>' +
+        (BigInt(wallet.balance) === 0n ? '<p class="small muted">Your wallet holds no tUSD8. The QDay testnet faucet gives test tUSD8 once per day per address. Test amounts are small, 1.00 tUSD8 is plenty.</p>' : '') +
+        '<div class="stack"><label class="field"><span>Amount in tUSD8</span><input id="famt" inputmode="decimal" autocomplete="off" placeholder="1.00"></label><div class="err" id="ferr" role="alert"></div>' +
+        '<div class="actions-row"><button class="btn primary" type="button" id="dep">Deposit</button><button class="btn" type="button" id="wd">Withdraw</button></div></div>';
+      funds.querySelector('#dep').onclick = deposit; funds.querySelector('#wd').onclick = withdraw;
+    }
+    function amountFromBox() {
+      var t = funds.querySelector('#famt').value, v = Core.parseAmount(t), err = funds.querySelector('#ferr');
+      if (v === null || BigInt(v) === 0n) { err.textContent = 'Enter an amount above 0 with at most 6 decimals.'; return null; }
+      err.textContent = ''; return v;
+    }
+    function deposit() {
+      if (busy) return; var v = amountFromBox(), snap = Store.snap; if (v === null) return;
+      if (BigInt(v) > BigInt(wallet.balance)) { funds.querySelector('#ferr').textContent = 'Your wallet holds only ' + Core.tusd(wallet.balance) + '.'; return; }
+      var needApprove = BigInt(wallet.allowance) < BigInt(v);
+      UI.confirmSheet({
+        title: 'Deposit into the vault?',
+        lines: [(needApprove ? 'Your wallet will ask you twice. First to let the vault take exactly ' + Core.tusd(v) + ', then to deposit it.' : 'Your wallet will ask you to confirm the deposit.'),
+          'Your vault balance goes from ' + Core.tusd(snap.balance) + ' to ' + Core.tusd((BigInt(snap.balance) + BigInt(v)).toString()) + '. You can withdraw it at any time.'],
+        confirm: 'Deposit ' + Core.tusd(v), cancel: 'Not now'
+      }).then(function (yes) {
+        if (!yes) return;
+        var b = Api.backend, o = Api.owner();
+        return guard((needApprove ? b.approveToken(o, v) : Promise.resolve()).then(function () { return b.deposit(o, v); })).then(function () {
+          UI.toast('Deposited ' + Core.tusd(v) + '.'); return refresh();
+        }).catch(function (e) { UI.toast(Store.explainError(e), 7000); return refresh(); });
+      });
+    }
+    function withdraw() {
+      if (busy) return; var v = amountFromBox(), snap = Store.snap; if (v === null) return;
+      if (BigInt(v) > BigInt(snap.balance)) { funds.querySelector('#ferr').textContent = 'The vault holds only ' + Core.tusd(snap.balance) + '.'; return; }
+      UI.confirmSheet({ title: 'Withdraw from the vault?', lines: ['Your vault balance goes from ' + Core.tusd(snap.balance) + ' to ' + Core.tusd((BigInt(snap.balance) - BigInt(v)).toString()) + '. The agent can only spend what stays in the vault.'], confirm: 'Withdraw ' + Core.tusd(v), cancel: 'Not now' }).then(function (yes) {
+        if (!yes) return;
+        return guard(Api.backend.withdraw(Api.owner(), v)).then(function () { UI.toast('Withdrew ' + Core.tusd(v) + '.'); return refresh(); }).catch(function (e) { UI.toast(Store.explainError(e), 7000); return refresh(); });
+      });
+    }
+
+    /* ------------------------------------------------------------ agent rules as sentences */
+    function paintAgent(snap) {
+      var a = snap.agent, s = a ? a.agent + '|' + a.revoked + '|' + JSON.stringify(a.rules) : 'none'; if (s === sig.agent) return; sig.agent = s;
+      var fresh = !a || a.revoked, r = fresh ? null : a.rules;
+      var d = { daily: r ? plain(r.dailyBudget) : '3.00', cap: r ? plain(r.perPaymentCap) : '1.00', thr: r ? plain(r.approvalThreshold) : '0.50', never: r ? BigInt(r.approvalThreshold) >= BigInt(r.perPaymentCap) : false, days: r ? 'keep' : '30', addr: '' };
+      form = d;
+      var head = a && a.revoked ? '<p>' + UI.status('stop', 'Revoked') + ' The key <span class="num">' + UI.esc(Core.shortHex(a.agent, 6, 4)) + '</span> was switched off for good. A revoked key cannot be used again, so set up a new key.</p>'
+        : a ? '<p class="small muted">Agent <span class="num addr">' + UI.esc(a.agent) + '</span>. Time limit: ' + UI.esc(Core.formatTime(a.rules.expiry)) + '.</p>' : '<p class="small muted">No agent yet. Create a key for your agent (the engine shows its address) and paste the address here.</p>';
+      var daysOpts = (r ? '<option value="keep">Keep the current time limit</option>' : '') + DAYS.map(function (x) { return '<option value="' + x[0] + '"' + (!r && x[0] === 30 ? ' selected' : '') + '>' + (r ? 'Change it to ' : '') + x[1] + (r ? ' from now' : '') + '</option>'; }).join('');
+      agentBox.innerHTML = '<h2>' + (fresh ? 'Set up an agent' : 'Agent rules') + '</h2>' + head +
+        '<form id="rf" novalidate class="stack">' +
+        (fresh ? '<label class="field"><span>Agent address</span><input id="addr" autocomplete="off" spellcheck="false" placeholder="0x..." aria-describedby="addr-err"><div class="err" id="addr-err"></div></label>' : '') +
+        '<p class="sentence">Spend up to ' + amountInput('daily', 'Daily budget in tUSD8', d.daily) + ' tUSD8 a day, ' + amountInput('cap', 'Most per payment in tUSD8', d.cap) + ' per payment.</p>' +
+        '<p class="sentence">Ask me first above ' + amountInput('thr', 'Amount above which I must approve, in tUSD8', d.thr) + ' tUSD8.</p>' +
+        '<label class="check"><input type="checkbox" id="never"' + (d.never ? ' checked' : '') + '><span>Do not ask me. Pay anything inside the limits.</span></label>' +
+        '<label class="field"><span>Time limit</span><select id="days">' + daysOpts + '</select></label>' +
+        '<div class="err" id="problems" role="alert"></div><p id="plainwords" class="small"></p>' +
+        '<button class="btn primary block" type="submit" id="save">' + (fresh ? 'Set up this agent' : 'Save rules') + '</button></form>';
+      var f = agentBox.querySelector('#rf');
+      function sync() {
+        d.daily = f.daily.value; d.cap = f.cap.value; d.thr = f.thr.value; d.never = f.never.checked; d.days = f.days.value;
+        if (d.never) f.thr.value = f.cap.value; f.thr.disabled = d.never;
+        var out = readForm(d, r), bad = out.errs.slice(), addrOk = true;
+        ['daily', 'cap', 'thr', 'days'].forEach(function (k) { f[k].setAttribute('aria-invalid', String(out.errs.some(function (e) { return e.field === k; }))); });
+        if (fresh) {
+          var v = f.addr.value.trim(), msg = '';
+          if (v && !Core.isAddress(v)) msg = 'This is not an address. It should start with 0x and have 40 more characters.';
+          else if (v && /[a-f]/.test(v.slice(2)) && /[A-F]/.test(v.slice(2)) && Core.toChecksum(v) !== v) msg = 'The capital letters do not match, so this address has a typo.';
+          else if (v && a && v.toLowerCase() === a.agent.toLowerCase()) msg = 'This key was revoked and cannot be used again.';
+          f.addr.setAttribute('aria-invalid', String(!!msg)); agentBox.querySelector('#addr-err').textContent = msg; addrOk = !!v && !msg;
+        }
+        agentBox.querySelector('#problems').innerHTML = bad.map(function (e) { return UI.esc(e.message); }).join('<br>');
+        agentBox.querySelector('#plainwords').textContent = out.rules && !bad.length ? sentence(out.rules) : '';
+        agentBox.querySelector('#save').disabled = bad.length > 0 || !addrOk || busy;
+        return out;
+      }
+      f.addEventListener('input', sync);
+      f.addEventListener('submit', function (e) {
+        e.preventDefault(); var out = sync(); if (out.errs.length || busy) return;
+        var target = fresh ? Core.toChecksum(f.addr.value.trim()) : a.agent, lines = [sentence(out.rules)];
+        if (r && (BigInt(out.rules.dailyBudget) > BigInt(r.dailyBudget) || BigInt(out.rules.perPaymentCap) > BigInt(r.perPaymentCap))) lines.push('This gives the agent more room than before.');
+        lines.push('You can change these rules later and you can revoke the key at any time.');
+        UI.confirmSheet({ title: fresh ? 'Set up agent ' + Core.shortHex(target, 6, 4) + '?' : 'Save these rules?', lines: lines, confirm: fresh ? 'Set up agent' : 'Save rules', cancel: 'Not now' }).then(function (yes) {
+          if (!yes) return;
+          var b = Api.backend, o = Api.owner();
+          return guard(fresh ? b.setAgent(o, target, out.rules) : b.updateRules(o, target, out.rules)).then(function () { UI.toast(fresh ? 'Agent set up.' : 'Rules saved.'); sig.agent = ''; return refresh(); })
+            .catch(function (e2) { UI.toast(Store.explainError(e2), 7000); });
+        });
+      });
+      sync();
+    }
+
+    /* ------------------------------------------------------------ allowlist */
+    var list = [];
+    function paintAllow(snap) {
+      var a = snap.agent; if (!a || a.revoked) { allow.innerHTML = '<h2>Payees</h2><p class="small muted">Set up an agent first. Then choose who it may pay.</p>'; sig.allow = 'none'; return; }
+      var s = JSON.stringify(list) + JSON.stringify(snap.names); if (s === sig.allow) return; sig.allow = s;
+      allow.innerHTML = '<h2>Who the agent may pay</h2><p class="small muted">The agent can only pay addresses on this list. The payee must also have a registered name that matches the invoice.</p><a class="small" href="#/payee">Check a payee name</a>' +
+        (list.length ? '<ul class="list">' + list.map(function (p) {
+          var name = snap.names[p.payee.toLowerCase()];
+          return '<li><div class="row"><span>' + (name ? '<strong>' + UI.esc(name) + '</strong>' : '<span class="muted">No registered name</span>') + '</span>' + UI.status(p.allowed ? 'ok' : 'idle', p.allowed ? 'Allowed' : 'Not allowed') + '</div>' +
+            '<div class="small num addr">' + UI.esc(p.payee) + '</div>' +
+            '<div><button class="btn" type="button" data-payee="' + UI.esc(p.payee) + '" data-to="' + (p.allowed ? 'off' : 'on') + '">' + (p.allowed ? 'Stop allowing' : 'Allow again') + '</button></div></li>';
+        }).join('') + '</ul>' : '<p class="muted">No payees yet. The agent cannot pay anyone.</p>') +
+        '<form id="af" novalidate class="stack"><label class="field"><span>Add a payee address</span><input id="paddr" autocomplete="off" spellcheck="false" placeholder="0x..." aria-describedby="paddr-err"><div class="err" id="paddr-err" role="alert"></div></label><button class="btn" type="submit">Allow this payee</button></form>';
+      allow.querySelector('#af').addEventListener('submit', function (e) {
+        e.preventDefault(); var v = allow.querySelector('#paddr').value.trim(), err = allow.querySelector('#paddr-err');
+        if (!Core.isAddress(v)) { err.textContent = 'This is not an address. It should start with 0x and have 40 more characters.'; return; }
+        if (/[a-f]/.test(v.slice(2)) && /[A-F]/.test(v.slice(2)) && Core.toChecksum(v) !== v) { err.textContent = 'The capital letters do not match, so this address has a typo.'; return; }
+        err.textContent = ''; toggle(Core.toChecksum(v), true);
+      });
+    }
+    function toggle(payee, on) {
+      if (busy) return; var snap = Store.snap, name = snap.names[payee.toLowerCase()];
+      UI.confirmSheet({
+        title: on ? 'Let the agent pay this address?' : 'Stop the agent paying this address?',
+        lines: [on ? 'You are about to let agent ' + Core.shortHex(snap.agent.agent, 6, 4) + ' pay ' + payee + (name ? ' (' + name + ')' : '') + '. It can still only spend inside your limits.' + (name ? '' : ' No name is registered for this address yet, so payments to it stay blocked until its owner registers one.')
+          : 'Agent ' + Core.shortHex(snap.agent.agent, 6, 4) + ' will no longer be able to pay ' + payee + (name ? ' (' + name + ')' : '') + '. Payments already made stay made.'],
+        confirm: on ? 'Allow this payee' : 'Stop allowing', cancel: 'Not now'
+      }).then(function (yes) {
+        if (!yes) return;
+        return guard(Api.backend.setPayeeAllowed(Api.owner(), snap.agent.agent, payee, on)).then(function () { UI.toast(on ? 'Payee allowed.' : 'Payee removed.'); return refresh(); }).catch(function (e) { UI.toast(Store.explainError(e), 7000); });
+      });
+    }
+    allow.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-payee]'); if (b) toggle(b.getAttribute('data-payee'), b.getAttribute('data-to') === 'on'); });
+
+    /* ------------------------------------------------------------ loading */
+    function refresh() {
+      var b = Api.backend, o = Api.owner();
+      return Store.load().then(function (snap) {
+        if (!snap || !snap.owner) return;
+        return Promise.all([b.walletToken(o), snap.agent && !snap.agent.revoked ? b.getAllowlist(o, snap.agent.agent) : Promise.resolve([])]).then(function (r) { wallet = r[0]; list = r[1]; paintAll(snap); });
+      });
+    }
+    function paintAll(snap) {
+      if (!snap || !snap.owner) { funds.innerHTML = '<p>Connect your wallet to set up your vault.</p><a class="btn primary" href="#/connect">Connect wallet</a>'; agentBox.innerHTML = ''; allow.innerHTML = ''; sig = { funds: '', agent: '', allow: '' }; return; }
+      paintFunds(snap); paintAgent(snap); paintAllow(snap);
+    }
+    if (Store.error) funds.innerHTML = '<p class="err">' + UI.esc(Store.error) + '</p>';
+    refresh();
+    return function () { /* nothing to stop */ };
+  }
+
+  root.App.register('rules', { title: 'Rules', render: render });
+})(window);

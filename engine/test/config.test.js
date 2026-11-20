@@ -99,3 +99,10 @@ test('a broken addresses file is a clear error', () => {
   writeFileSync(f, '{nope');
   assert.throws(() => loadConfig({}, { addressesPath: f }), /not valid JSON/);
 });
+
+test('ENGINE_PORT wins, PORT is used when hosts inject it, 8787 otherwise', () => {
+  const f = addrFile(deployed);
+  assert.equal(loadConfig({}, { addressesPath: f }).enginePort, 8787);
+  assert.equal(loadConfig({ PORT: '10000' }, { addressesPath: f }).enginePort, 10000);
+  assert.equal(loadConfig({ PORT: '10000', ENGINE_PORT: '9000' }, { addressesPath: f }).enginePort, 9000);
+});

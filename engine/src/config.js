@@ -111,7 +111,7 @@ export function loadConfig(env = process.env, { addressesPath = DEFAULT_ADDRESSE
     vaultDeployBlock: vaultBlock ?? 0,
     registryDeployBlock: registryBlock ?? 0,
     host: pick(env.HOST, '127.0.0.1'),
-    enginePort: int('ENGINE_PORT', env.ENGINE_PORT, 8787, { min: 0 }),
+    enginePort: int('ENGINE_PORT', pick(env.ENGINE_PORT, env.PORT), 8787, { min: 0 }), // PORT is what many hosts inject
     merchantPort,
     merchantUrl: pick(env.MERCHANT_URL, `http://localhost:${merchantPort}`),
     merchantName: pick(env.MERCHANT_NAME, 'Acme Data Ltd'),

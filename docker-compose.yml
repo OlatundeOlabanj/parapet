@@ -1,0 +1,30 @@
+# The mock stack: engine plus an embedded mock merchant on a SIMULATED chain. Nothing touches the testnet.
+#   docker compose up --build
+# Engine API http://localhost:8787  (health: /api/health)   Mock merchant http://localhost:8788
+# For the real testnet use deploy/docker-compose.live.yml, see deploy/DEPLOY.md.
+name: parapet-mock
+services:
+  parapet:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: parapet:local
+    environment:
+      MODE: mock
+      MOCK_LLM: "1"
+      HOST: 0.0.0.0
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+    ports:
+      - "8787:8787"
+      - "8788:8788"
+    volumes:
+      - parapet-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+volumes:
+  parapet-data:

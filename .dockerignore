@@ -1,0 +1,10 @@
+.git
+**/node_modules
+web
+contracts
+docs
+proof
+**/.env
+**/.env.*
+!**/.env.example
+**/*.log

@@ -112,3 +112,10 @@ Main already holds my T2.1 to T2.5. Changes that touch my work:
 - Moved (git mv, history kept) from the engine into the SDK: names (the two hash functions), keys, abi, and the mock vault, registry and RPC. The engine keeps one line re-exports and now validates payments with the SDK's `buildPayment` and explains blocks with `explainBlock`. Engine-only fuzzy name helpers (`stripLegal`, lookalike checks) stay in the engine.
 - The engine installs the SDK as a local copy (`file:../sdk` with `install-links=true`, see `engine/.npmrc`) so its `ethers` peer resolves to one install. After editing `sdk/`, run `npm install` in `engine/` to refresh the copy.
 - The Solidity interface check (`abi.test.js`) moved to `sdk/test` because the SDK now owns the ABI.
+
+## T2.13 Docker and deployment
+
+- `Dockerfile` (repo root, node:22-slim, non-root, `/data` volume, HEALTHCHECK on `/api/health`), `.dockerignore`, `docker-compose.yml` (mock stack: engine plus embedded mock merchant), `deploy/docker-compose.live.yml` (engine and merchant as two services), `deploy/.env.example` (fake values), `deploy/DEPLOY.md`, `deploy/dockerless-check.sh`.
+- `PORT` is honoured when `ENGINE_PORT` is not set (hosts inject it).
+- **Docker is not installed in the build sandbox, so `docker compose up` was NOT run.** What was run: both compose files parse as YAML, and `deploy/dockerless-check.sh` reproduced the image build steps (copy only what the Dockerfile copies, `npm ci --omit=dev`, start, run the Dockerfile's HEALTHCHECK command, a full agent run). Output is in the pull request.
+- The engine API has no login. Written down in `deploy/DEPLOY.md`. Recorded in NEEDS_CONTROLLER.md as a decision.

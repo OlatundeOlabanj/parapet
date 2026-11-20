@@ -123,6 +123,7 @@ export function loadConfig(env = process.env, { addressesPath = DEFAULT_ADDRESSE
     pollMs: int('ENGINE_POLL_MS', env.ENGINE_POLL_MS, 2000, { min: 10 }),
     maxPerPurchase,
     approvalWaitMs: int('AGENT_APPROVAL_WAIT_MS', env.AGENT_APPROVAL_WAIT_MS, 60_000),
+    proofDir: pick(env.PROOF_DIR, fileURLToPath(new URL('../../proof', import.meta.url))),
     redteamFundWei: pick(env.REDTEAM_FUND_WEI, '20000000000000000'),
     groqModel: pick(env.GROQ_MODEL) ?? null,
     mockLlm: env.MOCK_LLM === '1',

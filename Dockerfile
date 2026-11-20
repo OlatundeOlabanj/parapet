@@ -16,7 +16,8 @@ ENV NODE_ENV=production \
     ENGINE_PORT=8787 \
     MERCHANT_PORT=8788 \
     ENGINE_STATE_FILE=/data/engine-state.json \
-    MERCHANT_STATE_FILE=/data/merchant-state.json
+    MERCHANT_STATE_FILE=/data/merchant-state.json \
+    PROOF_DIR=/data/proof
 WORKDIR /app
 COPY --from=deps /app/engine/node_modules engine/node_modules
 COPY engine/package.json engine/

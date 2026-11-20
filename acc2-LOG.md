@@ -119,3 +119,15 @@ Main already holds my T2.1 to T2.5. Changes that touch my work:
 - `PORT` is honoured when `ENGINE_PORT` is not set (hosts inject it).
 - **Docker is not installed in the build sandbox, so `docker compose up` was NOT run.** What was run: both compose files parse as YAML, and `deploy/dockerless-check.sh` reproduced the image build steps (copy only what the Dockerfile copies, `npm ci --omit=dev`, start, run the Dockerfile's HEALTHCHECK command, a full agent run). Output is in the pull request.
 - The engine API has no login. Written down in `deploy/DEPLOY.md`. Recorded in NEEDS_CONTROLLER.md as a decision.
+
+## T2.14 proof feed
+
+- `engine/src/proof.js`, `GET /api/proof`, `proof/README.md`, `proof/.gitignore`. Latest result of each of the five attacks (`passed`, `failed`, `simulated` or `never_run`) plus the last 20 executed and blocked receipts with transaction hashes and explorer links. Receipts come from vault events read in chunks of at most 1,000 blocks over HTTPS, so they survive restarts. Red team results are kept in the state store and in a public file.
+- `proof/redteam-latest.json` is written after every live red team run. A mock engine writes `redteam-latest.mock.json` instead (git-ignored, labelled simulated) so a committed live proof can never be overwritten by a simulation.
+- Found while testing: the app test would have written a mock proof file into the repo. Tests now use a temp directory, and `proof/.gitignore` covers the rest.
+- `PROOF_DIR` setting (`/data/proof` in the Docker image).
+- Suite: engine 168 of 168, SDK 25 of 25.
+
+## Final state of Account 2 (19 to 20 Nov)
+
+All of T2.1 to T2.14 are done on mocks. Nothing has run against the real testnet: the sandbox cannot resolve the RPC host and has no Docker. See NEEDS_CONTROLLER.md.

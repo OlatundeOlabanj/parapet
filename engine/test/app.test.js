@@ -31,7 +31,8 @@ async function until(fn, ms = 15_000) {
 
 test('mock stack: boots with no addresses, is labelled mock everywhere, and a whole agent run works over real HTTP', async () => {
   const lines = [];
-  const config = loadConfig({ ENGINE_PORT: '0', MERCHANT_PORT: '0', MOCK_LLM: '1' }, { addressesPath: noFile });
+  const proofDir = mkdtempSync(join(tmpdir(), 'proof-'));
+  const config = loadConfig({ ENGINE_PORT: '0', MERCHANT_PORT: '0', MOCK_LLM: '1', PROOF_DIR: proofDir }, { addressesPath: noFile });
   assert.equal(config.mode, 'mock');
   const app = await buildApp({ config, log: (...a) => lines.push(a.join(' ')), mockMineMs: 20 });
   const { enginePort, merchantPort } = await app.start();
@@ -71,6 +72,12 @@ test('mock stack: boots with no addresses, is labelled mock everywhere, and a wh
     });
     assert.equal(expired.json.result.blockReason, 'AgentExpired');
     assert.equal(expired.json.simulated, true);
+    // the proof feed is served, labelled simulated, from the same app, and wrote its own mock file
+    const proof = (await http(base, 'GET', '/api/proof')).json;
+    assert.equal(proof.simulated, true);
+    assert.equal(proof.redTeam.find((a) => a.attack === 'overspend').status, 'simulated');
+    assert.ok(proof.receipts.length >= 1);
+    assert.ok(readFileSync(join(proofDir, 'redteam-latest.mock.json'), 'utf8').includes('"simulated": true'));
     // chaos still gives exactly one payment
     await http(base, 'POST', '/api/chaos', { enabled: true, mode: 'timeout_before_broadcast' });
     const before = app.mock.vault.payCalls;
@@ -117,6 +124,7 @@ test('live wiring on a simulated chain: config in, HTTPS style provider factory,
       ENGINE_STATE_FILE: stateFile,
       ENGINE_POLL_MS: '30',
       CONFIRMATIONS: '1',
+      PROOF_DIR: join(dir, 'proof'),
     },
     { addressesPath: noFile },
   );

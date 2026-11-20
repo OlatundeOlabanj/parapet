@@ -25,8 +25,8 @@ export class EngineApi {
    * @param {object} o.config {chainId, explorer, vault, registry, token, backend, merchantUrl, merchantPayee, merchantName, agent, corsOrigin}
    * @param {{agent?: object, redteam?: object}} [o.services] agent runner (T2.9) and red team (T2.10)
    */
-  constructor({ engine, rpc, chaos, vaultEvents = null, registry = null, config, services = {} }) {
-    Object.assign(this, { engine, rpc, chaos, vaultEvents, registry, config, services });
+  constructor({ engine, rpc, chaos, vaultEvents = null, registry = null, proof = null, config, services = {} }) {
+    Object.assign(this, { engine, rpc, chaos, vaultEvents, registry, proof, config, services });
   }
 
   // ------------------------------------------------------------------ handlers
@@ -181,6 +181,12 @@ export class EngineApi {
       let r = m(/^\/api\/payments\/([^/]+)$/);
       if (r) return await only(method, 'GET', async () => ({ status: 200, body: this.getPayment(r[1]) }));
       if (pathname === '/api/payee/check') return await only(method, 'GET', async () => ({ status: 200, body: await this.payeeCheck(query) }));
+      if (pathname === '/api/proof') {
+        return await only(method, 'GET', async () => {
+          if (!this.proof) throw new AppError('not_available', 'The proof feed is not available in this build.', { status: 501 });
+          return { status: 200, body: await this.proof.build() };
+        });
+      }
       if (pathname === '/api/chaos') return await only(method, 'POST', async () => ({ status: 200, body: this.setChaos(body) }));
       if (pathname === '/api/redteam/attacks') return await only(method, 'GET', async () => ({ status: 200, body: this.attacks() }));
       if (pathname === '/api/redteam/run') {

@@ -9,6 +9,7 @@ import { Chaos } from './chaos.js';
 import { TxEngine } from './tx-engine.js';
 import { EngineApi } from './http.js';
 import { RedTeam } from './redteam.js';
+import { ProofFeed } from './proof.js';
 import { hostOf } from './config.js';
 import { nameHash } from './names.js';
 import { MockProvider } from './mock/mock-provider.js';
@@ -65,6 +66,7 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
   const engine = mkEngine(wallet);
 
   const merchantPayee = config.merchantPayee ?? (live ? null : MOCK_PAYEE);
+  const proof = new ProofFeed({ store, vaultEvents, config: { chainId: config.chainId, explorer: config.explorer, vault: live ? config.vault : mock.vault.address, backend: live ? 'live' : 'mock', proofDir: config.proofDir }, clock });
   const llm = createLlm({ env: { GROQ_API_KEY: config.secrets.groqApiKey ?? undefined, GROQ_MODEL: config.groqModel ?? undefined }, mock: config.mockLlm });
   const runner = new AgentRunner({
     engine,
@@ -86,6 +88,7 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
         config: { backend: live ? 'live' : 'mock', explorer: config.explorer, merchantPayee, merchantName: config.merchantName, merchantUrl: config.merchantUrl, fundWei: config.redteamFundWei },
         clock,
         sleep: live ? undefined : (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 300))),
+        onResult: (out) => proof.recordRedTeam(out),
       })
     : null;
 
@@ -120,13 +123,13 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
     corsOrigin: config.corsOrigin,
   };
   const services = { agent: runner, ...(redteam ? { redteam } : {}) };
-  const api = new EngineApi({ engine, rpc, chaos, vaultEvents, registry, config: apiConfig, services });
+  const api = new EngineApi({ engine, rpc, chaos, vaultEvents, registry, proof, config: apiConfig, services });
   const engineServer = api.server();
   let miner = null;
 
   const listen = (srv, port) => new Promise((res, rej) => { srv.once('error', rej); srv.listen(port, config.host, () => res(srv.address().port)); });
   return {
-    config, engine, runner, redteam, api, registry, vaultEvents, store, rpc, provider, mock, merchant, wallet,
+    config, engine, runner, redteam, proof, api, registry, vaultEvents, store, rpc, provider, mock, merchant, wallet,
     async start() {
       if (live) {
         const n = await engine.recover();

@@ -78,3 +78,9 @@ Plain HTML, CSS, JS. Copy the sentry SVG into one shared sprite or inline templa
 ## 9. Not tested / open
 
 Character not trademark checked beyond common sense. Colour contrast values above are targets, Account 3 must measure and report. Animations are checked only in headless Chromium so far.
+
+## Brand mark (21 Nov)
+
+Files in `docs/brand/`: `parapet-icon-dark.svg` (primary app icon), `parapet-icon-light.svg`, `favicon.svg` (simplified for 16 and 32 px), `parapet-mark.svg` (one colour mark for headers), PNG exports (`icon-512.png`, `icon-192.png`, `apple-touch-icon.png`, `favicon-32.png`, `favicon-16.png`).
+
+The mark is the sentry itself: a friendly guard in a rounded helmet with one amber coin eye, looking out between two merlons of the wall (the parapet). Rules: amber is the only accent and is used for the eye, the flag and the wall edge; the squircle is a true superellipse, not a rounded rectangle; no extra effects, no text inside the icon; keep clear space of one eye width around it; never recolour the helmet; never use it smaller than 16 px (use `favicon.svg` below 48 px). It is original work, not derived from any other icon or character.

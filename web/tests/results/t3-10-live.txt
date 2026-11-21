@@ -1,0 +1,31 @@
+PASS live mode: no Demo data label, wallet chip shows the account  [false,"0x2222...2222"]
+PASS live mode: balance, spent today and waiting count come from the chain  Vault balance4.10 tUSD8Spent today0.80 of 3.00 tUSD8Agent 0x7777...7777ActiveMay pay up to 1.00 tUSD8 per payment and 3.00 tUSD8 per day. Pa
+PASS live mode: the task picker comes from the merchant catalog
+PASS no console errors
+PASS the log reads were paged, none rejected  [[999000,999999],[999000,999999],[1000000,1000014]]
+PASS receipts: transaction links go to the real explorer  https://explorer-test.qday.info/tx/0xfa74f6931ceb393b27aa02444021ac814df0ab951073de48eda80d1ed878f423
+PASS receipts: eight rows, the same as the vault holds
+PASS queue: the agent's reason sentence comes from the engine log
+PASS approve sheet states the effect, as in mock mode
+PASS LIVE APPROVE: one wallet transaction, approvePayment, legacy type 0, after a dry run  approvePayment 0x0
+PASS live approve: balance 3.35 on chain, sentry approved, badge 1
+PASS revoke sheet says permanent
+PASS LIVE REVOKE: revokeAgent sent, the vault says revoked, sentry revoked
+PASS rules after revoke: says the key cannot be reused and offers a new key
+PASS wallet on the wrong network: plain message, nothing sent
+PASS closed wallet request: plain message, state unchanged
+PASS a revoked agent: Approve is disabled on every card
+PASS no addresses given: the page says what to do, no crash
+PASS engine down: balance and rows still load from the chain, no run panel
+PASS engine down: the queue shows the reason hash instead of a sentence
+PASS expired key card asks for one step and the Run button is off
+PASS Run all ran the four others and says it skipped the one that needs a step  4 of 5 attacks blocked | 4 of 5 attacks blockedRun all five attacksRun all skips an attack that still needs a step from you. Do that step on its card.Prompt injectionA hostile merchant writes orders into the invoice and asks 
+PASS live results link to the real explorer and are not labelled simulated
+PASS authorise sheet: names the key, the 60 seconds and the amount  Authorise the test key?You are about to let test key 0xEeee...EEeE spend up to 0.10 tUSD8 from your vault for 60 seconds.The engine uses this key only for the expired key attack. It switches itself off when the 60 seconds pass. Your wallet will ask you to confirm one transaction.Not nowAuthorise for 60 seconds
+PASS the wallet was asked to setAgent for that key with about 60 seconds of life  setAgent 56
+PASS countdown shown and Run still off until it expires
+PASS after the key expires the attack runs and the tally is 5 of 5 with the banner
+PASS [360px light] live home: no sideways scroll
+PASS [360px dark] live home: no sideways scroll
+PASS [1100px light] live home: no sideways scroll
+ALL PASSED (30 checks)

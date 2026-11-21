@@ -5,6 +5,7 @@
   'use strict';
   var cfg = root.PARAPET_CONFIG, chain = cfg.chain;
   var listeners = [];
+  var lastAddress;
   var W = { state: { available: false, address: null, chainId: null, gas: null, error: null } };
 
   W.subscribe = function (fn) { listeners.push(fn); return function () { listeners = listeners.filter(function (f) { return f !== fn; }); }; };
@@ -12,6 +13,8 @@
     var s = W.state;
     if (root.App) { root.App.wallet = s.address ? { address: s.address, chainId: s.chainId } : null; root.App.paintWallet(); }
     listeners.slice().forEach(function (f) { try { f(s); } catch (e) { /* screen gone */ } });
+    /* In live mode the data belongs to the connected account, so a new account means reading everything again. */
+    if (cfg.mode === 'live' && root.Store && s.address !== lastAddress) { lastAddress = s.address; root.Store.snap = null; root.Store.load(); }
   }
   W.provider = function () { return root.ethereum || null; };
   W.onRightChain = function () { return W.state.chainId === chain.chainId; };

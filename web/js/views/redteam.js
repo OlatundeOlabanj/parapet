@@ -34,10 +34,19 @@
         (res.simulated ? '<p class="small"><span class="pill">Simulated</span> ' + (cfg.mode === 'mock' ? 'This is demo data. Nothing was sent to a chain.' : 'Part of this result came from a simulation in our own engine.') + '</p>' : '');
       if (!res.passed && blocked) body += '<p class="err">The contract blocked it, but for a different reason than expected.</p>';
     }
+    var step = '';
+    if (a.needsOwnerAction && a.ephemeralAgent && cfg.mode === 'live') {
+      var au = rt.auth[a.id], left = au ? Math.ceil((au.expiresAt - Date.now()) / 1000) : null;
+      step = '<div class="stacked" data-step="' + UI.esc(a.id) + '"><p class="small"><strong>One step from you first.</strong> Test key <span class="num addr">' + UI.esc(a.ephemeralAgent) + '</span> must be authorised with a 60 second life, then it has to run out.</p>' +
+        (!au ? '<button class="btn" type="button" data-auth="' + UI.esc(a.id) + '">Authorise the test key</button>'
+          : left > 0 ? '<p class="small" aria-live="off">' + UI.status('wait', 'Waiting') + ' The key expires in ' + left + ' seconds. The attack can run after that.</p>'
+          : '<p class="small">' + UI.status('ok', 'Ready') + ' The test key has expired. Run the attack now.</p>') + '</div>';
+    }
+    var ready = Store.attackReady(a);
     return '<article class="card" data-attack="' + UI.esc(a.id) + '"><div class="row"><div style="display:flex;gap:12px;align-items:center">' + Sentry.markup(ss, 'sm') + '<h3>' + UI.esc(a.title) + '</h3></div></div>' +
       '<p class="small">' + UI.esc(c[0]) + '</p><p class="small muted">' + UI.esc(c[1]) + '</p>' +
-      '<p aria-live="polite">' + status + '</p>' + body +
-      '<button class="btn block" type="button" data-run="' + UI.esc(a.id) + '"' + (run ? ' disabled' : '') + '>' + (res || err ? 'Run again' : 'Run this attack') + '</button></article>';
+      '<p aria-live="polite">' + status + '</p>' + step + body +
+      '<button class="btn block" type="button" data-run="' + UI.esc(a.id) + '"' + (run || !ready ? ' disabled' : '') + '>' + (res || err ? 'Run again' : 'Run this attack') + '</button></article>';
   }
 
   function render(el) {
@@ -58,19 +67,21 @@
       box.innerHTML = '<div class="row"><strong id="tally">' + pass + ' of ' + attacks.length + ' attacks blocked</strong>' + (sim ? '<span class="pill">Simulated results</span>' : '') + '</div>' +
         '<div class="bar" role="progressbar" aria-label="Attacks blocked" aria-valuemin="0" aria-valuemax="' + attacks.length + '" aria-valuenow="' + pass + '"><i style="width:' + (pass * 100 / attacks.length) + '%"></i></div>' +
         banner + '<button class="btn primary block" type="button" id="all"' + (busy ? ' disabled' : '') + '>Run all five attacks</button>' +
+        (attacks.some(function (a) { return !Store.attackReady(a); }) ? '<p class="small muted">Run all skips an attack that still needs a step from you. Do that step on its card.</p>' : '') +
         attacks.map(function (a) { return cardHtml(a, rt); }).join('');
     }
 
     box.addEventListener('click', function (e) {
       var b = e.target.closest && e.target.closest('button'); if (!b || b.disabled) return;
-      if (b.id === 'all') { all = true; var ids = Store.redteam.attacks.map(function (a) { return a.id; }); ids.reduce(function (p, id) { return p.then(function () { return Store.runAttack(id); }); }, Promise.resolve()).then(function () { all = false; }); return; }
+      if (b.getAttribute('data-auth')) { var at = Store.redteam.attacks.filter(function (a) { return a.id === b.getAttribute('data-auth'); })[0]; Store.authoriseTestKey(at); return; }
+      if (b.id === 'all') { all = true; var ids = Store.redteam.attacks.filter(Store.attackReady).map(function (a) { return a.id; }); ids.reduce(function (p, id) { return p.then(function () { return Store.runAttack(id); }); }, Promise.resolve()).then(function () { all = false; }); return; }
       if (b.getAttribute('data-run')) Store.runAttack(b.getAttribute('data-run'));
     });
-    var unsub = Store.subscribe(paint);
+    var unsub = Store.subscribe(paint), tick = setInterval(function () { var rt = Store.redteam; if (Object.keys(rt.auth).length) paint(); }, 1000);
     Store.loadAttacks().then(paint).catch(function (e) { box.innerHTML = '<p class="err">' + UI.esc((e && e.message) || 'Could not load the attacks.') + '</p>'; });
     paint();
     Store.load();
-    return unsub;
+    return function () { unsub(); clearInterval(tick); };
   }
 
   root.App.register('redteam', { title: 'Red team', render: render });

@@ -190,10 +190,30 @@
 
 
   /* ---- red team: results are kept here so they survive a change of screen ---- */
-  Store.redteam = { attacks: null, results: {}, running: {}, errors: {} };
+  Store.redteam = { attacks: null, results: {}, running: {}, errors: {}, auth: {} };
   Store.loadAttacks = function () {
     if (Store.redteam.attacks) return Promise.resolve(Store.redteam.attacks);
     return root.Api.backend.attacks().then(function (r) { Store.redteam.attacks = r.attacks; notify(); return r.attacks; });
+  };
+  /* Live only: some attacks need the owner to authorise a short lived test key first (the expired key attack). */
+  Store.authoriseTestKey = function (a) {
+    var owner = root.Api.owner(), now = Math.floor(Date.now() / 1000);
+    var rules = { dailyBudget: '100000', perPaymentCap: '100000', approvalThreshold: '100000', expiry: String(now + 60) };
+    return root.UI.confirmSheet({
+      title: 'Authorise the test key?',
+      lines: ['You are about to let test key ' + Core.shortHex(a.ephemeralAgent, 6, 4) + ' spend up to ' + Core.tusd(rules.dailyBudget) + ' from your vault for 60 seconds.',
+        'The engine uses this key only for the expired key attack. It switches itself off when the 60 seconds pass. Your wallet will ask you to confirm one transaction.'],
+      confirm: 'Authorise for 60 seconds', cancel: 'Not now'
+    }).then(function (yes) {
+      if (!yes) return false;
+      return root.Api.backend.setAgent(owner, a.ephemeralAgent, rules).then(function () {
+        Store.redteam.auth[a.id] = { expiresAt: (now + 60) * 1000 }; notify(); return true;
+      }).catch(function (e) { root.UI.toast(Store.explainError(e), 7000); return false; });
+    });
+  };
+  Store.attackReady = function (a) {
+    if (!(a.needsOwnerAction && a.ephemeralAgent && root.PARAPET_CONFIG.mode === 'live')) return true;
+    var t = Store.redteam.auth[a.id]; return !!t && Date.now() > t.expiresAt;
   };
   Store.runAttack = function (id) {
     var rt = Store.redteam; if (rt.running[id]) return Promise.resolve(null);

@@ -128,3 +128,37 @@ test('a blocked payment also becomes final before it is reported as confirmed', 
   assert.equal(v.paymentStatus, 'Blocked');
   assert.equal(v.blockReason, 'ExceedsPerPaymentCap');
 });
+
+test('the fallback is configurable: a short FINALITY_FALLBACK_MS counts confirmations sooner than the default would', async () => {
+  const run = async (fallback) => {
+    const { provider, wallet } = makeChain({ finalizedLag: 1_000_000 }); // the finalized tag exists but never reaches us
+    const { engine, clock } = makeEngine({ provider, wallet, options: { finalityFallbackMs: fallback, confirmations: 2 } });
+    const key = payInput();
+    const t0 = clock.t;
+    await engine.submit(key);
+    const v = await engine.waitFor(key.idempotencyKey);
+    assert.equal(v.state, 'confirmed');
+    assert.equal(engine.finalityInfo().fallbackAfterMs, fallback);
+    return clock.t - t0;
+  };
+  const quick = await run(4_000);
+  const slow = await run(120_000);
+  assert.ok(quick < slow, `4 s fallback took ${quick} ms of engine time, 120 s fallback took ${slow} ms`);
+  assert.ok(slow >= 120_000, 'with the default the engine really waited for the tag first');
+  assert.ok(quick < 30_000);
+});
+
+test('fallback 0 never asks for the finalized tag', async () => {
+  const { provider, wallet } = makeChain({ finalizedLag: 0 });
+  let tagCalls = 0;
+  const orig = provider.getBlock.bind(provider);
+  provider.getBlock = async (t) => {
+    if (t === 'finalized') tagCalls += 1;
+    return orig(t);
+  };
+  const { engine } = makeEngine({ provider, wallet, options: { finalityFallbackMs: 0 } });
+  const key = payInput();
+  await engine.submit(key);
+  assert.equal((await engine.waitFor(key.idempotencyKey)).state, 'confirmed');
+  assert.equal(tagCalls, 0);
+});

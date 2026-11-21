@@ -106,3 +106,13 @@ test('ENGINE_PORT wins, PORT is used when hosts inject it, 8787 otherwise', () =
   assert.equal(loadConfig({ PORT: '10000' }, { addressesPath: f }).enginePort, 10000);
   assert.equal(loadConfig({ PORT: '10000', ENGINE_PORT: '9000' }, { addressesPath: f }).enginePort, 9000);
 });
+
+test('FINALITY_FALLBACK_MS defaults to 120000, is configurable, 0 is allowed, junk is refused by name', () => {
+  const f = addrFile(deployed);
+  assert.equal(loadConfig({}, { addressesPath: f }).finalityFallbackMs, 120_000);
+  assert.equal(loadConfig({ FINALITY_FALLBACK_MS: '45000' }, { addressesPath: f }).finalityFallbackMs, 45_000);
+  assert.equal(loadConfig({ FINALITY_FALLBACK_MS: '0' }, { addressesPath: f }).finalityFallbackMs, 0);
+  for (const bad of ['-1', 'abc', '1.5']) {
+    assert.throws(() => loadConfig({ FINALITY_FALLBACK_MS: bad }, { addressesPath: f }), (e) => e instanceof ConfigError && e.names.includes('FINALITY_FALLBACK_MS'), bad);
+  }
+});

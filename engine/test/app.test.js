@@ -124,6 +124,7 @@ test('live wiring on a simulated chain: config in, HTTPS style provider factory,
       ENGINE_STATE_FILE: stateFile,
       ENGINE_POLL_MS: '30',
       CONFIRMATIONS: '1',
+      FINALITY_FALLBACK_MS: '7000',
       PROOF_DIR: join(dir, 'proof'),
     },
     { addressesPath: noFile },
@@ -140,6 +141,7 @@ test('live wiring on a simulated chain: config in, HTTPS style provider factory,
     assert.equal(health.secondaryRpc, 'configured');
     const cfg = (await http(base, 'GET', '/api/config')).json;
     assert.equal(cfg.defaults.backend, 'live');
+    assert.equal(cfg.defaults.finality.fallbackAfterMs, 7000, 'FINALITY_FALLBACK_MS reaches the engine and /api/config');
     assert.equal(cfg.defaults.agent, agent.address);
     assert.equal(cfg.defaults.mockOwner, undefined);
     const key = idempotencyKeyFor('live-1', 'pay');

@@ -131,3 +131,11 @@ Main already holds my T2.1 to T2.5. Changes that touch my work:
 ## Final state of Account 2 (19 to 20 Nov)
 
 All of T2.1 to T2.14 are done on mocks. Nothing has run against the real testnet: the sandbox cannot resolve the RPC host and has no Docker. See NEEDS_CONTROLLER.md.
+
+## T2.15 chain probe, configurable finality fallback (21 Nov)
+
+- `engine/scripts/probe-chain.mjs` (`npm run probe`): read only, no key. Every request goes through one function that allows only ten read methods, so a transaction cannot be sent from the file (tested, and the report lists the exact methods used). Checks chain id, latest block, block time, `finalized` and `safe` tags (exist, lag in blocks and seconds, and whether they MOVE across several readings), gas price, base fee, `eth_maxPriorityFeePerGas`, `eth_feeHistory`, tUSD8 name, symbol, decimals, totalSupply, code length and EIP-1967 implementation slot, and Multicall3. Prints plain text and writes `probe-report.json`. RPC URL paths are never printed (host only).
+- It ends with suggested `FINALITY_*` and `TX_TYPE` settings derived by stated rules.
+- `FINALITY_FALLBACK_MS` is now a setting (default 120000, 0 means never wait for the tag). Documented in `engine/API.md` (section Finality), `engine/README.md`, `engine/.env.example`, `deploy/.env.example`.
+- **Not measured.** The sandbox cannot resolve `rpc-test.qday.info`. Real run from the sandbox: exit 1, "the RPC could not be reached", `probe-report.json` written with `fatal: true`. So the default stays 120 s per INTERFACES 1.4, and nothing in the engine was tuned from invented numbers.
+- Suite: 186 of 186.

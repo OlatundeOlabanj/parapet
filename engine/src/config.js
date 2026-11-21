@@ -120,6 +120,9 @@ export function loadConfig(env = process.env, { addressesPath = DEFAULT_ADDRESSE
     txType: oneOf('TX_TYPE', env.TX_TYPE, ['legacy', 'eip1559'], 'legacy'),
     finalityMode: oneOf('FINALITY_MODE', env.FINALITY_MODE, ['auto', 'confirmations'], 'auto'),
     confirmations: int('CONFIRMATIONS', env.CONFIRMATIONS, 2, { min: 1 }),
+    // How long the engine waits for the finalized tag before it counts confirmations instead. 120 s until the tag is measured
+    // on QDay with `npm run probe` (INTERFACES 1.4). 0 means never wait for the tag.
+    finalityFallbackMs: int('FINALITY_FALLBACK_MS', env.FINALITY_FALLBACK_MS, 120_000, { min: 0 }),
     pollMs: int('ENGINE_POLL_MS', env.ENGINE_POLL_MS, 2000, { min: 10 }),
     maxPerPurchase,
     approvalWaitMs: int('AGENT_APPROVAL_WAIT_MS', env.AGENT_APPROVAL_WAIT_MS, 60_000),

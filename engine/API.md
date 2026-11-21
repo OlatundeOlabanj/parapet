@@ -57,3 +57,24 @@ Browsers: CORS is open for GET and POST (`Access-Control-Allow-Origin: *` by def
 - `receipts`: up to 20, newest first, only `Executed` and `Blocked`: `receiptId`, `status`, `blockReason`, `reason` (plain sentence for blocks), `owner`, `payee`, `amount`, `amountDisplay`, `txHash`, `explorerUrl`, `blockNumber`, `createdAt`.
 - If the chain cannot be read, the route still answers with the red team results and `chainReadable: false`.
 - After every red team run the engine writes `proof/redteam-latest.json` (live) or `proof/redteam-latest.mock.json` (simulated, git-ignored). `PROOF_DIR` changes the folder. See `proof/README.md`.
+
+## Finality: "seen" and "final"
+
+A payment's `finality` field is `seen` once its transaction is mined and the vault event has been read, and `final` when the engine considers the block final. State `confirmed` is reached at `final`. `GET /api/config` shows how this is decided under `defaults.finality`: `{mode, method, confirmations, fallbackAfterMs, note}`.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `FINALITY_MODE` | `auto` | `auto` tries the `finalized` block tag first. `confirmations` never asks for the tag. |
+| `CONFIRMATIONS` | `2` | Blocks on top of the mined block that count as final when the tag is not used. |
+| `FINALITY_FALLBACK_MS` | `120000` | In `auto` mode, how long to wait for the `finalized` tag to reach the transaction before counting `CONFIRMATIONS` instead. `0` means never wait for the tag. |
+
+**Why 120 s.** INTERFACES 1.4: the default stays 120 s until QDay's `finalized` tag has been measured. If the node does not support the tag, the engine notices on the first read and counts confirmations at once, so the fallback only matters when the tag exists but is slow or stuck. A payment never hangs on the tag.
+
+**Setting it from a measurement.** Run `npm run probe` (read only, no key) and paste the text back. Its last block is "SUGGESTED ENGINE SETTINGS". The rules, so they can be checked:
+
+- finalized tag missing: `FINALITY_MODE=confirmations` and `CONFIRMATIONS` = the number of blocks that take about 12 s at the measured block time (at least 2, at most 12).
+- finalized tag present and seen to move: keep `auto` and set `FINALITY_FALLBACK_MS` to 3 times the measured lag in seconds, between 30 s and 300 s.
+- finalized tag present but not seen to move in the probe window: inconclusive. Keep 120 s and run `npm run probe -- --samples 10 --interval 30`.
+
+Status: **not measured yet.** The build sandbox cannot reach `rpc-test.qday.info`, so the 120 s default is the documented default, not a measured one.
+

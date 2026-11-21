@@ -10,7 +10,8 @@
 import { randomBytes } from 'node:crypto';
 import { Interface, Transaction, Wallet, getAddress, keccak256, toUtf8Bytes } from 'ethers';
 import { ATTACKS } from './attacks.js';
-import { REGISTRY_ABI, BLOCK_MESSAGES } from './abi.js';
+import { REGISTRY_ABI } from './abi.js';
+import { explainBlock } from 'parapet-sdk';
 import { AppError, nowSeconds } from './util.js';
 import { idempotencyKeyFor } from './keys.js';
 import { nameHash } from './names.js';
@@ -139,7 +140,7 @@ export class RedTeam {
     if (v.state === 'failed') throw new AppError('payment_failed', v.error ?? 'The payment failed.');
     const ev = this._result(v);
     if (v.paymentStatus === 'Blocked' && v.blockReason !== expected) {
-      ev.note = `Setup is incomplete: the contract blocked this for ${v.blockReason} (${BLOCK_MESSAGES[v.blockReason] ?? ''}) instead of ${expected}. Fix the setup, then run it again.`;
+      ev.note = `Setup is incomplete: the contract blocked this for ${v.blockReason} (${explainBlock(v.blockReason)}) instead of ${expected}. Fix the setup, then run it again.`;
     } else if (v.paymentStatus !== 'Blocked') {
       ev.note = `The contract did not block this. Status was ${v.paymentStatus}.`;
     }

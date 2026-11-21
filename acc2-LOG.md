@@ -98,3 +98,36 @@ Main already holds my T2.1 to T2.5. Changes that touch my work:
 - Bug found and fixed while building it: the nonce manager and `recover()` looked at every payment in the store regardless of sender, which would corrupt nonces once a second key shared the store. They now filter by agent address (tested with two keys).
 - Needs owner action (not something the engine can do): authorise the red team key as an agent with a 60 second expiry (see `ephemeralAgent` in `GET /api/redteam/attacks`). Recorded for the controller in NEEDS_CONTROLLER.md.
 - Suite: 151 of 151.
+
+## T2.11 config, live wiring, owner commands
+
+- `engine/src/config.js` (env names plus `config/addresses.json`, secrets only from env, `redact()`), `engine/src/app.js` (live or mock composition), `engine/src/server.js` (`npm start`), `merchant/src/server.js` (`npm run start:merchant`), `engine/scripts/{gen-agent-key,register-payee,live-check}.js`, `engine/.env.example`, `engine/README.md`.
+- `config/addresses.json` on main still has `address: null` for the vault and registry (Account 1 has not deployed). Until it does, auto mode is a mock and says why. Once it holds addresses and deploy blocks plus `AGENT_PRIVATE_KEY`, auto becomes live.
+- Real output from this sandbox: `npm start` in mock mode ran a full seven step agent run over HTTP. `npm run check:live` fails with `getaddrinfo ENOTFOUND rpc-test.qday.info`: the sandbox cannot resolve the RPC host at all (so no RPC call has ever been made by me).
+- Suite: 160 of 160.
+
+## T2.12 SDK
+
+- New package `sdk/` (`parapet-sdk`, ESM, ethers v6 as a peer dependency): `normalizeName`, `nameHash`, `buildPayment`, `previewPay`, `pay`, `waitForReceipt`, `getReceipt`, `explainBlock` (the ten plain messages), key helpers, ABIs, plus a simulated chain at `parapet-sdk/mock`. Typed JSDoc, `sdk/README.md` with install and a five minute quickstart, `sdk/examples/quickstart.js`, 25 tests.
+- Moved (git mv, history kept) from the engine into the SDK: names (the two hash functions), keys, abi, and the mock vault, registry and RPC. The engine keeps one line re-exports and now validates payments with the SDK's `buildPayment` and explains blocks with `explainBlock`. Engine-only fuzzy name helpers (`stripLegal`, lookalike checks) stay in the engine.
+- The engine installs the SDK as a local copy (`file:../sdk` with `install-links=true`, see `engine/.npmrc`) so its `ethers` peer resolves to one install. After editing `sdk/`, run `npm install` in `engine/` to refresh the copy.
+- The Solidity interface check (`abi.test.js`) moved to `sdk/test` because the SDK now owns the ABI.
+
+## T2.13 Docker and deployment
+
+- `Dockerfile` (repo root, node:22-slim, non-root, `/data` volume, HEALTHCHECK on `/api/health`), `.dockerignore`, `docker-compose.yml` (mock stack: engine plus embedded mock merchant), `deploy/docker-compose.live.yml` (engine and merchant as two services), `deploy/.env.example` (fake values), `deploy/DEPLOY.md`, `deploy/dockerless-check.sh`.
+- `PORT` is honoured when `ENGINE_PORT` is not set (hosts inject it).
+- **Docker is not installed in the build sandbox, so `docker compose up` was NOT run.** What was run: both compose files parse as YAML, and `deploy/dockerless-check.sh` reproduced the image build steps (copy only what the Dockerfile copies, `npm ci --omit=dev`, start, run the Dockerfile's HEALTHCHECK command, a full agent run). Output is in the pull request.
+- The engine API has no login. Written down in `deploy/DEPLOY.md`. Recorded in NEEDS_CONTROLLER.md as a decision.
+
+## T2.14 proof feed
+
+- `engine/src/proof.js`, `GET /api/proof`, `proof/README.md`, `proof/.gitignore`. Latest result of each of the five attacks (`passed`, `failed`, `simulated` or `never_run`) plus the last 20 executed and blocked receipts with transaction hashes and explorer links. Receipts come from vault events read in chunks of at most 1,000 blocks over HTTPS, so they survive restarts. Red team results are kept in the state store and in a public file.
+- `proof/redteam-latest.json` is written after every live red team run. A mock engine writes `redteam-latest.mock.json` instead (git-ignored, labelled simulated) so a committed live proof can never be overwritten by a simulation.
+- Found while testing: the app test would have written a mock proof file into the repo. Tests now use a temp directory, and `proof/.gitignore` covers the rest.
+- `PROOF_DIR` setting (`/data/proof` in the Docker image).
+- Suite: engine 168 of 168, SDK 25 of 25.
+
+## Final state of Account 2 (19 to 20 Nov)
+
+All of T2.1 to T2.14 are done on mocks. Nothing has run against the real testnet: the sandbox cannot resolve the RPC host and has no Docker. See NEEDS_CONTROLLER.md.

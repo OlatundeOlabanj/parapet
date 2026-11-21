@@ -1,0 +1,3 @@
+# Simulated results from a mock chain are never evidence. Only redteam-latest.json (a live run) is meant to be committed.
+*.mock.json
+*.tmp

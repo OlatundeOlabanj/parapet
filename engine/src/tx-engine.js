@@ -12,15 +12,13 @@
 //    dropped connection), the engine reads getReceipt(receiptIdFor(owner, key)) and adopts what is
 //    there instead of sending. The vault blocks a reused key as DuplicateKey, so the contract is the
 //    final guard if two engines ever race. Same-nonce gas replacements are exempt from the lookup.
-import { Transaction, ZeroHash, getAddress } from 'ethers';
+import { Transaction, getAddress } from 'ethers';
+import { ParapetError, buildPayment } from 'parapet-sdk';
 import { NonceManager } from './nonce-manager.js';
-import { asBytes32, idempotencyKeyFor, reasonHash as hashReason } from './keys.js';
-import { nameHash } from './names.js';
 import { AppError, SimulatedFailure, ceilPercent, isNetworkError, isRevertError, nowSeconds } from './util.js';
 
 export const TERMINAL = new Set(['confirmed', 'failed']);
 const LIVE = new Set(['signed', 'broadcast', 'pending']);
-const MAX_U128 = (1n << 128n) - 1n;
 
 export const DEFAULT_OPTIONS = {
   pollMs: 2000,
@@ -54,7 +52,6 @@ export class TxEngine {
     this.chaos = chaos;
     this.nonces = new NonceManager({ rpc, address: this.agent, store });
     this.active = new Map(); // payment id -> promise
-    this.counter = 0;
   }
 
   // ------------------------------------------------------------------ public api
@@ -146,68 +143,26 @@ export class TxEngine {
 
   // ------------------------------------------------------------------ records
 
+  /** Validation and hashing are the SDK's buildPayment, so the engine and every integrator agree exactly. */
   normalizeInput(input) {
     if (!input || typeof input !== 'object') throw new AppError('invalid_request', 'Body must be a JSON object.');
-    const addr = (v, label) => {
-      try {
-        if (typeof v !== 'string') throw new Error('x');
-        return getAddress(v.toLowerCase());
-      } catch {
-        throw new AppError('invalid_request', `${label} must be a valid address.`);
-      }
-    };
-    const owner = addr(input.owner, 'owner');
-    const payee = addr(input.payee, 'payee');
-    let amount;
+    let p;
     try {
-      if (typeof input.amount !== 'string' || !/^\d+$/.test(input.amount)) throw new Error('x');
-      amount = BigInt(input.amount);
-    } catch {
-      throw new AppError('invalid_request', 'amount must be a string of base units, for example "250000".');
-    }
-    if (amount > MAX_U128) throw new AppError('invalid_request', 'amount is larger than uint128.');
-    if (typeof input.payeeName !== 'string' || input.payeeName.trim() === '') {
-      throw new AppError('invalid_request', 'payeeName is required, it is hashed into payeeNameHash.');
-    }
-    let payeeNameHash;
-    try {
-      payeeNameHash = nameHash(input.payeeName);
-    } catch {
-      throw new AppError('invalid_request', 'payeeName is empty after normalisation.');
-    }
-    let invoiceId = ZeroHash;
-    if (input.invoiceId !== undefined && input.invoiceId !== null) {
-      try {
-        invoiceId = asBytes32(input.invoiceId, 'invoiceId');
-      } catch {
-        throw new AppError('invalid_request', 'invoiceId must be 0x plus 64 hex characters.');
-      }
-    }
-    const reason = input.reason === undefined ? '' : input.reason;
-    if (typeof reason !== 'string') throw new AppError('invalid_request', 'reason must be a string.');
-    let idempotencyKey;
-    if (input.idempotencyKey !== undefined && input.idempotencyKey !== null) {
-      try {
-        idempotencyKey = asBytes32(input.idempotencyKey, 'idempotencyKey');
-      } catch {
-        throw new AppError('invalid_request', 'idempotencyKey must be 0x plus 64 hex characters.');
-      }
-    } else {
-      // No key given: derive a fresh one for this logical payment. It is returned to the caller,
-      // who can use it to look the payment up. Resubmitting without a key makes a new payment.
-      this.counter += 1;
-      idempotencyKey = idempotencyKeyFor(`adhoc-${this.clock.now()}-${this.counter}-${Math.random().toString(16).slice(2, 10)}`, 'pay');
+      p = buildPayment(input);
+    } catch (e) {
+      if (e instanceof ParapetError) throw new AppError(e.code, e.message);
+      throw e;
     }
     return {
-      idempotencyKey,
-      owner,
-      payee,
-      amount: amount.toString(),
-      payeeName: input.payeeName,
-      payeeNameHash,
-      invoiceId,
-      reason,
-      reasonHash: hashReason(reason),
+      idempotencyKey: p.idempotencyKey,
+      owner: p.owner,
+      payee: p.payee,
+      amount: p.amount.toString(),
+      payeeName: p.payeeName,
+      payeeNameHash: p.payeeNameHash,
+      invoiceId: p.invoiceId,
+      reason: p.reason,
+      reasonHash: p.reasonHash,
     };
   }
 

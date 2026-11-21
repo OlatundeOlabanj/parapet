@@ -13,7 +13,7 @@ import { formatUnits, getAddress } from '../../engine/src/eth.js';
 import { idempotencyKeyFor, reasonHash } from '../../engine/src/keys.js';
 import { nameHash } from '../../engine/src/names.js';
 import { AppError } from '../../engine/src/util.js';
-import { BLOCK_MESSAGES } from '../../engine/src/abi.js';
+import { explainBlock } from '../../engine/src/sdk.js';
 import { scanInvoice } from './guard.js';
 
 const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -231,7 +231,7 @@ export class AgentRunner {
       throw new AppError('chain_unreachable', 'The contract could not be read. Nothing was sent.');
     }
     if (preview.reason !== 'None') {
-      const msg = BLOCK_MESSAGES[preview.reason] ?? preview.reason;
+      const msg = explainBlock(preview.reason);
       if (!redTeam) {
         this._step(run, 'preview', `Contract says this payment would be blocked: ${msg} Nothing was sent.`);
         return this._done(run, { receiptId: null, status: 'blocked_preview', paymentStatus: null, blockReason: preview.reason });
@@ -260,7 +260,7 @@ export class AgentRunner {
     const receiptId = done.receiptId;
     const result = { receiptId, paymentStatus: done.paymentStatus, blockReason: done.blockReason };
     if (done.paymentStatus === 'Blocked') {
-      this._step(run, 'wait', `The contract blocked the payment: ${BLOCK_MESSAGES[done.blockReason] ?? done.blockReason}`, { txHash: done.attempts.at(-1)?.txHash });
+      this._step(run, 'wait', `The contract blocked the payment: ${explainBlock(done.blockReason)}`, { txHash: done.attempts.at(-1)?.txHash });
       return this._done(run, result);
     }
     let status = done.paymentStatus;

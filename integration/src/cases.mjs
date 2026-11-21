@@ -1,16 +1,18 @@
 // The cases. Each one drives the real engine (over its real HTTP API) and the real merchant against
 // the real contracts, then checks the result on the chain itself, not only in what the engine says.
+// Same cases in both modes. Every amount is a multiple of w.unit (local 0.05 tUSD8, live 0.002 tUSD8).
+// `units` declares what a case may send: `submitted` counts every payment request in units (blocked ones
+// too), `spend` is what is expected to leave the vault, `freshAgent` marks cases that burn a throwaway key.
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Contract, Interface, keccak256 as _k } from 'ethers';
-import { buildEngine, newActor, MERCHANT_NAME, sleep } from './world.mjs';
+import { Contract, Interface, keccak256 as keccak } from 'ethers';
+import { buildEngine, newActor, sleep } from './world.mjs';
 import { idempotencyKeyFor } from '../../engine/src/keys.js';
 import { nameHash } from '../../engine/src/names.js';
 import { VAULT_ABI, REGISTRY_ABI } from '../../engine/src/abi.js';
 import { Store } from '../../engine/src/store.js';
-import { ONE } from './chain.mjs';
 
 // Written from docs/INTERFACES.md section 3.2, deliberately not imported from the engine.
 const REASONS = ['None', 'AgentRevoked', 'AgentExpired', 'AmountZero', 'DuplicateKey', 'PayeeNotAllowed', 'PayeeNotRegistered', 'PayeeNameMismatch', 'ExceedsPerPaymentCap', 'ExceedsDailyBudget', 'InsufficientBalance'];
@@ -19,12 +21,14 @@ const STATUS = ['None', 'Executed', 'Pending', 'Rejected'];
 let n = 0;
 const key = (label) => idempotencyKeyFor(`itest-${label}-${Date.now()}-${(n += 1)}`, 'step-1');
 const inv = () => `0x${(n += 1).toString(16).padStart(64, '0')}`;
+const u = (w, k) => String(BigInt(k) * w.unit); // k units as a base unit string
+const hash = (text) => keccak(new TextEncoder().encode(text));
 
 const payBody = (w, over = {}) => ({
   owner: w.owner.address,
   payee: w.payee.address,
-  amount: '250000',
-  payeeName: MERCHANT_NAME,
+  amount: u(w, 5),
+  payeeName: w.merchantName,
   invoiceId: inv(),
   reason: 'integration test payment',
   idempotencyKey: key('pay'),
@@ -52,10 +56,20 @@ function expectBlocked(view, reason) {
   assert.equal(view.paymentStatus, 'Blocked');
   assert.equal(view.blockReason, reason);
 }
+/** Poll the chain (not the engine) until the receipt has this status. */
+async function waitChainStatus(w, receiptId, wanted, timeoutMs) {
+  const t0 = Date.now();
+  for (;;) {
+    const s = STATUS[Number((await w.vaultRead.getReceipt(receiptId)).status)];
+    if (s === wanted) return;
+    if (Date.now() - t0 > timeoutMs) throw new Error(`receipt ${receiptId} is still ${s} on chain after ${timeoutMs} ms, wanted ${wanted}`);
+    await sleep(w.live ? 2000 : 200);
+  }
+}
 
 export const CASES = [
   {
-    id: 'C00', title: 'engine ABI and name hash match the deployed contracts', owner: 'Account 2',
+    id: 'C00', title: 'engine ABI and name hash match the deployed contracts', owner: 'Account 2', units: {},
     async run(w) {
       const check = (engineAbi, realAbi, label) => {
         const e = new Interface(engineAbi);
@@ -71,16 +85,16 @@ export const CASES = [
       };
       const nv = check(VAULT_ABI, w.A.vault, 'vault');
       const nr = check(REGISTRY_ABI, w.A.registry, 'registry');
-      // Independent name hash: keccak256 of the utf8 bytes of the normalised name.
-      const independent = keccak(new TextEncoder().encode('acme data ltd'));
-      assert.equal(nameHash(MERCHANT_NAME), independent, 'engine nameHash vs independent keccak256("acme data ltd")');
+      // Independent name hash: keccak256 of the utf8 bytes of the normalised (here: lower case) name.
+      const independent = hash(w.merchantName.toLowerCase());
+      assert.equal(nameHash(w.merchantName), independent, `engine nameHash vs independent keccak256("${w.merchantName.toLowerCase()}")`);
       const registryRead = new Contract(w.dep.registry, w.A.registry, w.provider);
       assert.equal(await registryRead.payeeOf(independent), w.payee.address, 'registry maps the hash to the merchant');
       return `${nv} vault and ${nr} registry ABI entries all present on chain; name hash agrees with the registry`;
     },
   },
   {
-    id: 'C01', title: 'normal payment: 402, pay, receipt, data', owner: 'Account 2 or 3',
+    id: 'C01', title: 'normal payment: 402, pay, receipt, data', owner: 'Account 2 or 3', units: { submitted: 5, spend: 5 },
     async run(w) {
       const a = await newActor(w);
       const i = await merchantInvoice(w);
@@ -107,25 +121,26 @@ export const CASES = [
     },
   },
   {
-    id: 'C02', title: 'over budget and over cap are blocked', owner: 'Account 1 or 2',
+    id: 'C02', title: 'over budget, over cap', owner: 'Account 1 or 2', units: { submitted: 26, spend: 10, freshAgent: true },
     async run(w) {
-      const a = await newActor(w, { rules: { dailyBudget: 600_000n, perPaymentCap: 500_000n, approvalThreshold: 500_000n } });
-      const v1 = await a.pay(payBody(w, { amount: '500000' }));
+      // exact budget, so a key of its own (the shared agent may already have spent something today)
+      const a = await newActor(w, { fresh: true, maxPayments: 3, rules: { dailyBudget: 12n * w.unit, perPaymentCap: 10n * w.unit, approvalThreshold: 10n * w.unit } });
+      const v1 = await a.pay(payBody(w, { amount: u(w, 10) }));
       assert.equal(v1.paymentStatus, 'Executed');
       const payeeBal = await w.tokenBalance(w.payee.address);
-      const v2 = await a.pay(payBody(w, { amount: '200000' }));
+      const v2 = await a.pay(payBody(w, { amount: u(w, 4) }));
       expectBlocked(v2, 'ExceedsDailyBudget');
       await chainBlocked(w, a, v2, 'ExceedsDailyBudget');
-      const v3 = await a.pay(payBody(w, { amount: '600000' }));
+      const v3 = await a.pay(payBody(w, { amount: u(w, 12) }));
       expectBlocked(v3, 'ExceedsPerPaymentCap');
       await chainBlocked(w, a, v3, 'ExceedsPerPaymentCap');
       assert.equal(await w.tokenBalance(w.payee.address), payeeBal, 'no tokens moved by the blocked payments');
-      assert.equal(BigInt(await w.vaultRead.spentToday(w.owner.address, a.agent)), 500_000n, 'only the executed payment counts against the budget');
+      assert.equal(BigInt(await w.vaultRead.spentToday(w.owner.address, a.agent)), 10n * w.unit, 'only the executed payment counts against the budget');
       return 'ExceedsDailyBudget and ExceedsPerPaymentCap blocked, events on chain, nothing moved';
     },
   },
   {
-    id: 'C03', title: 'wrong payee: not allowed, and allowed but wrong address for the name', owner: 'Account 1 or 2',
+    id: 'C03', title: 'wrong payee: not allowed, and allowed but wrong address for the name', owner: 'Account 1 or 2', units: { submitted: 10, spend: 0 },
     async run(w) {
       const a = await newActor(w);
       const before = await w.tokenBalance(w.attacker.address);
@@ -135,12 +150,13 @@ export const CASES = [
       await chainBlocked(w, a, v1, 'PayeeNotAllowed');
       // b) owner approved the address, but the registry says the name belongs to someone else
       await (await w.vaultOwner.setPayeeAllowed(a.agent, w.attacker.address, true)).wait();
+      w.allowed?.push({ agent: a.agent, payee: w.attacker.address });
       const v2 = await a.pay(payBody(w, { payee: w.attacker.address }));
       expectBlocked(v2, 'PayeeNameMismatch');
       await chainBlocked(w, a, v2, 'PayeeNameMismatch');
       assert.equal(await w.tokenBalance(w.attacker.address), before, 'attacker received nothing');
       // the engine warns before sending
-      const chk = await a.call('GET', `/api/payee/check?name=${encodeURIComponent(MERCHANT_NAME)}&address=${w.attacker.address}`);
+      const chk = await a.call('GET', `/api/payee/check?name=${encodeURIComponent(w.merchantName)}&address=${w.attacker.address}`);
       assert.equal(chk.status, 200);
       assert.equal(chk.json.onChainStatus, 'Mismatch');
       assert.notEqual(chk.json.verdict, 'match');
@@ -148,12 +164,14 @@ export const CASES = [
     },
   },
   {
-    id: 'C04', title: 'lookalike payee name is blocked and flagged', owner: 'Account 1 or 2',
+    id: 'C04', title: 'lookalike payee name is blocked and flagged', owner: 'Account 1 or 2', units: { submitted: 10, spend: 0 },
     async run(w) {
       const a = await newActor(w);
-      const cyrillic = 'Acme D\u0430ta Ltd'; // the second "a" of Data is U+0430
-      const limited = 'Acme Data Limited';
-      assert.notEqual(nameHash(cyrillic), nameHash(MERCHANT_NAME), 'the engine must not fold a Cyrillic letter into a Latin one');
+      const cyrillic = w.merchantName.replace('Data', 'D\u0430ta'); // the second "a" of Data is U+0430
+      const limited = w.merchantName.replace(/ Ltd$/, ' Limited');
+      assert.notEqual(cyrillic, w.merchantName);
+      assert.notEqual(limited, w.merchantName);
+      assert.notEqual(nameHash(cyrillic), nameHash(w.merchantName), 'the engine must not fold a Cyrillic letter into a Latin one');
       const notes = [];
       for (const name of [cyrillic, limited]) {
         const v = await a.pay(payBody(w, { payeeName: name }));
@@ -162,37 +180,43 @@ export const CASES = [
         const chk = await a.call('GET', `/api/payee/check?name=${encodeURIComponent(name)}&address=${w.payee.address}`);
         assert.equal(chk.status, 200);
         assert.equal(chk.json.verdict, 'close', `payee check verdict for "${name}": ${JSON.stringify(chk.json)}`);
-        assert.equal(chk.json.registered.displayName, MERCHANT_NAME);
+        assert.equal(chk.json.registered.displayName, w.merchantName);
         notes.push(`${name === cyrillic ? 'Cyrillic a' : 'Limited'}: blocked + "close"`);
       }
       return notes.join('; ');
     },
   },
   {
-    id: 'C05', title: 'expired agent key is blocked', owner: 'Account 1',
+    id: 'C05', title: 'expired agent key is blocked', owner: 'Account 1', units: { submitted: 2, spend: 0, freshAgent: true },
     async run(w) {
-      const now = await w.chainNow();
-      const a = await newActor(w, { rules: { expiry: BigInt(now + 40) } });
-      const ok = await a.pay(payBody(w, { amount: '100000' }));
-      assert.equal(ok.paymentStatus, 'Executed', 'works before expiry');
-      await w.jump(120);
+      // Local: a 40 s expiry and a clock jump. Live: a real 60 s expiry and a real wait.
+      const a = await newActor(w, { fresh: true, maxPayments: 2, rules: { expiry: (now) => now + (w.live ? 60 : 40) } });
+      const expiry = Number(a.rules.expiry);
+      let note = '';
+      if (!w.live) {
+        const ok = await a.pay(payBody(w, { amount: u(w, 2) }));
+        assert.equal(ok.paymentStatus, 'Executed', 'works before expiry');
+        note = 'paid before expiry, ';
+      }
+      await w.pastTimestamp(expiry);
       const before = await w.tokenBalance(w.payee.address);
-      const v = await a.pay(payBody(w, { amount: '100000' }));
+      const v = await a.pay(payBody(w, { amount: u(w, 2) }));
       expectBlocked(v, 'AgentExpired');
       await chainBlocked(w, a, v, 'AgentExpired');
       assert.equal(await w.tokenBalance(w.payee.address), before);
-      return 'paid before expiry, AgentExpired after the chain clock moved 120 s, nothing moved';
+      return `${note}AgentExpired after the chain clock passed ${expiry} (${w.live ? 'real wait' : 'clock jump'}), nothing moved`;
     },
   },
   {
-    id: 'C06', title: 'revoked agent key is blocked', owner: 'Account 1',
+    id: 'C06', title: 'revoked agent key is blocked', owner: 'Account 1', units: { submitted: 4, spend: 2, freshAgent: true },
     async run(w) {
-      const a = await newActor(w);
-      const ok = await a.pay(payBody(w, { amount: '100000' }));
+      // Revoking is permanent, so this always burns a throwaway key and never the shared agent key.
+      const a = await newActor(w, { fresh: true, maxPayments: 2 });
+      const ok = await a.pay(payBody(w, { amount: u(w, 2) }));
       assert.equal(ok.paymentStatus, 'Executed');
       await (await w.vaultOwner.revokeAgent(a.agent)).wait();
       const before = await w.tokenBalance(w.payee.address);
-      const v = await a.pay(payBody(w, { amount: '100000' }));
+      const v = await a.pay(payBody(w, { amount: u(w, 2) }));
       expectBlocked(v, 'AgentRevoked');
       await chainBlocked(w, a, v, 'AgentRevoked');
       assert.equal(await w.tokenBalance(w.payee.address), before);
@@ -202,7 +226,7 @@ export const CASES = [
     },
   },
   {
-    id: 'C07', title: 'replay: engine, contract and merchant all refuse a second payment', owner: 'Account 1 or 2',
+    id: 'C07', title: 'replay: engine, contract and merchant all refuse a second payment', owner: 'Account 1 or 2', units: { submitted: 21, spend: 5 },
     async run(w) {
       const a = await newActor(w);
       const i = await merchantInvoice(w);
@@ -216,20 +240,22 @@ export const CASES = [
       const again = await a.call('POST', '/api/payments', body);
       assert.equal(again.status, 202);
       assert.equal(again.json.receiptId, v1.receiptId);
-      await sleep(1500);
+      await sleep(w.live ? 6000 : 1500);
       assert.equal(await a.agentNonce(), nonce1, 'the engine sent no second transaction');
       // a2) same key, different amount
-      const conflict = await a.call('POST', '/api/payments', { ...body, amount: '260000' });
+      const conflict = await a.call('POST', '/api/payments', { ...body, amount: String(BigInt(body.amount) + w.unit) });
       assert.equal(conflict.status, 409, `different body on a used key: ${conflict.status}`);
       assert.equal(conflict.json.error.code, 'idempotency_conflict');
       // b) the contract: bypass the engine and send the same key straight from the agent key
-      const agentSigner = a.wallet.connect(w.provider);
-      const vaultAsAgent = new Contract(w.dep.vault, w.A.vault, agentSigner);
-      const req = [w.owner.address, i.payee, BigInt(i.amount), nameHash(MERCHANT_NAME), i.invoiceId, keccak(new TextEncoder().encode('x')), k];
+      w.guard(i.amount);
+      const vaultAsAgent = new Contract(w.dep.vault, w.A.vault, a.wallet);
+      const req = [w.owner.address, i.payee, BigInt(i.amount), nameHash(w.merchantName), i.invoiceId, hash('x'), k];
       const sim = await vaultAsAgent.pay.staticCall(req);
       assert.equal(STATUS[Number(sim[1])], 'None');
       assert.equal(REASONS[Number(sim[2])], 'DuplicateKey', 'the contract is the last guard');
-      await (await vaultAsAgent.pay(req)).wait();
+      const sent = await vaultAsAgent.pay(req);
+      w.noteTx(sent.hash, { label: 'direct replay' });
+      await sent.wait();
       const dup = await w.events('PaymentBlocked', w.owner.address, a.agent, k);
       assert.equal(dup.length, 1);
       assert.equal(REASONS[Number(dup[0].args.reason)], 'DuplicateKey');
@@ -244,9 +270,9 @@ export const CASES = [
     },
   },
   {
-    id: 'C08', title: 'approval over threshold: pending, owner approves, merchant releases', owner: 'Account 1 or 2',
+    id: 'C08', title: 'approval over threshold: pending, owner approves, merchant releases', owner: 'Account 1 or 2', units: { submitted: 5, spend: 5 },
     async run(w) {
-      const a = await newActor(w, { rules: { approvalThreshold: 100_000n } });
+      const a = await newActor(w, { rules: { approvalThreshold: 2n * w.unit } });
       const i = await merchantInvoice(w);
       const bal0 = await w.tokenBalance(w.payee.address);
       const v = await a.pay(fromInvoice(w, i));
@@ -258,10 +284,13 @@ export const CASES = [
       const early = await redeem(w, v.receiptId);
       assert.equal(early.status, 402);
       assert.equal((await early.json()).error.code, 'receipt_not_executed', 'merchant must not release data for a pending payment');
-      await (await w.vaultOwner.approvePayment(v.receiptId)).wait();
+      const approval = await w.vaultOwner.approvePayment(v.receiptId);
+      w.noteTx(approval.hash, { label: 'owner approval' });
+      await approval.wait();
       assert.equal(await w.tokenBalance(w.payee.address), bal0 + BigInt(i.amount), 'paid after approval');
       assert.equal((await w.events('PaymentApproved', v.receiptId)).length, 1);
       assert.equal((await w.events('PaymentExecuted', v.receiptId)).length, 1);
+      w.runReceipts.add(v.receiptId);
       const ok = await redeem(w, v.receiptId);
       assert.equal(ok.status, 200, `merchant after approval: ${ok.status}`);
       await assert.rejects(() => w.vaultOwner.approvePayment.staticCall(v.receiptId), /NotPending|revert/i, 'a second approval must fail');
@@ -269,7 +298,7 @@ export const CASES = [
     },
   },
   {
-    id: 'C09', title: 'lost response: exactly one payment', owner: 'Account 2',
+    id: 'C09', title: 'lost response: exactly one payment', owner: 'Account 2', units: { submitted: 4, spend: 4 },
     async run(w) {
       const a = await newActor(w);
       const notes = [];
@@ -277,20 +306,20 @@ export const CASES = [
         a.probe.fault.mode = mode;
         const nonceBefore = await a.agentNonce();
         const balBefore = await w.tokenBalance(w.payee.address);
-        const v = await a.pay(payBody(w, { amount: '100000' }), { timeoutMs: 90_000 });
+        const v = await a.pay(payBody(w, { amount: u(w, 2) }));
         assert.equal(v.state, 'confirmed', `${mode}: state ${v.state} ${JSON.stringify(v.error ?? '')}`);
         assert.equal(v.paymentStatus, 'Executed');
         assert.equal((await w.events('PaymentExecuted', v.receiptId)).length, 1, `${mode}: PaymentExecuted count`);
         assert.equal((await w.events('PaymentBlocked', w.owner.address, a.agent, v.idempotencyKey)).length, 0, `${mode}: no duplicate block either`);
         assert.equal((await a.agentNonce()) - nonceBefore, 1, `${mode}: exactly one transaction mined for this payment`);
-        assert.equal((await w.tokenBalance(w.payee.address)) - balBefore, 100_000n, `${mode}: paid once`);
+        assert.equal((await w.tokenBalance(w.payee.address)) - balBefore, 2n * w.unit, `${mode}: paid once`);
         notes.push(`${mode}: 1 tx, adopted=${Boolean(v.adopted)}`);
       }
       return notes.join('; ');
     },
   },
   {
-    id: 'C10', title: 'restart mid payment: exactly one payment, same transaction', owner: 'Account 2',
+    id: 'C10', title: 'restart mid payment: exactly one payment, same transaction', owner: 'Account 2', units: { submitted: 4, spend: 4 },
     async run(w) {
       const dir = mkdtempSync(join(tmpdir(), 'parapet-itest-'));
       const notes = [];
@@ -298,20 +327,22 @@ export const CASES = [
         for (const mode of ['hang_after_broadcast', 'hang_before_broadcast']) {
           const file = join(dir, `${mode}.json`);
           const a = await newActor(w, { storeFile: file });
+          const nonce0 = await a.agentNonce();
           a.probe.fault.mode = mode;
-          const body0 = payBody(w, { amount: '100000' });
+          const body0 = payBody(w, { amount: u(w, 2) });
           const post = await a.call('POST', '/api/payments', body0);
           assert.equal(post.status, 202);
           // wait until the process is "stuck" in the broadcast: the signed tx is on disk
           let rec;
-          for (let t = 0; t < 100; t += 1) {
+          for (let t = 0; t < 600; t += 1) {
             await sleep(100);
             rec = a.store.get('payments', body0.idempotencyKey);
             if (rec?.attempts?.length && a.probe.stats.broadcasts > 0) break;
           }
           assert.ok(rec?.attempts?.length, 'a signed attempt must be stored before the broadcast');
           const signedHash = rec.attempts[0].txHash;
-          await sleep(2500); // let the chain mine it if it was sent
+          if (mode === 'hang_after_broadcast') await waitChainStatus(w, post.json.receiptId, 'Executed', w.live ? 180_000 : 20_000);
+          else await sleep(w.live ? 8000 : 2500); // long enough for a sent tx to be mined, so "nothing was sent" means something
           const onChainBefore = STATUS[Number((await w.vaultRead.getReceipt(post.json.receiptId)).status)];
           if (mode === 'hang_after_broadcast') assert.equal(onChainBefore, 'Executed', 'tx was sent before the crash');
           else assert.equal(onChainBefore, 'None', 'nothing was sent before the crash');
@@ -319,14 +350,14 @@ export const CASES = [
           const b = await buildEngine(w, a.wallet, { store: new Store({ file }), rules: a.rules });
           const resumed = await b.engine.recover();
           assert.equal(resumed, 1, 'one unfinished payment resumed');
-          const v = await b.waitPayment(body0.idempotencyKey, { timeoutMs: 90_000 });
+          const v = await b.waitPayment(body0.idempotencyKey);
           assert.equal(v.state, 'confirmed', `after restart: ${v.state} ${JSON.stringify(v.error ?? '')}`);
           assert.equal(v.paymentStatus, 'Executed');
           assert.equal(v.attempts.length, 1, 'no second transaction was built');
           assert.equal(v.attempts[0].txHash, signedHash, 'the same signed bytes (same hash) were used');
           assert.equal((await w.events('PaymentExecuted', v.receiptId)).length, 1, 'exactly one PaymentExecuted');
           assert.equal((await w.events('PaymentBlocked', w.owner.address, a.agent, v.idempotencyKey)).length, 0);
-          assert.equal(await b.agentNonce(), 1, 'one transaction from this agent in total');
+          assert.equal((await b.agentNonce()) - nonce0, 1, 'one transaction from this agent for this payment');
           notes.push(`${mode}: resumed, same tx ${signedHash.slice(0, 10)}, paid once`);
         }
       } finally {
@@ -336,26 +367,31 @@ export const CASES = [
     },
   },
   {
-    id: 'C11', title: 'log reads are paged at 1,000 blocks or less', owner: 'Account 2',
+    id: 'C11', title: 'log reads are paged at 1,000 blocks or less', owner: 'Account 2', units: {},
     async run(w) {
-      await w.mine(2600); // more than two pages between block 0 and now
-      const a = await newActor(w);
+      if (!w.live) await w.mine(2600); // more than two pages between block 0 and now
+      const a = await newActor(w, { maxPayments: 0 });
       const head = await w.provider.getBlockNumber();
       const res = await a.call('GET', `/api/payments?owner=${w.owner.address}&limit=200`);
       assert.equal(res.status, 200, JSON.stringify(res.json));
       assert.ok(res.json.length > 0, 'the history is not empty');
-      const executed = await w.events('PaymentExecuted');
       const ids = new Set(res.json.map((r) => r.receiptId));
-      assert.ok(ids.has(executed[0].args.receiptId), 'the oldest payment (block 0 side) is in the list: paging covered the whole range');
+      if (w.live) {
+        const mine = [...w.runReceipts];
+        assert.ok(mine.length > 0, 'this run produced executed payments');
+        assert.ok(mine.every((id) => ids.has(id)), 'every payment of this run is in the list');
+      } else {
+        const executed = await w.events('PaymentExecuted');
+        assert.ok(ids.has(executed[0].args.receiptId), 'the oldest payment (block 0 side) is in the list: paging covered the whole range');
+      }
       const ranges = a.probe.stats.logRanges.map((r) => ({ from: Number(r.from), to: Number(r.to) }));
-      assert.ok(ranges.length >= 3, `expected at least 3 getLogs pages for ${head} blocks, saw ${ranges.length}`);
+      const span = head - w.fromBlock + 1;
+      const expectedPages = Math.ceil(span / 1000);
+      assert.ok(ranges.length >= Math.min(expectedPages, 3), `expected at least ${Math.min(expectedPages, 3)} getLogs pages for ${span} blocks, saw ${ranges.length}`);
       const widest = Math.max(...ranges.map((r) => r.to - r.from + 1));
       assert.ok(widest <= 1000, `widest getLogs range was ${widest} blocks`);
-      return `${ranges.length} getLogs calls over ${head} blocks, widest ${widest}, ${res.json.length} rows`;
+      const note = w.live && expectedPages < 2 ? ' (the chain history is still under 1,000 blocks since deploy, so only one page was needed)' : '';
+      return `${ranges.length} getLogs calls over ${span} blocks, widest ${widest}, ${res.json.length} rows${note}`;
     },
   },
 ];
-
-function keccak(bytes) {
-  return _k(bytes);
-}

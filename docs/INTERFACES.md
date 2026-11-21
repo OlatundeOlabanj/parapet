@@ -446,3 +446,26 @@ Official facts that override earlier assumptions. Source: QDay's own docs, not t
 - Finality: engine default stays 120 s fallback until QDay's `finalized` tag is measured with `engine/scripts/probe-chain.mjs` (T2.15). If the tag never advances on QDay, the engine fallback becomes a small number of confirmations set from the measured block time.
 - Docker is not required to be runnable by the owner. The Dockerfile counts as the live deployment option only if someone with Docker runs `docker compose up --build` once and reports.
 
+
+### 1.5 Controller decisions (21 Nov): Payee Shield and gasless agent payments
+
+Pitch headline (README, demo, web home): "Confirmation of Payee for stablecoin payments: check who you are paying before the money moves, then cap how much." Agent limits are the second half of the story. No new claim about ERC-4337, x402 or post-quantum.
+
+**Gasless agent payments (additive, vault only gains one function).** The agent holds no tUSD8 and, in gasless mode, no tQDAY either. It signs an EIP-712 payment intent and any relayer submits it and pays the gas.
+
+```
+function payBySig(PaymentRequest calldata req, uint256 deadline, bytes calldata signature)
+    external returns (bytes32 receiptId, PaymentStatus status, BlockReason reason);
+error SignatureExpired();   // block.timestamp > deadline
+error BadSignature();       // malformed, zero signer, or high-s (malleable) signature
+function DOMAIN_SEPARATOR() external view returns (bytes32);
+```
+
+- EIP-712 domain: name "Parapet", version "1", chainId, verifyingContract = the vault. Typed data: `PaymentIntent(address owner,address payee,uint128 amount,bytes32 payeeNameHash,bytes32 invoiceId,bytes32 reasonHash,bytes32 idempotencyKey,uint256 deadline)`.
+- The signer is recovered; it must be a configured agent of `req.owner` (else revert `UnknownAgent`, same as `pay`). After that the SAME internal checks, order, events and receipt rules as `pay()` run with `agent = signer`. The relayer (msg.sender) has no rights and is not recorded.
+- Rule violations still do not revert; they emit `PaymentBlocked` and return status None. Bad or expired signatures DO revert, because nothing identifies an agent yet.
+- ECDSA only (no ERC-1271). Reject high-s. A blocked intent is not consumed, so it can be re-submitted until `deadline`; keep deadlines short (default 120 seconds in the SDK and engine).
+- `pay()` behaviour and every existing test must stay byte for byte the same. Implement by moving the body into a shared internal function.
+- Relayer service rules: calls only the configured vault, runs `eth_call` first and drops failures, per hour send limit, key from an environment name, never logs keys, never holds tUSD8.
+
+**Payee Shield (read only, no contract change).** A pre-payment check for any address, for humans and agents. Flags: `lookalike` (same first 4 and last 4 hex digits as a known address but a different middle), `zero_value_poison` (a zero value tUSD8 Transfer from a lookalike address in the owner's history), `unknown` (not in the registry or allowlist), `registry_match` (name and address agree). Verdict `safe | caution | block` with a plain sentence. Pure functions tested with fixtures; no network inside the pure part. History comes from the explorer log reader (T2.16) with RPC fill.

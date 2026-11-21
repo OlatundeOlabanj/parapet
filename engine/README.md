@@ -42,10 +42,12 @@ Run these one at a time. Real money rule: testnet only, tiny amounts. The live p
    npm run keygen
    ```
 5. Send that address tQDAY from the faucet (the agent pays gas). Nothing else needs to be sent to it.
-6. Check the testnet facts this build could not measure. It sends nothing:
+6. Check the testnet facts this build could not measure. Both send nothing and need no key:
    ```
    npm run check:live
+   npm run probe
    ```
+   `npm run probe` takes about 15 seconds. It measures the `finalized` and `safe` tags (do they exist, how far behind, do they move), block time, gas price and fee history, the tUSD8 token and Multicall3, prints a plain text report and writes `probe-report.json`. Paste the text back. It ends with suggested `FINALITY_*` settings. For a longer look at whether the finalized tag moves: `npm run probe -- --samples 10 --interval 30`.
    It reports chain id, block time, gas price, whether the contracts have code, whether the `finalized` tag works and whether log queries are limited to 1,000 blocks. If it prints `"ok": false` anywhere, paste the whole output back.
 7. After Account 1 deploys, `config/addresses.json` holds the vault and registry addresses and deploy blocks. If not, put them in `.env` (`VAULT_ADDRESS`, `REGISTRY_ADDRESS`, `VAULT_DEPLOY_BLOCK`, `REGISTRY_DEPLOY_BLOCK`).
 8. Register the merchant name. Use a separate wallet for the merchant. Type its key at the prompt (it is not echoed and not saved to history), run, then forget it:
@@ -87,7 +89,7 @@ Everything is an environment variable name, listed with comments in `.env.exampl
 
 - Legacy (type 0) transactions by default (`TX_TYPE=eip1559` to change). Stuck transactions are replaced at the same nonce with a fee at least 12 percent higher.
 - Log queries are paged at 1,000 blocks. HTTPS polling only, no WebSocket.
-- "final" means the `finalized` block tag reached the transaction, or, if the node does not support it or it is slow, `CONFIRMATIONS` blocks (default 2). What the testnet's `finalized` tag really means is unconfirmed.
+- "final" means the `finalized` block tag reached the transaction, or, if the node does not support it or it is slow, `CONFIRMATIONS` blocks (default 2). The "slow" limit is `FINALITY_FALLBACK_MS` (default 120000 = 120 s). What the testnet's `finalized` tag really means is unconfirmed until `npm run probe` has been run. See `API.md`, section Finality.
 - State (unfinished payments, run counter) is kept in `~/.parapet/engine-state.json` (mode 0600). A restart resumes unfinished payments without ever sending a second transaction for the same payment.
 
 ## Tests

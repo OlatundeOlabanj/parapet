@@ -60,7 +60,7 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
   const store = new Store({ file: config.engineStateFile });
   const chaos = new Chaos();
   const engineOptions = live
-    ? { txType: config.txType, finalityMode: config.finalityMode, confirmations: config.confirmations, pollMs: config.pollMs }
+    ? { txType: config.txType, finalityMode: config.finalityMode, confirmations: config.confirmations, finalityFallbackMs: config.finalityFallbackMs, pollMs: config.pollMs }
     : { txType: config.txType, finalityMode: 'confirmations', confirmations: 2, pollMs: 200, stuckAfterMs: 60_000 };
   const mkEngine = (w) => new TxEngine({ rpc, wallet: w, vault, chainId: config.chainId, store, clock, options: engineOptions, chaos, log });
   const engine = mkEngine(wallet);

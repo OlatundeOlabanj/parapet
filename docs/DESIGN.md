@@ -8,18 +8,24 @@ Goal: a calm, minimal, phone-first interface that feels like a bank's control ro
 - Motion must mean something. A mascot or animation is only allowed when it reflects a real event (API response, contract result, user action). No looping decoration.
 - Agent interfaces build trust by showing: what the agent is about to do, why, what it may not do, and an instant stop. Every payment shows the rule that allowed or blocked it.
 - Human approval must be quick on a phone: one thumb, large targets, the effect stated in tUSD8 before the button is pressed.
-- Do not look templated: no gradients, glow, glass blur, emoji, stock 3D, purple-blue hero. Use space, one typeface, one accent.
+- Do not look templated: no glow behind UI, no glass blur on cards, no emoji, no stock 3D, no gradient hero or gradient buttons, no icon library mix. Depth and gloss are allowed only on the two brand objects (the app icon and the Sentry). Everything else is flat, with real spacing, one typeface and two accents (violet for brand surfaces, amber for the action and the coin).
 
 ## 2. Tokens (supersedes TASKS.md colour line)
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--ink` | #12161C | #EDEAE3 | text, character body |
-| `--stone` | #EDEAE3 | #12161C | page background |
-| `--line` | #C9C5BB | #2A313B | 1px borders |
-| `--amber` | #FFB020 | #FFB020 | the one accent: primary button, coin, focus ring, "checking" |
+| `--stone` | #F5F2EB | #0F0C22 | page background |
+| `--surface` | #FFFFFF | #181435 | cards, sheets |
+| `--ink` | #16122E | #F1EEF8 | text |
+| `--ink-2` | #5A5575 | #A9A3C9 | secondary text |
+| `--line` | #DAD5C8 | #2D2756 | 1px borders |
+| `--brand` | #5B3FE0 | #9B7BFF | brand surfaces: header band, links, selected tab, progress line |
+| `--brand-deep` | #2A1B8F | #2A1B8F | the wall in the Sentry, large brand fills |
+| `--amber` | #FFB020 | #FFB020 | the one action colour: primary button, coin, focus ring, "checking" |
 | `--ok` | #2A7253 | #5CB890 | status dot and text for paid only |
 | `--stop` | #B8401F | #E8734F | status dot and text for blocked or revoked only |
+
+Brand violet comes from the app icon (`docs/brand/parapet-icon.svg`: #9B7BFF, #5B3FE0, #2A1B8F). Use `--brand` as text only if contrast against its background is at least 4.5:1 (measure it, #5B3FE0 on #F5F2EB and #9B7BFF on #0F0C22 must pass). Body text stays ink on stone. Buttons: primary is amber fill with ink text, secondary is a 1px `--brand` outline. Cards are `--surface` with a 1px line, no shadow.
 
 `--ok` and `--stop` appear only as a small dot or the status word, never as a card fill. Every status is a word first. Contrast: body text 4.5:1 minimum, check both themes. Amber text on stone fails contrast, so amber is a fill or ring, text on amber is ink.
 
@@ -79,8 +85,12 @@ Plain HTML, CSS, JS. Copy the sentry SVG into one shared sprite or inline templa
 
 Character not trademark checked beyond common sense. Colour contrast values above are targets, Account 3 must measure and report. Animations are checked only in headless Chromium so far.
 
-## Brand mark (21 Nov, v2)
+## Brand mark (21 Nov, v3, final)
 
-Files in `docs/brand/`: `parapet-icon-dark.svg` (primary app icon), `parapet-icon-light.svg`, `favicon.svg` (simplified for 16 and 32 px), `parapet-mark.svg` (one colour mark for headers, uses currentColor), PNG exports (`icon-512.png`, `icon-192.png`, `apple-touch-icon.png`, `favicon-32.png`, `favicon-16.png`).
+Files in `docs/brand/`: `parapet-icon.svg` (primary app icon, violet), `favicon.svg` (simplified for 16 and 32 px), `parapet-mark.svg` (one colour mark for headers, uses currentColor), PNG exports (`icon-512.png`, `icon-192.png`, `apple-touch-icon.png`, `favicon-32.png`, `favicon-16.png`), and `alt/` with teal and ember colourways that are NOT used.
 
-The mark is a monogram P. Its stem is a small tower with a crenellated top (the parapet), and the counter of the P holds one amber coin, the payment waiting at the checkpoint. Rules: amber is the only accent and is used only for the coin; the squircle is a true superellipse, not a rounded rectangle; no text inside the icon; keep clear space of one stem width around it; never recolour the P; never use it below 16 px (use `favicon.svg` under 48 px). The animated sentry character stays inside the app as the state indicator and is not part of the logo. Original work, not derived from any other icon.
+The mark is the Sentry: a glossy cream helmet with a dark glass visor and one amber coin eye, standing behind two merlons of a violet wall, with a small flag. It is original work, not derived from any other icon or character. Rules: never recolour, never add text inside the icon, keep clear space of one eye width, below 48 px use `favicon.svg`.
+
+## Sentry re-skin (T3.20)
+
+The in-app Sentry takes the icon's look so the brand is one thing: helmet cream (#F4F0FF to #D9D2F5), visor #140E3A with a thin light rim, coin amber with one highlight, wall `--brand-deep` with a lit top edge in #B9A8FF. Soft shading is allowed on the Sentry only (one highlight on the helmet, one shade on the right side, one drop shadow under the wall). The state machine and the CSS-only animation rules in section 4 do not change. Keep the SVG under 6 KB and keep `prefers-reduced-motion` working.

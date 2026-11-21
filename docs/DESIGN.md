@@ -79,8 +79,8 @@ Plain HTML, CSS, JS. Copy the sentry SVG into one shared sprite or inline templa
 
 Character not trademark checked beyond common sense. Colour contrast values above are targets, Account 3 must measure and report. Animations are checked only in headless Chromium so far.
 
-## Brand mark (21 Nov)
+## Brand mark (21 Nov, v2)
 
-Files in `docs/brand/`: `parapet-icon-dark.svg` (primary app icon), `parapet-icon-light.svg`, `favicon.svg` (simplified for 16 and 32 px), `parapet-mark.svg` (one colour mark for headers), PNG exports (`icon-512.png`, `icon-192.png`, `apple-touch-icon.png`, `favicon-32.png`, `favicon-16.png`).
+Files in `docs/brand/`: `parapet-icon-dark.svg` (primary app icon), `parapet-icon-light.svg`, `favicon.svg` (simplified for 16 and 32 px), `parapet-mark.svg` (one colour mark for headers, uses currentColor), PNG exports (`icon-512.png`, `icon-192.png`, `apple-touch-icon.png`, `favicon-32.png`, `favicon-16.png`).
 
-The mark is the sentry itself: a friendly guard in a rounded helmet with one amber coin eye, looking out between two merlons of the wall (the parapet). Rules: amber is the only accent and is used for the eye, the flag and the wall edge; the squircle is a true superellipse, not a rounded rectangle; no extra effects, no text inside the icon; keep clear space of one eye width around it; never recolour the helmet; never use it smaller than 16 px (use `favicon.svg` below 48 px). It is original work, not derived from any other icon or character.
+The mark is a monogram P. Its stem is a small tower with a crenellated top (the parapet), and the counter of the P holds one amber coin, the payment waiting at the checkpoint. Rules: amber is the only accent and is used only for the coin; the squircle is a true superellipse, not a rounded rectangle; no text inside the icon; keep clear space of one stem width around it; never recolour the P; never use it below 16 px (use `favicon.svg` under 48 px). The animated sentry character stays inside the app as the state indicator and is not part of the logo. Original work, not derived from any other icon.

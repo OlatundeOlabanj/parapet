@@ -43,5 +43,47 @@ test('the README test counts equal the committed test output', () => {
   const all = read('web/tests/results/browser-all.txt').match(/ALL (\d+) SUITES PASSED \((\d+) checks\)/);
   assert.ok(readme.includes(`(${unit} tests)`) && readme.includes(`# pass ${unit}, # fail 0`), 'unit count ' + unit);
   assert.ok(readme.includes('document checks'), 'the README names the document checks');
+  const ck = read('docs/DEMO_SUBMISSION_CHECKLIST.md');
+  assert.ok(ck.includes(`# pass ${unit} / # fail 0`) && ck.includes(`ALL ${all[1]} SUITES PASSED (${all[2]} checks)`), 'the checklist quotes the same numbers');
   assert.ok(readme.includes(`(${all[2]} checks)`) && readme.includes(`ALL ${all[1]} SUITES PASSED (${all[2]} checks)`), 'browser ' + all[0]);
+});
+
+test('every submission checklist item has a test and an expected result, and none is filled in by guessing', () => {
+  const rows = read('docs/DEMO_SUBMISSION_CHECKLIST.md').split('\n').filter(l => /^\| \d+ \|/.test(l)).map(l => l.split(/(?<!\\)\|/).slice(1, -1).map(c => c.trim()));
+  assert.equal(rows.length, 20);
+  rows.forEach((r, i) => { assert.equal(r.length, 5, 'item ' + (i + 1) + ' has five columns'); assert.equal(Number(r[0]), i + 1); assert.ok(r[1].length > 8 && r[2].length > 20 && r[3].length > 15, 'item ' + r[0] + ' has an item, a test and an expected result'); });
+  assert.ok(rows.every(r => r[4] === ''), 'the result column is blank until a person fills it in');
+});
+
+test('demo scripts: two cuts, rows in time order, within their length, ending on the red team page with all five attacks', () => {
+  const md = read('docs/DEMO_SCRIPT.md');
+  const cut = (a, b) => md.slice(md.indexOf(a), b ? md.indexOf(b) : undefined);
+  for (const [name, start, end, limit] of [['3 minute', '## 3 minute cut', '## 5 minute cut', 180], ['5 minute', '## 5 minute cut', '## Say and do not say', 300]]) {
+    const sec = cut(start, end), rows = [...sec.matchAll(/^\| (\d+):(\d\d) \| ([^|]+) \| ([^|]+) \| ([^|]+) \|$/gm)];
+    assert.ok(rows.length >= 8, name + ' has steps');
+    const times = rows.map(r => Number(r[1]) * 60 + Number(r[2]));
+    assert.deepEqual(times, [...times].sort((a, b) => a - b), name + ' times increase');
+    assert.ok(times.at(-1) < limit, name + ' last step starts before ' + limit + ' seconds');
+    assert.equal(rows.at(-1)[3].trim(), 'Red team', name + ' ends on the red team page');
+    assert.ok(/Run all five attacks/.test(sec) && /five of five blocked/i.test(sec), name + ' runs all five and says so');
+    assert.ok(/explorer link/i.test(sec));
+  }
+  assert.ok(/Do not revoke the main agent/.test(md));
+  assert.ok(/Authorise the test key/.test(cut('## 3 minute cut', '## 5 minute cut')), 'the expired key step is set up at the start');
+});
+
+test('demo amounts stay between 0.10 and 1.00 tUSD8 (the replay attack at 0.001 is the one named exception)', () => {
+  const md = read('docs/DEMO_SCRIPT.md');
+  const figures = [...md.matchAll(/(\d+\.\d+)\*{0,2} tUSD8/g)].map(m => m[1]);
+  assert.ok(figures.length >= 8, 'the script gives its amounts');
+  const bad = figures.filter(f => f !== '0.001' && (Number(f) < 0.10 || Number(f) > 1.00));
+  assert.deepEqual(bad, []);
+  assert.ok(md.includes('0.001 tUSD8 once'), 'the replay exception is explained');
+});
+
+test('the script prices equal the merchant catalog in source', () => {
+  const src = read('merchant/src/merchant.js'), md = read('docs/DEMO_SCRIPT.md');
+  const items = [...src.matchAll(/resource: '([\w-]+)', price: '(\d+)', title: '([^']+)'/g)].map(m => ({ title: m[3], price: (Number(m[2]) / 1e6).toFixed(2) }));
+  assert.ok(items.length >= 3);
+  for (const it of items) assert.ok(new RegExp('\\| ' + it.title + ' \\| ' + it.price.replace('.', '\\.') + ' tUSD8 \\|').test(md), it.title + ' costs ' + it.price + ' in the script table');
 });

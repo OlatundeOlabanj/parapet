@@ -92,13 +92,15 @@ Test network and test tokens only. QDay Aevum testnet, chain 44005. Built for th
 
 ## Demo
 
-**Claim.** The whole story can be shown in under three minutes without a wallet.
+**Claim.** The whole story can be shown in under three minutes without a wallet, and told in a 3 or 5 minute cut that ends on the red team page.
 
-**Tested.** Today, on the mock: "Try it in one minute" below, six steps. The same flows are driven by the browser suites (`web/tests/results/t3-3-home.txt`, `t3-8-redteam.txt`).
+**Tested.**
+- Today, on the mock: "Try it in one minute" below, six steps. The same flows are driven by the browser suites (`web/tests/results/t3-3-home.txt`, `t3-8-redteam.txt`).
+- The scripts are in `docs/DEMO_SCRIPT.md`, the 20 item submission checklist in `docs/DEMO_SUBMISSION_CHECKLIST.md`. `npm run docs` checks that both cuts have their steps in time order, fit their length and end on the red team page, that every demo amount is between 0.10 and 1.00 tUSD8 (the one tiny exception, the replay attack's 0.001, is named), and that the script's prices match the merchant's catalog in `merchant/src/merchant.js`.
 
 **Simulated.** Everything you can show today is Demo data. The page says so.
 
-**Not done.** No video is recorded. No take on the live chain. The demo scripts and the submission checklist are not written yet (T3.12), and the red team ending on the real chain waits for the deploy.
+**Not done.** No video is recorded. No take on the live chain, so the script has **not been rehearsed against the real chain**. The red team ending on the real chain waits for the deploy.
 
 ## Documentation
 
@@ -273,7 +275,7 @@ Owner and submitter: Olabanjo Olatunde Jonah (TJS Code). The code was written in
 - `docs/DESIGN.md`: how the app looks and why.
 - `docs/SECURITY.md`: what has and has not been checked.
 - `docs/DEPLOYMENTS.md`: addresses, deploy transactions and the bytecode match check (generated after the deploy).
-- `docs/TESTER_QUESTIONS.md`, `docs/QDAY_FEEDBACK.md`, `docs/COMPETITORS.md`.
+- `docs/DEMO_SCRIPT.md`, `docs/DEMO_SUBMISSION_CHECKLIST.md`, `docs/TESTER_QUESTIONS.md`, `docs/QDAY_FEEDBACK.md`, `docs/COMPETITORS.md`.
 - `acc1-LOG.md`, `acc2-LOG.md`, `acc3-LOG.md`: each builder's log with the real test output.
 
 MIT licence, see `LICENSE`. Made by TJS Code.

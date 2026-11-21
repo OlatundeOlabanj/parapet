@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const targets = ['web', 'README.md', 'docs/diagrams', 'docs/DEMO_SCRIPT.md', 'docs/SUBMISSION_CHECKLIST.md', 'acc3-LOG.md', 'NEEDS_CONTROLLER.md'];
+const targets = ['web', 'README.md', 'docs/diagrams', 'docs/DEMO_SCRIPT.md', 'docs/DEMO_SUBMISSION_CHECKLIST.md', 'acc3-LOG.md', 'NEEDS_CONTROLLER.md'];
 const skipDir = new Set(['node_modules', 'screens']);
 const exts = new Set(['.html', '.css', '.js', '.mjs', '.json', '.md', '.svg', '.txt']);
 const emoji = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]/u;

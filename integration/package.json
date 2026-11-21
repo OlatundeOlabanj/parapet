@@ -1,0 +1,10 @@
+{
+  "name": "parapet-integration",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Integration tester: real anvil (shanghai), real contracts, real engine and merchant. Run with bash integration/run.sh",
+  "scripts": {
+    "test": "node src/main.mjs"
+  }
+}

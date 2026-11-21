@@ -159,3 +159,10 @@ Per INTERFACES 1.3 and the changed T1.7 row:
 - `contracts/install-deps.sh` now verifies the exact dependency commits (OpenZeppelin 69c8def5..., forge-std 77041d2c...) and fails on a mismatch.
 - `forge verify-contract` was already tried once (T1.9 first PR): it failed in the sandbox on DNS before reaching the explorer. The owner's attempt is still open.
 - Acceptance "a stranger can run the script and see MATCH for both" cannot be shown on chain 44005 until the owner deploys. It is shown on a local chain.
+
+## T1.11 Integration tester
+
+`integration/` (run.sh, README, src/chain.mjs, world.mjs, probe.mjs, cases.mjs, main.mjs). One command: anvil on shanghai with 1 s blocks, real contracts deployed with Deploy.s.sol after check-opcodes, MockERC20 (6 decimals), real merchant and real engine (own HTTP API per agent key). 12 cases C00 to C11, all PASS in 246 s. Checks use the compiled contracts' own ABI and read the chain (balances, events, getReceipt, nonce).
+Mutation checks (temporary, undone): daily budget removed -> C02 red; duplicate key removed -> C07 red; registry always Match -> C03 and C04 red; engine network errors fatal -> C09 red; engine forgets signed tx on restart -> C10 red.
+No case failed, so NEEDS_CONTROLLER.md was not touched. Observation, not a failure: anvil's `finalized` tag is block 0, so the engine always waits for its fallback (here 5 s, default 120 s) before it counts confirmations. If QDay's tag behaves the same, every payment takes the full fallback time to reach `final`. Account 2 should decide the default once QDay's behaviour is measured.
+No file outside integration/ and acc1-LOG.md was changed. `integration/node_modules` is a symlink to `engine/node_modules` (ignored by git) so there is a single ethers in the process.

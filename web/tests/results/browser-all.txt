@@ -1,0 +1,14 @@
+
+> browser
+> node browser/all.mjs
+
+PASS sentry   46 checks, ALL PASSED
+PASS shell    50 checks, ALL PASSED (50 checks)
+PASS home     43 checks, ALL PASSED (43 checks)
+PASS connect  24 checks, ALL PASSED (24 checks)
+PASS queue    25 checks, ALL PASSED (25 checks)
+PASS receipts 22 checks, ALL PASSED (22 checks)
+PASS rules    45 checks, ALL PASSED (45 checks)
+PASS payee    20 checks, ALL PASSED (20 checks)
+PASS redteam  24 checks, ALL PASSED (24 checks)
+ALL 9 SUITES PASSED (299 checks)

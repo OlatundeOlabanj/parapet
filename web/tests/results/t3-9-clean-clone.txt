@@ -1,0 +1,6 @@
+Followed README.md in a fresh clone of branch acc3/t3-9 (git clone -b acc3/t3-9 <local repo> /tmp/clean).
+python3 -m http.server 8765 --directory web: index.html 200, messages.html 200, sentry.html 200, config.js 200, js/core.js 200
+cd web/tests && npm install && npx playwright install chromium && npm test: tests 27, pass 27, fail 0
+npm run browser: ALL 9 SUITES PASSED (299 checks)
+cd engine && npm ci && npm test: tests 151, pass 151, fail 0
+Not run: forge test (Foundry is not installed in this sandbox).

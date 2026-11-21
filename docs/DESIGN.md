@@ -1,3 +1,5 @@
+> ON HOLD (21 Nov): the violet brand colours and the Sentry re-skin below are rejected by the owner. Builders keep the existing ink, stone and amber theme until the controller publishes a new palette (blacks, greys and one accent, no purple). Do not apply sections 2 and "Sentry re-skin" changes yet.
+
 # Parapet design spec (owner: controller, builder: Account 3)
 
 Goal: a calm, minimal, phone-first interface that feels like a bank's control room, not a crypto demo. One original character, a few honest animations, plain words. Reference files: `docs/design/sentry-reference.html` (open it, copy the SVG and CSS patterns, do not restyle the character).

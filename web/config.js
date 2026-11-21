@@ -22,7 +22,7 @@
       chainId: 44005,
       chainIdHex: '0xabe5',
       name: 'QDay Aevum Testnet',
-      rpc: 'https://rpc-test.qday.info',
+      rpc: q.rpc || 'https://rpc-test.qday.info',
       explorer: 'https://explorer-test.qday.info',
       nativeSymbol: 'tQDAY'
     },

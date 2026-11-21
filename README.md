@@ -61,11 +61,11 @@ The agent's own filter and language model are only helpers. The contract is the 
 Each command below was run from a clean copy of this branch. The numbers are what it printed.
 
 ```bash
-# the owner app: unit tests (27 tests) and the browser suites in a real Chromium (299 checks)
+# the owner app: unit tests (37 tests) and the browser suites in a real Chromium (329 checks)
 cd web/tests && npm install
 npx playwright install chromium     # once, downloads a browser
-npm test                            # expect: # pass 27, # fail 0
-npm run browser                     # expect: ALL 9 SUITES PASSED (299 checks)
+npm test                            # expect: # pass 37, # fail 0
+npm run browser                     # expect: ALL 10 SUITES PASSED (329 checks)
 
 # engine, agent runner and merchant (151 tests)
 cd ../../engine && npm ci && npm test      # expect: ℹ pass 151, ℹ fail 0
@@ -83,12 +83,27 @@ The browser suites check real behaviour, not only that a page loads: layout at 3
 The contracts are not deployed to the testnet yet. When they are:
 
 1. The owner deploys with `contracts/DEPLOY.md`, then `python3 contracts/script/update-addresses.py`. That fills `config/addresses.json` and `docs/DEPLOYMENTS.md`.
-2. Open the app with the addresses: `web/index.html?mode=live&vault=0x...&registry=0x...&engine=http://localhost:8787`. Or set them once in `web/config.js`.
+2. Open the app with the addresses. Replace the values:
+   `web/index.html?mode=live&vault=0xVAULT&registry=0xREGISTRY&vaultBlock=DEPLOYBLOCK&registryBlock=DEPLOYBLOCK&engine=http://localhost:8787&merchant=http://localhost:8788`
+   Or set them once in `web/config.js`. Always pass the deploy block: the app reads logs from there in chunks of at most 1,000 blocks, and from block 0 that is a very long wait. Without the addresses the app says what is missing and stops.
 3. Connect a wallet. The page says first that connecting does not let it move your funds. It only reads your address.
 
-The live mode of the owner app and a one command start for the engine are not finished yet. See "Not built or not tested" below.
+Live mode is built. It reads the vault and registry over HTTPS from the public RPC, sends owner transactions through your wallet as legacy transactions (after a dry run, so a revert is explained in words before your wallet opens), and calls the engine for runs, payee checks and red team. It has only been run against a **fake node and a fake wallet** in the tests, see below.
 
 The chain facts the code relies on (`docs/INTERFACES.md` section 1.3): Shanghai EVM, legacy transactions, HTTPS polling only (the app never opens a WebSocket, a test enforces it), and `eth_getLogs` in chunks of at most 1,000 blocks.
+
+### Live checks for the owner (the part nobody else could run)
+
+Do these on your own machine, with a wallet on chain 44005 that holds some tQDAY and about 2 tUSD8:
+
+1. Open the live URL above. Expect: no "Demo data" label, your address in the header, your vault balance on Home.
+2. **Connect**: press Connect wallet. Expect one prompt that only asks for your account. If the network is wrong, press Switch and approve the add network prompt.
+3. **Rules**: deposit 1.00 tUSD8 (two wallet prompts), set up an agent key with the default rules (3.00 a day, 1.00 per payment, ask above 0.50), allow one payee.
+4. **Live approve**: have the agent make a payment above 0.50 so it appears under Queue, press Approve, confirm in the wallet. Expect the balance to drop and a Paid receipt with an explorer link that opens.
+5. **Red team**: press Run all five attacks. For the expired key attack, press "Authorise the test key", confirm, wait for the countdown, then Run. Expect five Blocked with five transaction links and no "Simulated" label.
+6. **Live revoke**: press Revoke agent, confirm. Expect the page to show the agent as Revoked, and a payment attempt by the old key to be blocked with "You turned this agent off".
+
+Please write down what you actually saw next to each step. Anything that differs from "Expect" is a bug report.
 
 ## Gas
 
@@ -107,7 +122,8 @@ These are local numbers. The testnet may charge differently.
 Said plainly, so nobody is surprised:
 
 - **The contracts are not deployed to chain 44005**, so nothing here has run against the real testnet. The build sandboxes cannot reach `https://rpc-test.qday.info`.
-- **Live mode of the owner app is not built yet.** Every screen runs on the mock, which follows `docs/INTERFACES.md` and is tested against the interface files, but a mock is only as faithful as the document.
+- **Live mode of the owner app has only run against a fake node and a fake wallet** (`web/tests/helpers/fakechain.mjs`). Those speak real JSON-RPC and EIP-1193 through the real ethers library and refuse log ranges above 1,000 blocks, so encoding, decoding, paging, error mapping and the order of wallet calls are tested. They do not prove how the deployed contracts, the real RPC or a real wallet behave. Owner transactions are sent as legacy type 0 and that is untested on a real wallet.
+- **The mock** follows `docs/INTERFACES.md` and is tested against the interface files, but a mock is only as faithful as the document.
 - **No wallet app has been tried.** The wallet connection is tested against a fake wallet that records every call (it never signs or sends during connect). Real wallets, `nativeCurrency.decimals: 18` for the gas token and the add chain prompt are untested.
 - **The ethers script comes from a CDN.** Its integrity hash was computed from the npm package. The sandbox cannot reach the CDN, so the match with the CDN file is unverified.
 - **The language model step has never run.** The Groq call is tested with a fake `fetch` (`agent/README.md`). Without a key the agent uses a fixed rule.

@@ -138,11 +138,16 @@
       paintRun();
     }
 
-    function paintAll() { paintHero(); paintStatus(Store.snap); paintRecent(Store.snap); paintRun(); }
+    var asked = false;
+    function maybeCatalog() {
+      if (asked || !Api.backend || !Store.snap || !Store.snap.owner) return;
+      asked = true;
+      Api.backend.catalog().then(function (c) { scenarios = c.resources || c; buildRunBox(); }).catch(function () { asked = false; /* run box stays hidden until the engine answers */ });
+    }
+    function paintAll() { paintHero(); paintStatus(Store.snap); paintRecent(Store.snap); paintRun(); maybeCatalog(); }
     var unsub = Store.subscribe(paintAll);
     paintAll();
     Store.load();
-    if (Api.backend && Api.owner()) Api.backend.catalog().then(function (c) { scenarios = c.resources || c; buildRunBox(); }).catch(function () { /* run box stays hidden */ });
     return function () { unsub(); };
   }
 

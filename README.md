@@ -4,6 +4,126 @@
 
 Test network and test tokens only. QDay Aevum testnet, chain 44005. Built for the QDay Aevum Builder Challenge. Made by TJS Code.
 
+**Status in one line: not deployed to the testnet yet.** Everything below says what is proven today and what is waiting for the deploy. Nothing is claimed that cannot be checked with a link or a command.
+
+## What is live, mocked or not integrated
+
+| Piece | State today | Evidence |
+|---|---|---|
+| `AllowanceVault`, `PayeeRegistry` | Built, tested locally on the Shanghai EVM. **Not deployed to chain 44005.** | 155 Foundry tests passed in Account 1's run (`acc1-LOG.md`); `docs/DEPLOYMENTS.md` says "NOT DEPLOYED YET" |
+| Engine, agent runner, merchant | Built, 151 tests pass against a fake chain. **Never run against the real RPC.** No one command start yet. | `cd engine && npm ci && npm test` |
+| Owner app, mock mode | Complete and tested. Every screen. Labelled "Demo data". | `cd web/tests && npm run browser` |
+| Owner app, live mode | Built. Only run against a fake node and a fake wallet, **not a real chain**. | `web/tests/results/t3-10-live.txt` |
+| Wallet connect | Tested with a fake wallet that records every call. No real wallet app tried. | `web/tests/results/t3-4-connect.txt` |
+| Proof page, guided tour, hosted demo | Not built yet (T3.13, T3.14, T3.15). | `docs/TASKS.md` |
+| Explorer source verification | Not available (QDay says it does not work yet). A bytecode match check is the replacement, after the deploy. | `docs/DEPLOYMENTS.md`, `docs/QDAY_FEEDBACK.md` item 6 |
+| Language model step of the agent | Never run (tested with a fake `fetch`). Without a key the agent uses a fixed rule. | `agent/README.md` |
+| ERC-4337, x402, post-quantum signatures, gasless payments | **Not integrated.** Roadmap only, see the end. | |
+
+## Innovation and originality
+
+**Claim.** The contract is the guard, not the agent. The agent key holds no tUSD8 and can only ask the vault to pay. The vault applies twelve ordered checks, including a payee registry that defeats lookalike names, an approval queue above a threshold you set, and a daily budget that resets on a fixed UTC day.
+
+**Tested.**
+- The checks, their order and the ten plain messages: `docs/INTERFACES.md` sections 3 and 9. See them on the Red team screen or `web/messages.html`.
+- Lookalike defence: names are lowercased, NFKC folded and trimmed before hashing, so a Cyrillic "А" gives a different hash. The five frozen vectors reproduce with `cd web/tests && npm test` (`core.test.mjs`, "all five name vectors reproduce exactly").
+- Hostile merchant: a poisoned invoice memo tries to redirect the agent and the vault refuses it. Home, "Hostile merchant" ticked. Result: `web/tests/results/t3-3-home.txt`.
+- Exactly once payment when a connection drops: `engine/test/exactly-once.test.js`, `engine/test/chaos.test.js`.
+
+**Simulated.** The "dropped connection" and "timeout" cases are simulations inside our own engine and are labelled "Simulated" wherever they appear. On the mock, the vault is a JavaScript model that is checked against the `.sol` files, not the real contract.
+
+**Not done.** No on-chain evidence yet, because nothing is deployed. We have not measured how this compares with other entries, and we do not claim to be first.
+
+## UX and presentation
+
+**Claim.** A first time owner can see what the agent may do, what it did and why it was stopped, in plain words, on a phone.
+
+**Tested.**
+- Design rules and the character: `docs/DESIGN.md`. Screenshots at 360 and 1100 px, light and dark, in `web/screens/` (for example `home-blocked-360-dark.png`, `payee-lookalike-360-light.png`, `redteam-360-dark.png`, `queue-sheet-360-light.png`).
+- In every browser suite: no sideways scroll at 360, 768 and 1100 px, every tap target at least 44 px, no console errors, light and dark, reduced motion shows the final pose, a visible focus ring.
+- Contrast measured on the real tokens (`web/tests/results/t3-1-contrast.txt`): body text 15.10:1, secondary text 6.86:1, Paid word 4.81:1, Blocked word 4.61:1, text on amber 9.92:1 in the light theme. The amber focus ring alone is 1.52:1 on stone, so it carries a 1 px ink outer edge (15.10:1).
+- Every confirmation says the effect in tUSD8 before the button. No emoji, one icon set, no gradients (lint test `unit/lint.test.mjs`).
+
+**Simulated.** Every screen runs on "Demo data" until the contracts are deployed, and says so at the top. Live mode has only been shown against a fake node.
+
+**Not done.** No test on a real phone, Safari, Firefox or a screen reader. No usability test with real people. The proof page, the guided tour and the hosted demo are not built yet (T3.13, T3.14, T3.15).
+
+## Technical quality and platform integration
+
+**Claim.** The code is written against a frozen interface and checked by machines, and it respects what the QDay chain does: Shanghai EVM, legacy transactions, HTTPS polling only, log reads in chunks of at most 1,000 blocks.
+
+**Tested.**
+- Frozen interface and parity: the browser ABI is compared with the two `.sol` files, every selector, event topic and indexed field (`web/tests/unit/abi.test.mjs`); the mock is compared with the enums, structs and events in the `.sol` files (`mock.test.mjs`).
+- Totals: **155** contract tests (Account 1's run, `acc1-LOG.md`, not rerun by Account 3), **151** engine, agent and merchant tests, **37** web unit tests, the document checks and **329** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
+- Chain facts: log paging against a node that rejects ranges above 1,000 blocks (`unit/live.test.mjs`); a lint test fails if `WebSocket`, `ws://` or `eth_subscribe` appears in `web/` (`unit/lint.test.mjs`); owner transactions are legacy type 0 sent after a dry run (`unit/live.test.mjs`, "owner writes").
+- Shanghai: `foundry.toml` sets `evm_version = "shanghai"`; `node tools/check-opcodes.mjs contracts/out` (after `forge build`) looks for Cancun opcodes. Results so far are in `docs/SECURITY.md`.
+
+**Simulated.** Live mode was exercised against a fake JSON-RPC node and a fake wallet (`web/tests/helpers/fakechain.mjs`) that speak real JSON-RPC and EIP-1193 through the real ethers library. They take their behaviour from the mock vault.
+
+**Not done.** Nothing has run on the real RPC, the deployed contracts, a real wallet app or the real engine over HTTP. Per call gas is not measured. The deployed bytecode match is not run, because nothing is deployed.
+
+## Real-world utility and market potential
+
+**Claim.** Anyone who lets software spend money needs a limit that the software cannot argue with. Parapet is that limit for an AI agent that buys data or services in a stable token.
+
+**Tested.**
+- The working flow, with no install: "Try it in one minute" below. An agent buys a resource inside the rules, a payment above your approval amount waits for you, a hostile invoice is refused. Each step is exercised in `web/tests/results/t3-3-home.txt` and `t3-5-queue.txt`.
+- Reusable parts: the vault and the payee registry are separate contracts with a frozen interface (`contracts/src/interfaces/`), so another project can use the registry on its own.
+
+**Simulated.** The merchant is our own test merchant, with a hostile mode. The flow is a simple invoice and receipt, not a real marketplace.
+
+**Not done.** **No market size or demand is claimed**, we have no data. No integration guide yet (T1.10). No real users. The guided tour (T3.14) is meant to collect five answers from testers, the questions are in `docs/TESTER_QUESTIONS.md`.
+
+## Safety, trust and controls
+
+**Claim.** Every way the agent can go wrong is stopped by the contract, and every way the owner can make a mistake is slowed down by a sentence that says what will happen.
+
+**Tested.**
+- The twelve checks and ten messages are in "What stops an agent from overspending" below.
+- Red team: prompt injection, overspend, wrong payee, expired key and replay are each blocked with the plain reason (`web/tests/results/t3-8-redteam.txt`). A failure path is tested too: an attack that goes through is shown as "Test failed", never as success.
+- Owner controls: Revoke is permanent and one tap away on Home and Queue. Every approval, rejection, deposit, withdrawal, rules change, payee change and revoke opens a sheet that states the effect in tUSD8 first (`t3-5-queue.txt`, `t3-7-rules.txt`).
+- Connecting a wallet never signs anything: the test records every wallet call and fails on any call not on the allowed list (`t3-4-connect.txt`).
+- Hostile text (payee names, memos, reasons) is shown as plain text (`t3-6-receipts.txt`, "hostile payee name").
+- Contract side: `docs/SECURITY.md` lists Foundry, fuzz and invariant tests, a reentrancy mock, Slither with default detectors and the opcode scan, and a "Not covered" list.
+
+**Simulated.** Red team results on the mock are labelled "Simulated results" and "Demo data". They show the page works, not that the deployed contract blocks.
+
+**Not done.** **No external audit.** No formal verification. The five attacks have not been run on the live chain. No hardware wallet or mobile wallet test.
+
+## Demo
+
+**Claim.** The whole story can be shown in under three minutes without a wallet.
+
+**Tested.** Today, on the mock: "Try it in one minute" below, six steps. The same flows are driven by the browser suites (`web/tests/results/t3-3-home.txt`, `t3-8-redteam.txt`).
+
+**Simulated.** Everything you can show today is Demo data. The page says so.
+
+**Not done.** No video is recorded. No take on the live chain. The demo scripts and the submission checklist are not written yet (T3.12), and the red team ending on the real chain waits for the deploy.
+
+## Documentation
+
+**Claim.** A stranger can run it, understand it and find the limits.
+
+**Tested.**
+- This README, followed line by line in a fresh clone: `web/tests/results/t3-9-clean-clone.txt`.
+- `cd web/tests && npm run docs` runs the document checks: every file the README points to exists, the README's test counts equal the committed test output, and the judging headings are present in this order.
+- The specification (`docs/INTERFACES.md`), the design (`docs/DESIGN.md`), the engine API (`engine/API.md`), contract notes (`contracts/README.md`, `contracts/DEPLOY.md`), security evidence (`docs/SECURITY.md`) and the deployment record (`docs/DEPLOYMENTS.md`).
+- Each builder's log with real test output: `acc1-LOG.md`, `acc2-LOG.md`, `acc3-LOG.md`. Every pull request lists what was run and what was not tested.
+
+**Simulated.** Nothing.
+
+**Not done.** I followed the README myself, a stranger has not. No integration guide yet. The gas table has only deployment numbers.
+
+## Ecosystem contribution
+
+**Claim.** What we learned about building on Aevum is written down for the next team and for QDay.
+
+**Tested.** `docs/QDAY_FEEDBACK.md` lists facts we measured, each with how it was checked (the missing ERC-8004 registry code, the faucet rules, the Shanghai opcode rule, the unverified tUSD8 proxy, explorer verification). Account 3 did not repeat those measurements.
+
+**Simulated.** Nothing.
+
+**Not done.** Several items are still marked pending there (gas per action, ERC-4337 and x402 availability). No reusable package is published. Nobody at QDay has been sent the feedback yet that we know of.
+
 ## Try it in one minute (no install, no wallet)
 
 ```bash
@@ -61,10 +181,10 @@ The agent's own filter and language model are only helpers. The contract is the 
 Each command below was run from a clean copy of this branch. The numbers are what it printed.
 
 ```bash
-# the owner app: unit tests (37 tests) and the browser suites in a real Chromium (329 checks)
+# the owner app: unit tests (37 tests), the document checks, and the browser suites in a real Chromium (329 checks)
 cd web/tests && npm install
 npx playwright install chromium     # once, downloads a browser
-npm test                            # expect: # pass 37, # fail 0
+npm test                            # expect: # pass 37, # fail 0, then # fail 0 for the document checks
 npm run browser                     # expect: ALL 10 SUITES PASSED (329 checks)
 
 # engine, agent runner and merchant (151 tests)
@@ -132,6 +252,20 @@ Said plainly, so nobody is surprised:
 - **Browsers**: only Chromium was tested. No Safari, no Firefox, no real phone, no screen reader. Animations were only checked in headless Chromium.
 - **Contrast** was measured on the design tokens (`web/tests/results/t3-1-contrast.txt`), not on every rendered screen.
 - **Not for real funds.** Test tokens only, one standard ERC-20 (tUSD8), testnet only.
+
+## Roadmap (not built, not claimed)
+
+These are plans, not features. None of them is in the code today.
+
+- **Post-quantum path:** Aevum is positioned around post-quantum security. Owner and agent keys are ordinary secp256k1 keys today. A post-quantum signature path would need chain support that we have not seen.
+- **ERC-4337 smart accounts:** QDay lists EntryPoint, bundler and paymaster as coming soon (`docs/QDAY_FEEDBACK.md`, item 8). If they go live, the agent key could be a session key of a smart account. Parapet does not use them.
+- **x402 style payments:** a facilitator is listed as coming soon. The merchant in this repo uses a simple invoice and receipt flow instead.
+- **Gasless payments:** tUSD8 is said to support EIP-3009, so a gasless `pay` path is a possible add-on. Untested.
+- **Integration guide and example script** for the vault (T1.10).
+
+## Team
+
+Owner and submitter: Olabanjo Olatunde Jonah (TJS Code). The code was written inside the build window in three parallel builder sessions with an AI assistant (Claude): contracts, engine and agent, and the owner app and docs. Each session logged its own work and test output in `acc1-LOG.md`, `acc2-LOG.md` and `acc3-LOG.md`. The owner decides the final wording of this section.
 
 ## Documents
 

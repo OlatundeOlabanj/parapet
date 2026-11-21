@@ -4,7 +4,9 @@
   "description": "Tests and screenshot tooling for web/. Not needed to run the app.",
   "type": "module",
   "scripts": {
-    "test": "node --test \"unit/*.test.mjs\"",
+    "unit": "node --test \"unit/*.test.mjs\"",
+    "docs": "node --test \"docs/*.test.mjs\"",
+    "test": "npm run unit && npm run docs",
     "browser": "node browser/all.mjs"
   },
   "devDependencies": {

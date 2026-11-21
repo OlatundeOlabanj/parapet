@@ -198,10 +198,10 @@ test('with no second endpoint and a dead RPC the payment fails with an honest me
   assert.equal(provider.broadcastLog.length, 1, 'it was sent exactly once and never resent');
 });
 
-test('resubmitting a failed payment first looks for it on chain and adopts it instead of sending again', async () => {
+test('resubmitting a payment that failed while WAITING resumes the same transaction instead of sending another', async () => {
   const { provider, wallet } = makeChain();
   provider.failNext('getTransactionReceipt', { times: 1000, message: 'fetch failed' });
-  const { engine } = makeEngine({ provider, wallet });
+  const { engine, store } = makeEngine({ provider, wallet });
   const input = payInput();
   await engine.submit(input);
   assert.equal((await engine.waitFor(input.idempotencyKey)).state, 'failed');
@@ -209,6 +209,25 @@ test('resubmitting a failed payment first looks for it on chain and adopts it in
   provider.mine(2); // and the transaction that was in the pool got mined meanwhile
   await engine.submit(input);
   const v = await engine.waitFor(input.idempotencyKey);
+  assert.equal(v.state, 'confirmed');
+  assert.equal(v.paymentStatus, 'Executed');
+  assert.equal(v.attempts.length, 1, 'the same attempt, resumed');
+  assert.equal(store.get('payments', input.idempotencyKey).previous.at(-1).resumed, true);
+  assert.equal(provider.vault.payCalls, 1);
+  assert.equal(provider.broadcastLog.length, 1);
+});
+
+test('resubmitting a payment whose transaction is NOT live looks for it on chain first and adopts it', async () => {
+  const { provider, wallet } = makeChain();
+  const a = makeEngine({ provider, wallet });
+  const input = payInput();
+  await a.engine.submit(input);
+  await a.engine.waitFor(input.idempotencyKey);
+  // a different process, with a failed record that has no live attempt (for example after a node refusal), retries the same payment
+  const b = makeEngine({ provider, wallet, store: new Store() });
+  b.store.put('payments', input.idempotencyKey, { ...b.engine.newRecord(b.engine.normalizeInput(input)), state: 'failed', error: 'earlier failure' });
+  await b.engine.submit(input);
+  const v = await b.engine.waitFor(input.idempotencyKey);
   assert.equal(v.state, 'confirmed');
   assert.equal(v.paymentStatus, 'Executed');
   assert.equal(v.adopted, true);

@@ -139,3 +139,12 @@ All of T2.1 to T2.14 are done on mocks. Nothing has run against the real testnet
 - `FINALITY_FALLBACK_MS` is now a setting (default 120000, 0 means never wait for the tag). Documented in `engine/API.md` (section Finality), `engine/README.md`, `engine/.env.example`, `deploy/.env.example`.
 - **Not measured.** The sandbox cannot resolve `rpc-test.qday.info`. Real run from the sandbox: exit 1, "the RPC could not be reached", `probe-report.json` written with `fatal: true`. So the default stays 120 s per INTERFACES 1.4, and nothing in the engine was tuned from invented numbers.
 - Suite: 186 of 186.
+
+## Hardening of the payment state machine (21 Nov)
+
+- Audited every failure path of `tx-engine.js` against the tests. `engine/STATE_MACHINE.md` maps each path to its test. 41 new tests in `engine/test/failure-paths.test.js`.
+- Bugs found and fixed: signing failure leaked a nonce; a node refusal leaked a nonce and was reported as "Unexpected error"; a refused payment with a later payment already reserved stranded it behind a hole; a replacement that could not be paid for freed the nonce while the original was still live; a crash while waiting for finality re-sent an already mined Blocked payment; a failed unsent send left a hole; a resumed attempt kept a stale stuck clock.
+- Nonce rule replaced by one simple one: lowest nonce at or above the chain's pending count that is not live in the store and not reserved in flight. Holes heal themselves. Cancel and gap fillers (self transfer, 25 percent higher) are best effort.
+- Found in my own work: a patch script duplicated half of `tx-engine.js` (later definitions silently overrode earlier ones, tests still passed). Repaired and checked for duplicate methods.
+- Found in my own work: `npm install` does NOT refresh the engine's copy of the SDK (install-links). My T2.12 note was wrong. `scripts/sync-sdk.mjs` now runs before every `npm test`.
+- Suite: 227 of 227 (three runs).

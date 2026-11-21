@@ -440,3 +440,9 @@ Official facts that override earlier assumptions. Source: QDay's own docs, not t
 - Order matching: QDay's guide describes a payment contract with `pay(orderId)` as the robust method. Our `invoiceId` and `idempotencyKey` do the same job and add receipts.
 - Account 1 also owns `integration/` (end to end tests across all three accounts' code; read-only use of their folders).
 
+### 1.4 (controller decisions, 21 Nov 2026)
+
+- The engine HTTP API has no login and stays private. The public hosted demo is the static web app in read-only mode (reads chain over HTTPS) plus the mock stack, always labelled "Demo data" or "Simulated". No public live engine, no bearer token. The proof page and `/api/proof` data come from chain events, so they work without the engine.
+- Finality: engine default stays 120 s fallback until QDay's `finalized` tag is measured with `engine/scripts/probe-chain.mjs` (T2.15). If the tag never advances on QDay, the engine fallback becomes a small number of confirmations set from the measured block time.
+- Docker is not required to be runnable by the owner. The Dockerfile counts as the live deployment option only if someone with Docker runs `docker compose up --build` once and reports.
+

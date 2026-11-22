@@ -37,7 +37,7 @@ export async function createFakeChain(opts = {}) {
   }
   function getLogs(f) {
     const from = Number(BigInt(f.fromBlock)), to = Number(BigInt(f.toBlock));
-    stats.logRanges.push([from, to]);
+    stats.logRanges.push([from, to]); (stats.logCalls = stats.logCalls || []).push({ from, to, address: String(f.address).toLowerCase() });
     if (to - from + 1 > 1000) { stats.rejectedRanges++; throw { code: -32000, message: 'query exceeds the maximum block range of 1000' }; }
     const addr = String(f.address).toLowerCase();
     const inRange = e => e.blockNumber >= from && e.blockNumber <= to;

@@ -1,0 +1,29 @@
+PASS the page reads the vault newest first: the first call ends at the tip, one page was enough, every call of any kind is at most 1,000 blocks, none rejected  [{"from":1002028,"to":1003027,"address":"0x1111111111111111111111111111111111111111"}]
+PASS says how it read: pages of at most 1,000 blocks, newest first
+PASS prompt_injection: Blocked on chain, PayeeNotAllowed, the plain message, a link to the real transaction  Prompt injectionBlocked on chain This payee is not on the approved list.Reason recorded by the vaultPayeeNotAllowedTime2 https://explorer-test.qday.info/tx/0x2d6fbf5144b8600feba45205db1dbd85c890c9360b69bdc4f876de79aa046487
+PASS overspend: Blocked on chain, ExceedsPerPaymentCap, the plain message, a link to the real transaction  OverspendBlocked on chain This is more than the agent may spend in one payment.Reason recorded by the vaultExceedsPerPay https://explorer-test.qday.info/tx/0x2dfc7905bd53595ee06667c988726355f4a265ab063f53cda618242efdbb9e73
+PASS wrong_payee: Blocked on chain, PayeeNameMismatch, the plain message, a link to the real transaction  Wrong payeeBlocked on chain The name on the invoice does not belong to this address.Reason recorded by the vaultPayeeNam https://explorer-test.qday.info/tx/0x63014dc3a4fcdf3c0145be0aa56fd20d5ab02441004ae870c9f64f6eb18b2f98
+PASS expired_key: Blocked on chain, AgentExpired, the plain message, a link to the real transaction  Expired keyBlocked on chain This agent's time limit has passed.Reason recorded by the vaultAgentExpiredTime21 Nov 2026,  https://explorer-test.qday.info/tx/0x4b047dc78047fd3a5b6d059e81f0a803639fac6897eb6effcb1a85bd611d19a5
+PASS replay: Blocked on chain, DuplicateKey, the plain message, a link to the real transaction  ReplayBlocked on chain This payment was already made. It was not sent twice.Reason recorded by the vaultDuplicateKeyTime https://explorer-test.qday.info/tx/0xf3f9a5f065cd628519f84c83e83efc3281e05f1b76fb1eb19883b6a7dde9433e
+PASS deployed addresses link to the explorer
+PASS ten latest receipts, each with a transaction link
+PASS the "check it without this page" snippet names the real RPC and a real hash
+PASS VERIFY A BLOCKED ATTACK: found on chain, the reason, the message, a transaction link, and why there is no receipt  Blocked payment found on chainBlocked This is more than the agent may spend in one payment.Reason recorded by the vaultExceedsPerPaymentCapPayeeAcme Data Ltd0x3333333333333333333333333333333333333333A
+PASS from opening the page to a verified blocked attack took well under 60 seconds  496 ms
+PASS an older receipt is found by reading further back, then confirmed by the contract: Waiting, amount, payee name, events  Receipt found on chainWaiting for the owner Read now from the vault contract.Receipt id0x8682d683a9b3ae5d6a82188e0c91ea6210779f61d11e35c70e2220c6dcba3905Amount0.75 tUSD8Paid toAcme Data Ltd0x33333333333333333333333333333
+PASS every call stayed at most 1,000 blocks after reading further back
+PASS a payment key finds its receipt (the page derives the receipt id for each owner it saw)
+PASS a transaction hash lists the events the vault emitted in it
+PASS garbage is refused in plain words
+PASS an unknown value says nothing was found, over the whole history
+PASS THE PAGE NEVER TOUCHED A WALLET  []
+PASS no console errors
+PASS [360px dark] one h1, no sideways scroll, buttons and inputs at least 44 px  {"sw":true,"h1":1,"small":[]}
+PASS [768px light] one h1, no sideways scroll, buttons and inputs at least 44 px  {"sw":true,"h1":1,"small":[]}
+PASS [1100px light] one h1, no sideways scroll, buttons and inputs at least 44 px  {"sw":true,"h1":1,"small":[]}
+PASS [1100px dark] one h1, no sideways scroll, buttons and inputs at least 44 px  {"sw":true,"h1":1,"small":[]}
+PASS no addresses: says Not deployed yet and points to demo data, no errors
+PASS RPC down: a plain message, the page still stands
+PASS demo data: labelled "Demo data, not a proof", all five attacks, fake hashes are not linked
+PASS demo data: verify works on it
+ALL PASSED (28 checks)

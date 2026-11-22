@@ -110,15 +110,39 @@
       });
       return out;
     }
+    function decodeLog(l) {
+      var p; try { p = vaultI.parseLog({ topics: l.topics, data: l.data }); } catch (e) { return null; }
+      return p ? { name: p.name, args: eventArgs(p), txHash: l.transactionHash, blockNumber: l.blockNumber, time: blockTimes[l.blockNumber], logIndex: l.index } : null;
+    }
+    /* Newest first, one page of at most 1,000 blocks per call, resumable. Used by the read-only proof page so
+       it can show the latest items at once and only read further back when someone asks. */
+    B.recentScanner = function () {
+      var st = { end: null, tip: null, done: false, deploy: cfg.vault.deployBlock };
+      return {
+        next: function () {
+          if (st.done) return Promise.resolve({ events: [], done: true, tip: st.tip, deploy: st.deploy });
+          var first = st.end == null ? read.getBlockNumber().then(function (t) { st.tip = t; st.end = t; }) : Promise.resolve();
+          return first.then(function () {
+            var end = st.end, start = Math.max(st.deploy, end - Core.MAX_LOG_RANGE + 1);
+            if (end < st.deploy) { st.done = true; return { events: [], done: true, tip: st.tip, deploy: st.deploy }; }
+            return read.getLogs({ address: cfg.vault.address, fromBlock: start, toBlock: end }).then(function (logs) {
+              var blocks = {}; logs.forEach(function (l) { blocks[l.blockNumber] = 1; });
+              return Promise.all(Object.keys(blocks).map(function (n) { return blockTime(Number(n)); })).then(function () {
+                var evs = logs.map(decodeLog).filter(Boolean).sort(function (a, b) { return b.blockNumber - a.blockNumber || b.logIndex - a.logIndex; });
+                st.end = start - 1; if (start <= st.deploy) st.done = true;
+                return { events: evs, done: st.done, from: start, to: end, tip: st.tip, deploy: st.deploy };
+              });
+            });
+          });
+        }
+      };
+    };
     function scanVault() {
       if (vaultScan.pending) return vaultScan.pending;
       vaultScan.pending = fetchLogs(cfg.vault.address, vaultScan, cfg.vault.deployBlock).then(function (r) {
         var blocks = {}; r.logs.forEach(function (l) { blocks[l.blockNumber] = 1; });
         return Promise.all(Object.keys(blocks).map(function (n) { return blockTime(Number(n)); })).then(function () {
-          r.logs.forEach(function (l) {
-            var p; try { p = vaultI.parseLog({ topics: l.topics, data: l.data }); } catch (e) { return; }
-            if (p) vaultScan.events.push({ name: p.name, args: eventArgs(p), txHash: l.transactionHash, blockNumber: l.blockNumber, time: blockTimes[l.blockNumber], logIndex: l.index });
-          });
+          r.logs.forEach(function (l) { var e = decodeLog(l); if (e) vaultScan.events.push(e); });
           vaultScan.last = r.tip; vaultScan.pending = null; return vaultScan.events;
         });
       }).catch(function (e) { vaultScan.pending = null; throw e; });

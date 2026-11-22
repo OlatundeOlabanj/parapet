@@ -87,3 +87,13 @@ test('the script prices equal the merchant catalog in source', () => {
   assert.ok(items.length >= 3);
   for (const it of items) assert.ok(new RegExp('\\| ' + it.title + ' \\| ' + it.price.replace('.', '\\.') + ' tUSD8 \\|').test(md), it.title + ' costs ' + it.price + ' in the script table');
 });
+
+test('the guided tour asks the five questions in docs/TESTER_QUESTIONS.md, word for word, and takes feedback from config.js', () => {
+  const doc = read('docs/TESTER_QUESTIONS.md').split('\n').map(l => l.match(/^\d\. (.+)$/)).filter(Boolean).map(m => m[1]);
+  const js = read('web/js/tour.js'), block = js.slice(js.indexOf('var QUESTIONS = ['), js.indexOf('];', js.indexOf('var QUESTIONS = [')));
+  const inTour = [...block.matchAll(/'((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'"));
+  assert.equal(doc.length, 5);
+  assert.deepEqual(inTour, doc);
+  assert.ok(/feedbackUrl:/.test(read('web/config.js')), 'config.js has a feedbackUrl for the owner to fill in');
+  assert.ok(js.includes('cfg.feedbackUrl'), 'the tour reads it');
+});

@@ -1,6 +1,6 @@
 # Parapet design spec (owner: controller, builder: Account 3)
 
-Goal: a calm, minimal, phone-first interface that feels like a bank's control room, not a crypto demo. One original character, a few honest animations, plain words. Reference files: `docs/design/sentry-reference.html` (open it, copy the SVG and CSS patterns, do not restyle the character).
+Goal: a calm, minimal, phone-first interface that feels like a bank's control room, not a crypto demo. One original character, a few honest animations, plain words. Visual target: `docs/design/home-mock.html` (open it, plus `home-mock-dark.png` and `home-mock-light.png`; match it, then improve it). Character reference: `docs/design/sentry-reference.html` (open it, copy the SVG and CSS patterns, do not restyle the character).
 
 ## 1. Direction: "Ledger room"
 
@@ -96,3 +96,22 @@ The mark is the Sentry in graphite: a pale grey helmet with a near black glass v
 The in-app Sentry takes the icon's look: helmet #EEEEEA to #A9A9A4, visor #070708 to #1D1D21 with a thin light rim, coin amber with one highlight, wall #45454B to #1C1C1F with a lit top edge #9A9AA2, one soft drop shadow under the wall. State machine and CSS-only motion rules in section 4 do not change. Keep the SVG under 6 KB and keep `prefers-reduced-motion` working.
 
 `web/tests/unit/design-lint.test.mjs` must fail the build when, in `web/css`, `web/js` or any page except the Sentry and icon SVG files: a gradient function appears, `backdrop-filter` appears, `box-shadow` appears outside the popover and sheet selectors, a colour with hue between 245 and 330 degrees is used, the words `bounce` or `elastic` appear in an easing, a count up helper appears, an `<img>` or text uses an emoji, or a pill radius above 12 px is used outside the status dot. It also checks that every colour in the CSS is a token reference or one of the tokens in section 2.
+
+## 9. Every page follows the same rules (page patterns)
+
+One shared layout file owns the header, the footer and the bottom navigation, so no page can drift. Each screen is built from the same five parts only: **ledger rows**, **panels** (one level, never nested), **the wall meter**, **the checkpoint line** and **mono data**. No page invents a new component without a line added here first.
+
+| Screen | Leads with | Must not have |
+| --- | --- | --- |
+| Home | the agent's state, today's spend and the wall meter, then what needs approval | hero banner, feature cards |
+| Queue | one panel per pending item: amount, plain reason, payee check line, Reject and the one amber Approve | auto-approve, hidden fees |
+| Ledger (receipts) | filter row, then ledger rows newest first; a row opens the checkpoint line and the rule that decided | cards, pagination dots |
+| Rules and Funds | the current values as a table, each with an Edit action and what it would change in tUSD8 | sliders without numbers |
+| Payee and Shield | the address field, the stacked comparison with marked characters, one plain verdict | colour only status, all caps |
+| Red team | five attack rows, each with Run, the blocked reason and the transaction hash | celebration effects |
+| Proof | read only ledger rows, newest first, verify a receipt by id | wallet prompts |
+| Notifications | channel rows (Phone, Email, Webhook) with status, a Test button, the iOS note | permission prompt on load |
+
+Footer on every page: `Made by TJS Code`, 12 px, `--text-3`, centred above the bottom navigation on phone and bottom left on desktop.
+
+Improvement pass after the first build: Account 3 puts its own screenshots next to the mock in `docs/design/` and lists in `acc3-LOG.md` three things it would still improve; the controller picks which ones to do. Empty, loading and error states for every screen are part of the build (plain sentence, one action, no illustration except the Sentry where section 4 allows it).

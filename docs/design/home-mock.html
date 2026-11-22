@@ -1,0 +1,106 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Parapet mock</title>
+<style>
+@font-face{font-family:"Geist";src:url(sans.woff2) format("woff2");font-weight:100 900}
+@font-face{font-family:"Geist Mono";src:url(mono.woff2) format("woff2");font-weight:100 900}
+:root{--bg:#0B0B0C;--s1:#111113;--s2:#18181B;--s3:#202024;--line:#26262A;--line2:#36363C;--t:#EDEDEA;--t2:#A3A3A0;--t3:#74746F;--accent:#FFB020;--onacc:#0B0B0C;--ok:#4FB286;--stop:#E5654F}
+:root[data-theme=light]{--bg:#F4F4F1;--s1:#FBFBF9;--s2:#FFFFFF;--s3:#ECECE8;--line:#DEDEDA;--line2:#C6C6C0;--t:#0D0D0E;--t2:#55554F;--t3:#7C7C76;--accent:#D98A00;--ok:#1F7A55;--stop:#B8401F}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--t);font:14px/1.45 Geist,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.mono{font-family:"Geist Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.wrap{max-width:520px;margin:0 auto;padding:0 16px 40px}
+header{display:flex;align-items:center;gap:10px;height:56px;border-bottom:1px solid var(--line)}
+header img{width:28px;height:28px}
+header b{font-weight:600;font-size:16px;letter-spacing:-.01em}
+header .net{margin-left:auto;color:var(--t3);font-size:12px;display:flex;align-items:center;gap:6px}
+.dot{width:7px;height:7px;border-radius:999px;background:var(--ok);display:inline-block}
+h2{font-size:12px;font-weight:500;letter-spacing:.02em;color:var(--t3);margin:28px 0 10px}
+.panel{background:var(--s1);border:1px solid var(--line);border-radius:10px}
+.status{display:flex;gap:14px;padding:16px;align-items:center}
+.status img{width:64px;height:64px}
+.status .w{font-size:12px;color:var(--t3)}
+.status .big{font-size:40px;line-height:1.05;letter-spacing:-.02em;font-weight:500}
+.status .big small{font-size:14px;color:var(--t2);font-weight:400;margin-left:6px}
+.meter{padding:0 16px 16px}
+.meter .lab{display:flex;justify-content:space-between;color:var(--t2);font-size:12px;margin-bottom:8px}
+.bar{display:flex;align-items:flex-end;gap:3px;height:16px}
+.bar i{flex:1;background:transparent;border:1px solid var(--line2);height:10px;border-radius:1px}
+.bar i:nth-child(odd){height:16px}
+.bar i.f{background:var(--t);border-color:var(--t)}
+.q{padding:14px 16px;display:grid;gap:12px}
+.q .top{display:flex;justify-content:space-between;align-items:baseline}
+.q .amt{font-size:20px;font-weight:500}
+.q p{color:var(--t2)}
+.q .why{font-size:12px;color:var(--t3)}
+.btns{display:flex;gap:8px}
+button{font:inherit;height:44px;border-radius:6px;padding:0 16px;border:1px solid var(--line2);background:transparent;color:var(--t);cursor:pointer;flex:1}
+button.acc{flex:1.7;background:var(--accent);color:var(--onacc);border-color:transparent;font-weight:600}
+button.stop{color:var(--stop)}
+.row{display:grid;grid-template-columns:20px 1fr auto;gap:12px;padding:12px 16px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.mark{width:8px;height:8px;border-radius:999px;margin-top:6px;background:var(--ok)}
+.mark.s{background:var(--stop)}.mark.p{background:var(--accent)}
+.row .m{display:grid;gap:2px}
+.row .st{font-weight:500}
+.row .st .ok{color:var(--ok)}.row .st .no{color:var(--stop)}.row .st .pe{color:var(--accent)}
+.row .sub{color:var(--t2);font-size:13px}
+.row .r{text-align:right}
+.row .a{font-size:14px}
+.row .t{color:var(--t3);font-size:12px}
+.chk{padding:14px 16px;display:grid;gap:10px}
+.line{position:relative;height:2px;background:var(--line2);margin:10px 6px 0}
+.line i{position:absolute;top:-4px;width:10px;height:10px;border-radius:999px;background:var(--t);border:2px solid var(--bg)}
+.line i.cur{background:var(--accent)}
+.line i.todo{background:var(--line2)}
+.labels{display:flex;justify-content:space-between;color:var(--t3);font-size:11px;margin-top:10px}
+.shield{padding:14px 16px;display:grid;gap:10px}
+.shield input{font-size:11px;height:44px;min-width:0;background:var(--s2);border:1px solid var(--line2);border-radius:6px;color:var(--t);padding:0 12px;font-size:13px;width:100%}
+.addr{font-size:11px;overflow-wrap:anywhere;display:grid;gap:4px;padding:10px 12px;background:var(--s2);border-radius:6px;border:1px solid var(--line)}
+.addr em{font-style:normal;color:var(--stop);background:color-mix(in srgb,var(--stop) 14%,transparent);border-radius:2px}
+.verdict{display:flex;gap:8px;align-items:baseline}
+.verdict b{color:var(--stop);font-weight:600}
+nav{position:sticky;bottom:0;display:flex;border-top:1px solid var(--line);background:var(--bg);margin:24px -16px 0}
+nav a{flex:1;text-align:center;padding:14px 0;color:var(--t3);font-size:12px;border-top:2px solid transparent;margin-top:-1px}
+nav a.on{color:var(--t);border-top-color:var(--accent)}
+.note{margin-top:20px;color:var(--t3);font-size:11px}
+</style>
+<body><div class="wrap">
+<header><img src="icon.svg" alt=""><b>Parapet</b><span class="net mono"><span class="dot"></span>chain 44005</span></header>
+
+<h2>Agent: research-bot</h2>
+<div class="panel">
+ <div class="status"><img src="icon.svg" alt="Sentry, idle"><div><div class="w">Idle · key expires in 6 days</div><div class="big mono">1.20<small>of 3.00 tUSD8 today</small></div></div></div>
+ <div class="meter"><div class="lab"><span>Daily budget</span><span class="mono">1.80 left · resets 00:00 UTC</span></div>
+ <div class="bar"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+</div>
+
+<h2>Needs your approval</h2>
+<div class="panel q">
+ <div class="top"><span class="mono">0.80 tUSD8</span><span class="mono" style="color:var(--t3);font-size:12px">2 min ago</span></div>
+ <p>research-bot wants to pay <b style="font-weight:500">Data API Ltd</b>. Over your 0.50 approval limit.</p>
+ <div class="why mono">to 0x9Ab3…41C7 · matches registry name "Data API Ltd"</div>
+ <div class="btns"><button class="stop">Reject</button><button class="acc">Approve 0.80 tUSD8</button></div>
+</div>
+
+<h2>Ledger</h2>
+<div class="panel">
+ <div class="row"><span class="mark"></span><div class="m"><span class="st"><span class="ok">Paid</span> · Data API Ltd</span><span class="sub">Within the daily budget and the per-payment cap</span></div><div class="r"><div class="a mono">0.40</div><div class="t mono">09:14</div></div></div>
+ <div class="row"><span class="mark s"></span><div class="m"><span class="st"><span class="no">Blocked</span> · unknown payee</span><span class="sub">This address is not on your list. Nothing moved.</span></div><div class="r"><div class="a mono">0.90</div><div class="t mono">09:11</div></div></div>
+ <div class="row"><span class="mark s"></span><div class="m"><span class="st"><span class="no">Blocked</span> · over the cap</span><span class="sub">1.50 is above your 1.00 per-payment cap</span></div><div class="r"><div class="a mono">1.50</div><div class="t mono">09:08</div></div></div>
+ <div class="row"><span class="mark p"></span><div class="m"><span class="st"><span class="pe">Checking</span> · Data API Ltd</span><span class="sub">Broadcast, waiting for the block</span></div><div class="r"><div class="a mono">0.30</div><div class="t mono">just now</div></div></div>
+</div>
+
+<h2>Latest payment</h2>
+<div class="panel chk"><div class="mono" style="font-size:12px;color:var(--t2)">0x4e1a…b07c</div>
+ <div class="line"><i style="left:0"></i><i style="left:25%"></i><i class="cur" style="left:50%"></i><i class="todo" style="left:75%"></i><i class="todo" style="left:calc(100% - 10px)"></i></div>
+ <div class="labels"><span>Created</span><span>Signed</span><span>Broadcast</span><span>Mined</span><span>Final</span></div></div>
+
+<h2>Payee Shield</h2>
+<div class="panel shield">
+ <input class="mono" value="0x9Ab3a7f0c2d1E85b6d9aF04e2B7c1d8e5f9041C7" aria-label="Address to check">
+ <div class="addr mono"><span style="color:var(--t3);font-size:11px">Closest known payee</span><span>0x9Ab3<em>a7f0c2d1</em>E85b6d9aF04e2B7c1d8e5f9<em>0</em>41C7</span><span>0x9Ab3<em>5c9e0b44</em>E85b6d9aF04e2B7c1d8e5f9<em>1</em>41C7</span></div>
+ <div class="verdict"><b>Block</b><span>Looks like Data API Ltd but the middle is different. Do not pay.</span></div>
+</div>
+<p class="note">Mock data for design review. Not live.</p>
+<nav><a class="on">Home</a><a>Queue</a><a>Ledger</a><a>Rules</a><a>Shield</a></nav>
+</div></body></html>

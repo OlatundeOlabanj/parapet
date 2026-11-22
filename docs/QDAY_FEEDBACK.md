@@ -15,3 +15,6 @@ Facts only. Each item says how we checked it. "Pending" means we have not measur
 
 ## Finding: explorer verification works (22 Nov 2026)
 Measured by the owner on chain 44005: `forge verify-contract ... --verifier blockscout --verifier-url https://explorer-test.qday.info/api/ --compiler-version 0.8.26 --watch` gave `Pass - Verified` for a Shanghai build compiled with Foundry 1.9.0. This contradicts the starter kit note that explorer verification is not working. Another builder reported the same in the hackathon chat. Suggest updating the kit.
+
+## Finding: the `finalized` tag works and trails latest by about 95 minutes (22 Nov 2026)
+Measured by the owner with a read only probe (270 s window, 10 readings): chain 44005, client cdk-erigon validium, block time 1.05 s. Both `finalized` and `safe` exist and move, and both sit about 5,447 blocks (about 5,719 s) behind `latest`. Consequence for payment code: show "seen", "confirmed (N blocks)" and "finalized" as separate states, and do not wait for `finalized` for small payments. Also: tUSD8 shows no value in the EIP-1967 implementation slot (runtime code is 1,496 bytes), so we no longer say it is an EIP-1967 proxy. Base fee is about 7e-9 gwei and the priority fee about 1.2 gwei.

@@ -32,7 +32,7 @@ If this document and a `.sol` file ever disagree, the `.sol` file wins and you t
 | tUSD8 | 0x456569838f1d43009A91ebA4263147Afd7233483 |
 | tUSD8 decimals | 6 |
 
-tUSD8 is an upgradeable proxy (EIP-1967) run by the organisers and its source is not verified on the explorer. Use only the standard ERC-20 functions. Use OpenZeppelin SafeERC20. Never assume a mint function.
+tUSD8 has 1,496 bytes of runtime code and no value in the standard EIP-1967 implementation slot (measured 22 Nov), so it may be a proxy of another kind or a small token; its source is not verified on the explorer and the organisers may be able to change it. Use only the standard ERC-20 functions. Use OpenZeppelin SafeERC20. Never assume a mint function.
 
 ## 2. Conventions
 
@@ -529,3 +529,15 @@ Primary track stays Confirmation of Payee. We also cover the Invoice Payments an
 - **Sixth red team attack `stolen_owner_key`** (needs the hash lock, T1.15): the run plays an attacker who holds only the owner's ECDSA key (as after a quantum break or a leaked key). It queues a large payment from the agent, then calls `approvePayment` and `approvePaymentWithCode` with no code, a wrong code and a replayed code. Expected: each reverts (`HashLockRequired`, wrong code, replay), nothing moves, and the page shows the plain sentence "An attacker with only the owner's signature key cannot approve a large payment." Small payments below the threshold are NOT protected and the page says so. Labelled with the honest scope sentence from 1.8. Needs a dedicated test owner with a lock set up by the live tester, never the real owner.
 - **A "Quantum safety" panel** on Rules (not a separate marketing page): lock status, codes left, threshold, what it protects and what it does not, the roadmap line about swapping the factor for ML-DSA when the chain supports it.
 - **Node network fix.** On the owner's machine Node's `fetch` timed out (ETIMEDOUT) while `curl` and `cast` worked, which is the usual IPv6 or happy-eyeballs problem. The engine, probe, integration tester and SDK must set `dns.setDefaultResultOrder('ipv4first')` and `net.setDefaultAutoSelectFamilyAttemptTimeout(2000)` at start, retry a failed first request, and print a plain hint (`try NODE_OPTIONS=--dns-result-order=ipv4first`) when a connection times out.
+
+
+### 1.12 Controller decisions (22 Nov): finality, measured
+
+Measured by the owner on chain 44005 with `probe-chain.mjs` (client cdk-erigon validium, 270 s window, 10 readings): block time 1.05 s; the `finalized` and `safe` tags both exist, both MOVE, and both sit about 5,447 blocks (about 5,719 s, roughly 95 minutes) behind latest. Base fee is almost zero (7e-9 gwei), `eth_gasPrice` 1 gwei, priority fee about 1.2 gwei, Multicall3 present, tUSD8 has no EIP-1967 implementation slot value.
+
+Consequences, all binding:
+- Three states, never two. **Seen** = the transaction is in a block. **Confirmed** = at least `CONFIRMATIONS` blocks on top, default **30** (about 30 s at 1.05 s blocks). **Finalized** = the block is at or below the node's `finalized` tag (about 95 minutes behind). The UI, the proof page, the receipts and the README use exactly these words and say the lag in plain words.
+- The old time based fallback (declare "final" after N seconds) is REMOVED. The probe's suggested `FINALITY_FALLBACK_MS=300000` is not used, because it would call a payment final about 90 minutes before the chain does. A time based fallback is allowed only to label a payment "Confirmed", never "Finalized".
+- Practical rule shown to the owner: small payments (under the approval threshold) may be treated as done at Confirmed; payments at or above the threshold, and anything irreversible, wait for Finalized. The engine exposes `settlement: 'seen'|'confirmed'|'finalized'` on every receipt with the block numbers.
+- The live tester and daily runs wait for Confirmed, record the block, and finalize the report on the next run (or with `--finalize` later) so a run does not take 95 minutes.
+- Publish the measurement in docs/QDAY_FEEDBACK.md. It answers the question QDay's own guide says is unconfirmed.

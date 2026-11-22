@@ -64,3 +64,6 @@ Chain 44005, legacy transactions, shanghai build, deployer keystore `parapet-dep
 - Both transactions show Success on https://explorer-test.qday.info and `cast code` returns the runtime code.
 - Gas price 1 gwei, total paid 0.000216307 tQDAY. Deployer balance before: 25 tQDAY.
 - Not the Parapet contracts. Real deployment still pending.
+
+### Explorer verification (22 Nov 2026): WORKS
+`forge verify-contract <addr> contracts/script/SmokePing.sol:SmokePing --chain-id 44005 --verifier blockscout --verifier-url https://explorer-test.qday.info/api/ --compiler-version 0.8.26 --watch` returned `Pass - Verified` for SmokePing. The starter kit says verification does not work; it does, with the Blockscout verifier. Use the same command form for PayeeRegistry and AllowanceVault (add `--constructor-args $(cast abi-encode ...)` as needed). The bytecode match script stays as the backup proof.

@@ -12,3 +12,6 @@ Facts only. Each item says how we checked it. "Pending" means we have not measur
 | 6 | Explorer verification is documented by QDay as not working yet, which conflicts with the DoraHacks submission wording "verified source code". We publish a bytecode match proof instead | QDay starter kit docs; our own `forge verify-contract` attempt pending | 19 Nov 2026 |
 | 7 | Real gas price and gas used per action (pay, approve, revoke) | Pending: first deploy | |
 | 8 | Are ERC-4337 EntryPoint, bundler, paymaster or x402 facilitator live? | Not tested. The site lists them as coming soon. Parapet does not use them | |
+
+## Finding: explorer verification works (22 Nov 2026)
+Measured by the owner on chain 44005: `forge verify-contract ... --verifier blockscout --verifier-url https://explorer-test.qday.info/api/ --compiler-version 0.8.26 --watch` gave `Pass - Verified` for a Shanghai build compiled with Foundry 1.9.0. This contradicts the starter kit note that explorer verification is not working. Another builder reported the same in the hackathon chat. Suggest updating the kit.

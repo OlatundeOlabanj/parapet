@@ -10,8 +10,9 @@ Test network and test tokens only. QDay Aevum testnet, chain 44005. Built for th
 
 | Piece | State today | Evidence |
 |---|---|---|
-| `AllowanceVault`, `PayeeRegistry` | Built, tested locally on the Shanghai EVM. **Not deployed to chain 44005.** | 155 Foundry tests passed in Account 1's run (`acc1-LOG.md`); `docs/DEPLOYMENTS.md` says "NOT DEPLOYED YET" |
-| Engine, agent runner, merchant | Built, 151 tests pass against a fake chain. **Never run against the real RPC.** No one command start yet. | `cd engine && npm ci && npm test` |
+| `AllowanceVault`, `PayeeRegistry` | Built, tested locally on the Shanghai EVM. **Not deployed to chain 44005.** | 153 Foundry tests (the controller's run, `docs/SECURITY.md`; Account 3 did not run them); `docs/DEPLOYMENTS.md` says "NOT DEPLOYED YET" |
+| Engine, agent runner, merchant | Built, 186 tests pass against a fake chain. **Never run against the real RPC.** | `cd engine && npm ci && npm test` |
+| SDK (`sdk/`) | Built, 25 tests pass. Not used against a real chain. | `cd sdk && npm ci && npm test` |
 | Owner app, mock mode | Complete and tested. Every screen. Labelled "Demo data". | `cd web/tests && npm run browser` |
 | Owner app, live mode | Built. Only run against a fake node and a fake wallet, **not a real chain**. | `web/tests/results/t3-10-live.txt` |
 | Wallet connect | Tested with a fake wallet that records every call. No real wallet app tried. | `web/tests/results/t3-4-connect.txt` |
@@ -54,7 +55,7 @@ Test network and test tokens only. QDay Aevum testnet, chain 44005. Built for th
 
 **Tested.**
 - Frozen interface and parity: the browser ABI is compared with the two `.sol` files, every selector, event topic and indexed field (`web/tests/unit/abi.test.mjs`); the mock is compared with the enums, structs and events in the `.sol` files (`mock.test.mjs`).
-- Totals: **155** contract tests (Account 1's run, `acc1-LOG.md`, not rerun by Account 3), **151** engine, agent and merchant tests, **37** web unit tests, the document checks and **329** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
+- Totals: **153** contract tests (the controller's run, `docs/SECURITY.md`, not rerun by Account 3), **186** engine, agent and merchant tests, **25** sdk tests, **37** web unit tests, the document checks and **329** browser checks. Account 3 ran everything except the contract tests. Commands are in "Run the tests".
 - Chain facts: log paging against a node that rejects ranges above 1,000 blocks (`unit/live.test.mjs`); a lint test fails if `WebSocket`, `ws://` or `eth_subscribe` appears in `web/` (`unit/lint.test.mjs`); owner transactions are legacy type 0 sent after a dry run (`unit/live.test.mjs`, "owner writes").
 - Shanghai: `foundry.toml` sets `evm_version = "shanghai"`; `node tools/check-opcodes.mjs contracts/out` (after `forge build`) looks for Cancun opcodes. Results so far are in `docs/SECURITY.md`.
 
@@ -189,14 +190,17 @@ npx playwright install chromium     # once, downloads a browser
 npm test                            # expect: # pass 37, # fail 0, then # fail 0 for the document checks
 npm run browser                     # expect: ALL 10 SUITES PASSED (329 checks)
 
-# engine, agent runner and merchant (151 tests)
-cd ../../engine && npm ci && npm test      # expect: ℹ pass 151, ℹ fail 0
+# engine, agent runner and merchant (186 tests)
+cd ../../engine && npm ci && npm test      # expect: ℹ pass 186, ℹ fail 0
+
+# sdk (25 tests)
+cd ../sdk && npm ci && npm test            # expect: ℹ pass 25, ℹ fail 0
 
 # contracts (needs Foundry)
 bash contracts/install-deps.sh && forge test
 ```
 
-The contract suite (155 tests at the time of Account 1's last report) was **not run by Account 3**: Foundry is not installed in this build sandbox. Run `forge test` yourself and compare with `acc1-LOG.md`.
+The contract suite (153 tests in the controller's run) was **not run by Account 3**: Foundry is not installed in this build sandbox. Run `forge test` yourself and compare with `docs/SECURITY.md`.
 
 The browser suites check real behaviour, not only that a page loads: layout at 360, 768 and 1100 px, tap targets of at least 44 px, no console errors, light and dark theme, reduced motion, the exact wording of each confirmation, a hostile payee name shown as plain text, and that the UI's rule checks and the mock vault agree on the same inputs. Screenshots from the runs are in `web/screens/`.
 

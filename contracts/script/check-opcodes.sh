@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 grep -q '^evm_version = "shanghai"' foundry.toml || { echo "FAIL: foundry.toml evm_version is not shanghai"; exit 1; }
-forge build >/dev/null
+forge build --quiet
 echo "== deployed bytecode (tools/check-opcodes.mjs)"
 node tools/check-opcodes.mjs contracts/out
 echo "== creation bytecode and evmVersion metadata"

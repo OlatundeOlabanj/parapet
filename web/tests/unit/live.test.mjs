@@ -161,3 +161,23 @@ test('engine calls use the exact paths and bodies of engine/API.md, and failures
     assert.equal(await down.getNote('0xrid'), null, 'a missing engine means no reason sentence, not a crash');
   } finally { delete globalThis.Api; await c.close(); await new Promise(r => srv.close(r)); }
 });
+
+test('recentScanner reads newest first, at most 1,000 blocks per call, resumes, and ends at the deploy block with every event', async () => {
+  const { c, live, M, O } = await setup();
+  try {
+    c.S.block += 2500;
+    await M.submitPayment({ owner: O, payee: '0x' + '9'.repeat(40), amount: '10000', payeeName: 'x', reason: 'late' });
+    const sc = live.recentScanner(), pages = [];
+    for (let i = 0; i < 20; i++) { const r = await sc.next(); pages.push(r); if (r.done) break; }
+    assert.ok(pages.at(-1).done && pages.length >= 4, 'it took several pages');
+    assert.equal(pages[0].to, c.S.block, 'the first page ends at the tip');
+    assert.ok(pages.every(p => p.to - p.from + 1 <= 1000) && c.stats.rejectedRanges === 0);
+    for (let i = 1; i < pages.length - 1; i++) assert.equal(pages[i].to, pages[i - 1].from - 1, 'pages are contiguous going backwards');
+    assert.equal(pages.at(-1).from, 999000, 'the last page starts at the deploy block');
+    const all = pages.flatMap(p => p.events);
+    assert.ok(all.every((e, i) => i === 0 || all[i - 1].blockNumber > e.blockNumber || (all[i - 1].blockNumber === e.blockNumber && all[i - 1].logIndex >= e.logIndex)), 'newest first');
+    const want = (await M.getEvents(O)).filter(e => e.name !== 'PayeeRegistered');
+    assert.equal(all.length, want.length);
+    assert.deepEqual((await sc.next()), { events: [], done: true, tip: pages[0].tip, deploy: 999000 }, 'asking again after the end is harmless');
+  } finally { await c.close(); }
+});

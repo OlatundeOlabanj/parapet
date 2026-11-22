@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Proof page - Parapet</title>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/sentry.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<a class="skip" href="#view">Skip to content</a>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="index.html" aria-label="Parapet, open the app">
+      <svg class="logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="var(--amber)"/><circle cx="12" cy="12" r="3.5" fill="var(--ink)"/></svg>
+      <span>Parapet</span>
+    </a>
+    <div class="top-tools"><span id="demo-pill" class="pill" role="status" hidden>Demo data, not a proof</span><a class="chip" href="index.html">Open the app</a></div>
+  </div>
+</header>
+<main id="view" class="page" tabindex="-1">
+  <h1>Proof page</h1>
+  <p class="muted">Read only. No wallet needed. Everything below is read straight from the vault contract on the QDay testnet, over HTTPS.</p>
+  <div id="p" class="stack"></div>
+</main>
+<footer class="foot"><p>Test network and test tokens only.</p><p>Made by TJS Code</p></footer>
+<script src="config.js"></script>
+<script>window.__ethersFailed = false;</script>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"
+        integrity="sha384-6Zl0Pc8zjSz8KvmNeXRvUQgY4ryFb+BwDvKCmLYcBME0joAaru491tQgi9B7zsMM"
+        crossorigin="anonymous"
+        onerror="window.__ethersFailed=true"></script>
+<script src="js/sentry.js"></script>
+<script src="js/core.js"></script>
+<script src="js/mock.js"></script>
+<script src="js/abi.js"></script>
+<script src="js/live.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/store.js"></script>
+<script src="js/proof.js"></script>
+</body>
+</html>

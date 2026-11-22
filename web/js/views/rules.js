@@ -34,11 +34,22 @@
 
   function render(el) {
     el.innerHTML = '<h1>Rules</h1><p class="muted">Give an agent a small allowance and say who it may pay. The contract enforces every rule on this page.</p>' +
-      '<div class="stack"><section id="funds" class="card" aria-label="Vault funds"></section><section id="agent" class="card" aria-label="Agent rules"></section><section id="allow" class="card" aria-label="Payees the agent may pay"></section></div>';
-    var funds = el.querySelector('#funds'), agentBox = el.querySelector('#agent'), allow = el.querySelector('#allow');
+      '<div class="stack"><section id="worst" class="card" aria-label="Worst case if the agent key is stolen"></section><section id="funds" class="card" aria-label="Vault funds"></section><section id="agent" class="card" aria-label="Agent rules"></section><section id="allow" class="card" aria-label="Payees the agent may pay"></section></div>';
+    var worst = el.querySelector('#worst'), funds = el.querySelector('#funds'), agentBox = el.querySelector('#agent'), allow = el.querySelector('#allow');
     var sig = { funds: '', agent: '', allow: '' }, form = null, wallet = { balance: '0', allowance: '0' }, busy = false;
 
     function guard(p) { busy = true; return p.then(function (v) { busy = false; return v; }, function (e) { busy = false; throw e; }); }
+
+    /* ------------------------------------------------------------ worst case */
+    function paintWorst(snap) {
+      var a = snap.agent;
+      if (!a) { worst.hidden = true; return; }
+      worst.hidden = false;
+      var res = Core.blastRadius({ rules: a.rules, spentToday: a.spentToday, balance: snap.balance, now: nowSec(), revoked: a.revoked, allowedPayees: list.filter(function (p) { return p.allowed; }).length });
+      worst.innerHTML = '<h2>Worst case</h2><p id="worstline">' + UI.esc(Core.blastSentence(res)) + '</p>' + (res.why === 'ok' ? '<p class="small muted">The budget resets at 00:00 UTC. Until you revoke the key, that is the most it could move each day.</p>' : '') +
+        (a.revoked ? '' : '<button class="btn big-stop" type="button" id="wrevoke">Revoke agent</button>');
+      var b = worst.querySelector('#wrevoke'); if (b) b.onclick = function () { Store.revoke().then(function () { refresh(); }); };
+    }
 
     /* ------------------------------------------------------------ funds */
     function paintFunds(snap) {
@@ -176,8 +187,8 @@
       });
     }
     function paintAll(snap) {
-      if (!snap || !snap.owner) { funds.innerHTML = '<p>Connect your wallet to set up your vault.</p><a class="btn primary" href="#/connect">Connect wallet</a>'; agentBox.innerHTML = ''; allow.innerHTML = ''; sig = { funds: '', agent: '', allow: '' }; return; }
-      paintFunds(snap); paintAgent(snap); paintAllow(snap);
+      if (!snap || !snap.owner) { worst.hidden = true; funds.innerHTML = '<p>Connect your wallet to set up your vault.</p><a class="btn primary" href="#/connect">Connect wallet</a>'; agentBox.innerHTML = ''; allow.innerHTML = ''; sig = { funds: '', agent: '', allow: '' }; return; }
+      paintWorst(snap); paintFunds(snap); paintAgent(snap); paintAllow(snap);
     }
     if (Store.error) funds.innerHTML = '<p class="err">' + UI.esc(Store.error) + '</p>';
     refresh();

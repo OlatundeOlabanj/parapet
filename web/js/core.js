@@ -161,6 +161,33 @@
     return errs;
   }
 
+  /* ---------------------------------------------------------------- worst case if the agent key is stolen
+     The most a thief holding the agent key can move today. The vault lets a payment through only when the agent is
+     not revoked and not expired, the payee is on the approved list, the amount is at most the approval amount (a bigger
+     one waits for the owner and moves nothing), and today's remaining budget and the vault balance cover it. So the
+     total is the smaller of what is left of today's budget and the balance. A test plays the thief against the vault. */
+  function blastRadius(a) {
+    var r = a.rules, zero = function (why) { return { max: '0', why: why }; };
+    if (a.revoked) return zero('revoked');
+    if (BigInt(a.now) > BigInt(r.expiry)) return zero('expired');
+    if (!a.allowedPayees) return zero('no_payees');
+    if (BigInt(r.approvalThreshold) === 0n) return zero('every_payment_waits');
+    var left = BigInt(r.dailyBudget) - BigInt(a.spentToday); if (left < 0n) left = 0n;
+    var bal = BigInt(a.balance), max = left < bal ? left : bal;
+    return { max: max.toString(), why: max > 0n ? 'ok' : (left === 0n ? 'budget_used' : 'empty') };
+  }
+  var BLAST_WORDS = {
+    revoked: 'This agent key is revoked, so it cannot move anything.',
+    expired: 'This agent key has expired, so it cannot move anything.',
+    no_payees: 'No payee is approved, so a stolen key could not move anything.',
+    every_payment_waits: 'Every payment waits for your approval, so a stolen key could not move anything on its own.',
+    budget_used: "Today's budget is used up, so a stolen key could move nothing more today. It resets at 00:00 UTC.",
+    empty: 'The vault is empty, so there is nothing for a stolen key to move.'
+  };
+  function blastSentence(res) {
+    return res.why === 'ok' ? 'If this agent key is stolen, the most it can move today is ' + formatAmount(res.max) + ' tUSD8, only to approved payees, and you can revoke it in one tap.' : BLAST_WORDS[res.why];
+  }
+
   /* ---------------------------------------------------------------- enums and the ten plain messages (INTERFACES section 9) */
   var BLOCK_REASONS = ['None', 'AgentRevoked', 'AgentExpired', 'AmountZero', 'DuplicateKey', 'PayeeNotAllowed', 'PayeeNotRegistered', 'PayeeNameMismatch', 'ExceedsPerPaymentCap', 'ExceedsDailyBudget', 'InsufficientBalance'];
   var PAYMENT_STATUS = ['None', 'Executed', 'Pending', 'Rejected'];
@@ -220,7 +247,7 @@
     normalizeName: normalizeName, nameHash: nameHash, stripSuffix: stripSuffix, editDistance: editDistance,
     isCloseName: isCloseName, scriptsIn: scriptsIn, scriptOf: scriptOf, hasMixedScripts: hasMixedScripts, diffMarks: diffMarks, codepoints: codepoints,
     formatAmount: formatAmount, tusd: tusd, parseAmount: parseAmount, UINT128_MAX: UINT128_MAX.toString(),
-    validateRules: validateRules, BLOCK_REASONS: BLOCK_REASONS, PAYMENT_STATUS: PAYMENT_STATUS,
+    validateRules: validateRules, blastRadius: blastRadius, blastSentence: blastSentence, BLOCK_REASONS: BLOCK_REASONS, PAYMENT_STATUS: PAYMENT_STATUS,
     MESSAGES: MESSAGES, messageFor: messageFor,
     formatTime: formatTime, shortHex: shortHex, explorerTx: explorerTx, explorerAddr: explorerAddr, isAddress: isAddress, toChecksum: toChecksum, utcDay: utcDay
   };

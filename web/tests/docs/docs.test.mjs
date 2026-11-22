@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../../..');
@@ -96,4 +98,13 @@ test('the guided tour asks the five questions in docs/TESTER_QUESTIONS.md, word 
   assert.deepEqual(inTour, doc);
   assert.ok(/feedbackUrl:/.test(read('web/config.js')), 'config.js has a feedbackUrl for the owner to fill in');
   assert.ok(js.includes('cfg.feedbackUrl'), 'the tour reads it');
+});
+
+test('the README worst case sentence is what the code computes for the demo rules, and the key compromise note exists', () => {
+  const Core = require('../../js/core.js');
+  const res = Core.blastRadius({ rules: { dailyBudget: '1000000', perPaymentCap: '500000', approvalThreshold: '200000', expiry: '9999999999' }, spentToday: '0', balance: '1000000', now: 1795000000, revoked: false, allowedPayees: 1 });
+  assert.equal(res.max, '1000000');
+  assert.ok(readme.includes('"' + Core.blastSentence(res) + '"'), 'the README quotes the sentence the code produces');
+  const kc = read('docs/DEMO_KEY_COMPROMISE.md');
+  assert.ok(/owner key is stolen, nothing here helps/.test(kc) && /does not cover/i.test(kc) && /no claim about quantum/i.test(kc));
 });

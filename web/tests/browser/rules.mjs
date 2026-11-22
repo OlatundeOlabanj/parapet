@@ -135,6 +135,26 @@ for (const w of [360, 768, 1100]) {
   await ctx.close();
 }
 
+
+{ // worst case: computed from the live rules, and one tap to revoke
+  const { ctx, page } = await open();
+  await page.waitForSelector('#worstline');
+  const W = () => page.textContent('#worstline');
+  check('worst case line: the exact sentence, computed from the seeded rules and balance (2.20 tUSD8)', (await W()) === 'If this agent key is stolen, the most it can move today is 2.20 tUSD8, only to approved payees, and you can revoke it in one tap.', await W());
+  check('the revoke button is on the card and is big', (await page.locator('#worst #wrevoke').count()) === 1 && (await page.locator('#wrevoke').boundingBox()).height >= 56);
+  await set(page, 'daily', '1.00'); await set(page, 'cap', '0.50'); await set(page, 'thr', '0.20'); await page.click('#save'); await sheet(page).locator('[data-a=yes]').click();
+  await page.waitForFunction(() => document.getElementById('worstline').textContent.includes('0.20 tUSD8'));
+  check('change the rules and the number follows (1.00 budget, 0.80 spent: 0.20)', (await W()).includes('the most it can move today is 0.20 tUSD8'));
+  for (const payee of ['0x3333333333333333333333333333333333333333', '0x4444444444444444444444444444444444444444']) { await page.locator('[data-payee="' + payee + '"]').click(); await sheet(page).locator('[data-a=yes]').click(); await page.waitForFunction((p) => document.querySelector('[data-payee="' + p + '"]')?.dataset.to === 'on', payee); }
+  await page.waitForFunction(() => document.getElementById('worstline').textContent.includes('No payee is approved'));
+  check('with no approved payee the line says a stolen key moves nothing', (await W()).includes('No payee is approved, so a stolen key could not move anything.'));
+  await page.click('#wrevoke'); check('revoke from the worst case card opens the permanent sheet', (await sheet(page).textContent()).includes('Revoking is permanent.'));
+  await sheet(page).locator('[data-a=yes]').click(); await page.waitForFunction(() => document.getElementById('worstline').textContent.includes('revoked'));
+  check('after revoking the line says it can move nothing and the button is gone', (await W()).includes('This agent key is revoked, so it cannot move anything.') && (await page.locator('#wrevoke').count()) === 0);
+  await page.screenshot({ path: '../screens/rules-worst-case-360-light.png', fullPage: false });
+  await ctx.close();
+}
+
 for (const [w, scheme] of [[360, 'light'], [360, 'dark'], [1100, 'light']]) {
   const r = await open({ width: w, scheme });
   await r.page.screenshot({ path: `../screens/rules-${w}-${scheme}.png`, fullPage: true });

@@ -28,6 +28,7 @@ export class MockProvider {
     finalizedLag = null, // null: the finalized tag is unsupported. A number: finalized = head minus lag.
     blockTxLimit = 100,
     maxLogRange = 1000, // eth_getLogs fails above 1,000 blocks on Aevum
+    replacementBumpPercent = 10, // how much higher a same-nonce replacement must be. Geth asks for 10
   } = {}) {
     this.chainId = BigInt(chainId);
     this.baseFee = BigInt(baseFee);
@@ -38,6 +39,7 @@ export class MockProvider {
     this.finalizedLag = finalizedLag;
     this.blockTxLimit = blockTxLimit;
     this.maxLogRange = maxLogRange;
+    this.replacementBumpPercent = BigInt(replacementBumpPercent);
     this.blockTimes = new Map(); // block number -> unix seconds
     this.logRanges = []; // every getLogs range asked for, for assertions
     this.blockNumber = 100;
@@ -208,7 +210,8 @@ export class MockProvider {
       const oldTip = old.maxPriorityFeePerGas ?? old.gasPrice;
       const newMax = tx.maxFeePerGas ?? tx.gasPrice;
       const newTip = tx.maxPriorityFeePerGas ?? tx.gasPrice;
-      if (newMax * 100n < oldMax * 110n || newTip * 100n < oldTip * 110n) {
+      const need = 100n + this.replacementBumpPercent;
+      if (newMax * 100n < oldMax * need || newTip * 100n < oldTip * need) {
         throw rpcError('replacement transaction underpriced', 'REPLACEMENT_UNDERPRICED');
       }
       this.pool.delete(existingHash);

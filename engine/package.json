@@ -15,7 +15,8 @@
     "check:live": "node scripts/live-check.js",
     "probe": "node scripts/probe-chain.mjs",
     "test": "node --test --test-reporter=spec \"test/**/*.test.js\" \"../merchant/test/**/*.test.js\" \"../agent/test/**/*.test.js\"",
-    "refresh-sdk": "npm install"
+    "refresh-sdk": "node scripts/sync-sdk.mjs",
+    "pretest": "node scripts/sync-sdk.mjs"
   },
   "license": "MIT",
   "dependencies": {

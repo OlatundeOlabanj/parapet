@@ -52,6 +52,7 @@ export class TxEngine {
     this.chaos = chaos;
     this.nonces = new NonceManager({ rpc, address: this.agent, store });
     this.active = new Map(); // payment id -> promise
+    this.background = new Set(); // gap fillers
   }
 
   // ------------------------------------------------------------------ public api
@@ -68,6 +69,20 @@ export class TxEngine {
       const blocked = existing.state === 'confirmed' && existing.paymentStatus === 'Blocked';
       if (same && !(existing.state === 'failed')) {
         if (!TERMINAL.has(existing.state)) this._start(id);
+        return this.view(existing);
+      }
+      const liveAttempt = existing.state === 'failed' && same ? this._liveAttempt(existing) : null;
+      if (liveAttempt) {
+        // The failure was about reading the chain, and the transaction is still out there. Resume waiting for it
+        // instead of building a second one.
+        existing.previous = [...(existing.previous ?? []), { state: 'failed', error: existing.error ?? null, resumed: true }];
+        existing.error = null;
+        existing.errorCode = null;
+        existing.createdAt = this.clock.now(); // a fresh give-up clock
+        liveAttempt.broadcastAt = this.clock.now(); // and a fresh stuck clock, or it would count as stuck at once
+        this._setState(existing, liveAttempt.state);
+        this._save(existing);
+        this._start(id);
         return this.view(existing);
       }
       if (existing.state === 'failed' || (blocked && !same)) {
@@ -109,7 +124,7 @@ export class TxEngine {
 
   /** Waits until every running payment has settled. For tests and shutdown. */
   async idle() {
-    while (this.active.size > 0) await Promise.allSettled([...this.active.values()]);
+    while (this.active.size > 0 || this.background.size > 0) await Promise.allSettled([...this.active.values(), ...this.background]);
   }
 
   /** After a restart: resume every payment that is not confirmed or failed. */
@@ -121,7 +136,24 @@ export class TxEngine {
         n += 1;
       }
     }
+    await this._fillGapsAtStart();
     return n;
+  }
+
+  /** A crash can leave a hole in the nonce sequence below a live transaction. Fill any hole so that transaction is not stranded. */
+  async _fillGapsAtStart() {
+    try {
+      const live = new Set();
+      for (const r of this.store.all('payments')) {
+        if (r.agent !== this.agent) continue;
+        for (const a of r.attempts) if (LIVE.has(a.state)) live.add(a.nonce);
+      }
+      if (live.size === 0) return;
+      const pending = await this.rpc.getTransactionCount(this.agent, 'pending');
+      for (let n = pending; n < Math.max(...live); n += 1) if (!live.has(n)) this._fillGap(n);
+    } catch (e) {
+      this.log('gap check skipped', e?.message);
+    }
   }
 
   view(rec) {
@@ -225,6 +257,7 @@ export class TxEngine {
       rec.errorCode = 'engine_error';
     }
     this.log('payment failed', rec.recordId, rec.errorCode);
+    this._abandonSigned(rec);
     this._setState(rec, 'failed');
     this._save(rec);
   }
@@ -245,6 +278,16 @@ export class TxEngine {
   }
 
   async _drive(rec) {
+    // Crash after the transaction was mined but before it was final: finish from that receipt. Never build a new
+    // transaction for a payment that is already on chain (a Blocked payment leaves no vault receipt to find).
+    const last = rec.attempts[rec.attempts.length - 1];
+    if (last?.state === 'mined') {
+      const r = await this._retryRead(() => this.rpc.getTransactionReceipt(last.txHash));
+      if (r) return this._finalize(rec, last, r);
+      last.state = 'broadcast'; // the receipt is gone (a reorg): treat it as sent again and wait
+      last.broadcastAt = this.clock.now();
+      this._save(rec);
+    }
     let attempt = this._liveAttempt(rec);
     for (;;) {
       if (!attempt) {
@@ -256,7 +299,14 @@ export class TxEngine {
         if (await this._adoptIfOnChain(rec)) return;
       }
       if (attempt.state === 'signed') {
-        if ((await this._broadcast(rec, attempt)) === 'adopted') return;
+        try {
+          if ((await this._broadcast(rec, attempt)) === 'adopted') return;
+        } catch (e) {
+          // Our nonce is occupied by one of our own abandoned transactions: outbid it like any replacement.
+          if (!(/underpriced/i.test(String(e?.message)) || e?.code === 'REPLACEMENT_UNDERPRICED') || !this._firstAtNonce(rec, attempt)) throw e;
+          attempt = await this._replace(rec, attempt);
+          if (attempt === 'adopted') return;
+        }
       }
       const out = await this._waitForMining(rec, attempt);
       if (out.mined) {
@@ -328,7 +378,7 @@ export class TxEngine {
   }
 
   async _fees() {
-    const fd = await this.rpc.getFeeData();
+    const fd = await this._retryRead(() => this.rpc.getFeeData());
     if (this.opts.txType === 'eip1559' && fd.maxFeePerGas != null && fd.maxPriorityFeePerGas != null) {
       return { type: 2, maxFeePerGas: BigInt(fd.maxFeePerGas), maxPriorityFeePerGas: BigInt(fd.maxPriorityFeePerGas) };
     }
@@ -343,7 +393,7 @@ export class TxEngine {
     const data = this.vault.encodePay(rec);
     let est;
     try {
-      est = await this.rpc.estimateGas({ from: this.agent, to: this.vault.address, data });
+      est = await this._retryRead(() => this.rpc.estimateGas({ from: this.agent, to: this.vault.address, data }));
     } catch (e) {
       if (isRevertError(e)) {
         const why = e.revert?.name ?? 'revert';
@@ -361,8 +411,59 @@ export class TxEngine {
   async _newAttempt(rec) {
     const gasLimit = await this._gasLimit(rec);
     const fees = await this._fees();
-    const nonce = await this.nonces.reserve();
-    return this._sign(rec, nonce, fees, gasLimit);
+    const nonce = await this._retryRead(() => this.nonces.reserve());
+    try {
+      return await this._sign(rec, nonce, fees, gasLimit);
+    } catch (e) {
+      // Nothing was signed or sent, so the nonce is free again. Without this a signing failure leaves a hole in the nonce sequence.
+      this._releaseNonce(rec, nonce);
+      throw e;
+    }
+  }
+
+  /**
+   * A nonce whose transaction was refused and never entered the pool. If a later nonce is already live the sequence
+   * has a hole that would strand it, so the hole is filled with a zero value self transfer. Otherwise the nonce is
+   * simply handed to the next payment.
+   */
+  _releaseNonce(rec, nonce) {
+    this.nonces.release(nonce);
+    if ([...this.nonces.used()].some((n) => n > nonce)) this._fillGap(nonce);
+  }
+
+  /** Best effort. Tracked so idle() waits for it. If it fails the later payment is eventually reported as stuck, never lost silently. */
+  _fillGap(nonce, floorFee = 0n) {
+    this.nonces.hold(nonce); // out of circulation until the filler has been sent
+    const p = (async () => {
+      try {
+        const f = await this._fees();
+        const up = (x) => ceilPercent(x > floorFee ? x : floorFee, 125);
+        const tx = { chainId: this.chainId, nonce, to: this.agent, value: 0n, data: '0x', gasLimit: 21_000n };
+        if (f.type === 2) Object.assign(tx, { type: 2, maxFeePerGas: up(f.maxFeePerGas), maxPriorityFeePerGas: up(f.maxPriorityFeePerGas) });
+        else Object.assign(tx, { type: 0, gasPrice: up(f.gasPrice) });
+        await this.rpc.broadcast(await this.wallet.signTransaction(tx));
+        this.log('filled nonce', nonce);
+      } catch (e) {
+        this.log('could not fill nonce', nonce, e?.message);
+      } finally {
+        this.nonces.release(nonce);
+      }
+    })().finally(() => this.background.delete(p));
+    this.background.add(p);
+  }
+
+  /**
+   * The payment is being failed while a signed transaction may or may not have reached the node. The nonce is cancelled
+   * with a self transfer at a fee 25 percent above that transaction's, so it replaces the transaction if it is in the pool
+   * and fills the hole if it is not. Either way the failed payment cannot surprise anyone later. If it was already mined,
+   * the cancel is refused as nonce too low, and resubmitting the payment finds it on chain.
+   */
+  _abandonSigned(rec) {
+    for (const a of rec.attempts) {
+      if (a.state !== 'signed') continue;
+      a.state = 'abandoned';
+      this._fillGap(a.nonce, BigInt(a.maxFeePerGas));
+    }
   }
 
   /** Signs and stores the transaction. The store write happens before any broadcast. */
@@ -389,6 +490,7 @@ export class TxEngine {
     rec.attempts.push(attempt);
     this._setState(rec, 'signed');
     this._save(rec);
+    this.nonces.settle(nonce);
     return attempt;
   }
 
@@ -421,12 +523,15 @@ export class TxEngine {
             this._save(rec);
             return 'sent';
           }
+          for (const a of rec.attempts) if (a.nonce === attempt.nonce && LIVE.has(a.state)) a.state = 'failed'; // the nonce is spent by someone else
+          this._save(rec);
           throw new AppError('nonce_conflict', 'Another transaction used this nonce. The payment was not sent. Submit it again.');
         }
         if (/insufficient funds/i.test(msg) || e?.code === 'INSUFFICIENT_FUNDS') {
+          const first = this._firstAtNonce(rec, attempt);
           attempt.state = 'failed';
           this._save(rec);
-          this.nonces.release(attempt.nonce);
+          if (first) this._releaseNonce(rec, attempt.nonce); // a replacement must NOT free the nonce, the original is still live
           throw new AppError('insufficient_gas', 'The agent key has no tQDAY to pay for gas. Nothing was sent. Fund the agent address from the faucet.');
         }
         if (/underpriced/i.test(msg) || e?.code === 'REPLACEMENT_UNDERPRICED') throw e;
@@ -445,7 +550,12 @@ export class TxEngine {
             'The RPC could not be reached. The payment may or may not have been sent. Look it up by its receipt id before trying again.',
           );
         }
-        throw e;
+        // Anything else is a definitive refusal by the node (bad gas, wrong chain, size). It never entered the pool.
+        const first = this._firstAtNonce(rec, attempt);
+        attempt.state = 'failed';
+        this._save(rec);
+        if (first) this._releaseNonce(rec, attempt.nonce);
+        throw new AppError('rejected_by_node', `The node refused the transaction (${msg.replace(/\s+/g, ' ').slice(0, 120)}). Nothing was sent.`);
       }
     }
     attempt.state = 'broadcast';
@@ -458,7 +568,7 @@ export class TxEngine {
   async _anyMined(rec) {
     for (const a of [...rec.attempts].reverse()) {
       if (a.state === 'failed') continue;
-      const r = await this.rpc.getTransactionReceipt(a.txHash);
+      const r = await this._retryRead(() => this.rpc.getTransactionReceipt(a.txHash));
       if (r) return a;
     }
     return null;
@@ -527,6 +637,12 @@ export class TxEngine {
         }
         return next;
       } catch (e) {
+        if (e instanceof AppError && (e.code === 'insufficient_gas' || e.code === 'rejected_by_node')) {
+          // The higher fee transaction could not be sent. The original is still live at this nonce, so keep waiting for it.
+          prev.broadcastAt = this.clock.now();
+          this._save(rec);
+          return prev;
+        }
         const underpriced = /underpriced/i.test(String(e?.message)) || e?.code === 'REPLACEMENT_UNDERPRICED';
         if (!underpriced) throw e;
         next.state = 'failed';

@@ -97,3 +97,5 @@ Everything is an environment variable name, listed with comments in `.env.exampl
 ```
 npm test
 ```
+
+`npm test` first runs `scripts/sync-sdk.mjs`, because the engine installs `../sdk` as a copy and npm does **not** refresh that copy when `sdk/` changes (not even with `npm install --force`). To refresh by hand: `npm run refresh-sdk`. Every failure path of the payment state machine and the test that covers it: `STATE_MACHINE.md`.

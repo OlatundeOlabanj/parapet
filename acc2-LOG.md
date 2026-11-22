@@ -148,3 +148,12 @@ All of T2.1 to T2.14 are done on mocks. Nothing has run against the real testnet
 - Found in my own work: a patch script duplicated half of `tx-engine.js` (later definitions silently overrode earlier ones, tests still passed). Repaired and checked for duplicate methods.
 - Found in my own work: `npm install` does NOT refresh the engine's copy of the SDK (install-links). My T2.12 note was wrong. `scripts/sync-sdk.mjs` now runs before every `npm test`.
 - Suite: 227 of 227 (three runs).
+
+## T2.16 RPC retry on reset, explorer-first log reader (INTERFACES 1.5)
+
+- `sdk/src/retry.js`: `retry`, `isTransientError`, `retryingProvider`. Bounded (4 tries), backoff 250, 500, 1000 ms with jitter, reads only, sends never retried. `previewPay`, `getReceipt`, `waitForReceipt` use it by default.
+- Measured: with real ethers and Node sockets a retry after 10 or 50 ms does NOT recover from a reset, 250 ms does. The default base is 250 ms for that reason.
+- `engine/src/rpc.js`: the same retry inside the wrapper, before the second endpoint is tried. `RPC_RETRY_ATTEMPTS` (default 4, 1 = off), `RPC_RETRY_BASE_MS`. Probe script retries too and reports the count.
+- `sdk/src/log-reader.js` (`LogReader`): explorer first for history, newest `EXPLORER_FILL_BLOCKS` (default 50) over RPC, RPC chunks of at most 1,000 blocks as fallback, paging by block with de-duplication, a dense single block read over RPC, filters re-checked client side. Used by `/api/payments`, `/api/proof` and the registry index. `EXPLORER_LOGS=on|off`.
+- Not verified live: the real explorer's response shape and lag. Nothing here reached a real node or explorer.
+- Suites: engine 239 of 239, SDK 57 of 57.

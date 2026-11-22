@@ -209,7 +209,7 @@ test('RPC unreachable: fatal, exit code semantics, a plain report, and nothing i
   const down = async () => {
     throw Object.assign(new Error('fetch failed'), { code: 'ENOTFOUND' });
   };
-  const r = await runProbe({ rpcUrl: 'https://rpc-test.example/KEY', tokenAddress: TOKEN, samples: 3, sleep: async () => {}, fetchImpl: down });
+  const r = await runProbe({ rpcUrl: 'https://rpc-test.example/KEY', tokenAddress: TOKEN, samples: 3, sleep: async () => {}, fetchImpl: down, retryOpts: { attempts: 3, sleep: async () => {} } });
   assert.equal(r.fatal, true);
   assert.deepEqual(r.methodsUsed, ['eth_chainId']);
   assert.equal(r.tags, undefined, 'no finality numbers were made up');
@@ -221,7 +221,7 @@ test('RPC unreachable: fatal, exit code semantics, a plain report, and nothing i
 
 test('a node that never answers is cut off by the timeout', async () => {
   const never = (_u, init) => new Promise((_res, rej) => init.signal.addEventListener('abort', () => rej(new Error('aborted'))));
-  const r = await runProbe({ rpcUrl: 'https://slow.example', tokenAddress: null, samples: 1, timeoutMs: 30, fetchImpl: never, sleep: async () => {} });
+  const r = await runProbe({ rpcUrl: 'https://slow.example', tokenAddress: null, samples: 1, timeoutMs: 30, fetchImpl: never, sleep: async () => {}, retryOpts: { attempts: 1 } });
   assert.equal(r.fatal, true);
   assert.match(r.chainId.error, /no answer within 30 ms/);
 });
@@ -283,4 +283,18 @@ test('command line: bad arguments exit 2 and write nothing', async () => {
   const code = await new Promise((resolve) => execFile('node', [SCRIPT, '--samples', '0', '--out', out], (err) => resolve(err ? err.code : 0)));
   assert.equal(code, 2);
   assert.ok(!existsSync(out));
+});
+
+test('a connection reset during the probe is retried, counted, and reported, not treated as an outage', async () => {
+  const node = fakeNode();
+  let resets = 3;
+  const flaky = async (u, init) => {
+    if (resets-- > 0) throw Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
+    return node.fetchImpl(u, init);
+  };
+  const r = await probe(node, { fetchImpl: flaky, retryOpts: { attempts: 4, sleep: async () => {}, random: () => 0.5 } });
+  assert.equal(r.fatal, false);
+  assert.equal(r.connectionRetries, 3);
+  assert.equal(r.latest.number, 5000);
+  assert.match(renderText(r), /Connection resets retried: 3/);
 });

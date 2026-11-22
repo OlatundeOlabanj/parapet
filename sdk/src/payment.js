@@ -6,6 +6,10 @@ import { BLOCK_REASON, PAYMENT_STATUS, VAULT_ABI } from './abi.js';
 import { asBytes32, idempotencyKeyFor, reasonHash as hashReason, receiptIdFor } from './keys.js';
 import { nameHash } from './names.js';
 import { explainBlock } from './explain.js';
+import { retry } from './retry.js';
+
+/** Reads retry on a connection reset (bounded, with backoff). `false` turns it off. Sends are never retried. */
+const readRetry = (fn, opts) => (opts === false ? fn() : retry(fn, opts ?? {}));
 
 const iface = new Interface(VAULT_ABI);
 const MAX_U128 = (1n << 128n) - 1n;
@@ -138,15 +142,15 @@ export function receiptIdOf(chainId, vault, payment) {
 
 /**
  * Asks the vault what it would do, without sending anything. Costs no gas.
- * @param {{provider: {call: Function}, vault: string, agent: string, payment: Payment}} o
+ * @param {{provider: {call: Function}, vault: string, agent: string, payment: Payment, retry?: object|false}} o `retry` is passed to {@link retry}
  * @returns {Promise<Preview>}
  * @throws {ParapetError} `agent_not_set_up` when `agent` is not an agent of the owner
  */
-export async function previewPay({ provider, vault, agent, payment }) {
+export async function previewPay({ provider, vault, agent, payment, retry: retryOpts }) {
   let out;
   try {
     const data = iface.encodeFunctionData('previewPay', [getAddress(agent), toRequest(payment)]);
-    out = iface.decodeFunctionResult('previewPay', await provider.call({ to: getAddress(vault), data }));
+    out = iface.decodeFunctionResult('previewPay', await readRetry(() => provider.call({ to: getAddress(vault), data }), retryOpts));
   } catch (e) {
     if (String(e?.code) === 'CALL_EXCEPTION') {
       throw new ParapetError('agent_not_set_up', 'The owner has not set up this agent key, so it cannot pay. Set it up first.');
@@ -194,13 +198,13 @@ export async function pay({ signer, vault, chainId, payment, overrides = {} }) {
  * @returns {Promise<Outcome>}
  * @throws {ParapetError} `timeout`, `tx_reverted`, `no_payment_event`, `state_mismatch`
  */
-export async function waitForReceipt({ provider, vault, chainId, txHash, payment, timeoutMs = 120_000, pollMs = 2000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export async function waitForReceipt({ provider, vault, chainId, txHash, payment, timeoutMs = 120_000, pollMs = 2000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), retry: retryOpts }) {
   const vaultAddr = getAddress(vault);
   const receiptId = receiptIdOf(chainId, vaultAddr, payment);
   const started = Date.now();
   let tr = null;
   for (;;) {
-    tr = await provider.getTransactionReceipt(txHash);
+    tr = await readRetry(() => provider.getTransactionReceipt(txHash), retryOpts);
     if (tr) break;
     if (Date.now() - started > timeoutMs) {
       throw new ParapetError('timeout', 'The transaction was not mined in time. It may still arrive. Look it up by its receipt id before sending again.');
@@ -226,7 +230,7 @@ export async function waitForReceipt({ provider, vault, chainId, txHash, payment
   }
   if (!outcome) throw new ParapetError('no_payment_event', 'The transaction was mined but the vault emitted no payment event for this payment.');
   if (outcome.outcome !== 'Blocked') {
-    const onChain = await getReceipt({ provider, vault: vaultAddr, receiptId });
+    const onChain = await getReceipt({ provider, vault: vaultAddr, receiptId, retry: retryOpts });
     if (onChain.status !== outcome.outcome) throw new ParapetError('state_mismatch', `The event says ${outcome.outcome} but the vault receipt says ${onChain.status}.`);
   }
   return {
@@ -240,11 +244,11 @@ export async function waitForReceipt({ provider, vault, chainId, txHash, payment
 
 /**
  * Reads a receipt from the vault by id.
- * @param {{provider: {call: Function}, vault: string, receiptId: string}} o
+ * @param {{provider: {call: Function}, vault: string, receiptId: string, retry?: object|false}} o
  * @returns {Promise<{status: 'None'|'Executed'|'Pending'|'Rejected', owner: string, payee: string, amount: bigint, invoiceId: string, reasonHash: string, payeeNameHash: string}>}
  */
-export async function getReceipt({ provider, vault, receiptId }) {
+export async function getReceipt({ provider, vault, receiptId, retry: retryOpts }) {
   const data = iface.encodeFunctionData('getReceipt', [receiptId]);
-  const [r] = iface.decodeFunctionResult('getReceipt', await provider.call({ to: getAddress(vault), data }));
+  const [r] = iface.decodeFunctionResult('getReceipt', await readRetry(() => provider.call({ to: getAddress(vault), data }), retryOpts));
   return { status: PAYMENT_STATUS[Number(r.status)], owner: r.owner, payee: r.payee, amount: r.amount, invoiceId: r.invoiceId, reasonHash: r.reasonHash, payeeNameHash: r.payeeNameHash };
 }

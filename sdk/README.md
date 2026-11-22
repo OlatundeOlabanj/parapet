@@ -61,6 +61,12 @@ All amounts are whole base units as strings or bigints (tUSD8 has 6 decimals, `"
 | `VAULT_ABI`, `REGISTRY_ABI`, `BLOCK_REASON`, `PAYMENT_STATUS` | ABIs and enum names, checked against the Solidity interface files by the tests. |
 | `parapet-sdk/mock` | `MockProvider`, `MockVault`, `MockRegistry`: a simulated chain for tests and demos. Not a chain. |
 
+## Retries and reading logs
+
+- `previewPay`, `getReceipt` and `waitForReceipt` retry a connection reset on their reads (up to 4 tries, backoff 250, 500, 1000 ms). Pass `retry: false` to turn it off or `retry: {attempts, baseMs, sleep}` to tune it. **`pay` is never retried**: a cut-off send is ambiguous, and a blind second send is a second transaction. Reuse the idempotency key instead.
+- `retryingProvider(provider)` wraps any ethers provider so every read retries and sends pass through untouched. `retry(fn, opts)` and `isTransientError(e)` are exported.
+- `new LogReader({rpc, explorerUrl})` reads long log histories from the explorer first, the newest blocks over RPC, and falls back to RPC in chunks of at most 1,000 blocks. See `engine/API.md` for the exact rules.
+
 ## One key per logical payment
 
 The idempotency key is how the vault refuses to pay twice. Keep the key from `buildPayment` and reuse it if you retry. If you build a payment again without a key you have made a **new** payment. For crash safety, gas replacement and "exactly once" across restarts, use the Parapet engine (`engine/`), which is built on this package.

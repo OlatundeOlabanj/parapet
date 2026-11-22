@@ -2,10 +2,13 @@
 // PayeeRegistered and PayeeTransferred events, read in chunks of at most 1,000 blocks.
 import { Interface, getAddress } from 'ethers';
 import { PAYEE_STATUS, REGISTRY_ABI } from './abi.js';
-import { pagedLogs, sortLogs } from './logs.js';
+import { LogReader } from 'parapet-sdk';
+import { sortLogs } from './logs.js';
 
 export class RegistryClient {
-  constructor({ address, rpc, fromBlock = 0 }) {
+  constructor({ address, rpc, fromBlock = 0, logReader = null }) {
+    this.logReader = logReader ?? new LogReader({ rpc, retry: { attempts: 1 } }); // RPC only unless an explorer first reader is given
+    this.lastRead = null;
     this.address = getAddress(address);
     this.rpc = rpc;
     this.fromBlock = Number(fromBlock);
@@ -46,7 +49,8 @@ export class RegistryClient {
     const head = await this.rpc.getBlockNumber();
     const from = this.scanned === null ? this.fromBlock : this.scanned + 1;
     if (from > head) return;
-    const logs = sortLogs(await pagedLogs(this.rpc, { address: this.address, topics: [this.topics] }, { fromBlock: from, toBlock: head }));
+    this.lastRead = await this.logReader.read({ address: this.address, topics: [this.topics], fromBlock: from, toBlock: head });
+    const logs = sortLogs(this.lastRead.logs);
     for (const l of logs) {
       const p = this.iface.parseLog({ topics: [...l.topics], data: l.data });
       if (!p) continue;

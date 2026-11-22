@@ -1,44 +1,42 @@
-> ON HOLD (21 Nov): the violet brand colours and the Sentry re-skin below are rejected by the owner. Builders keep the existing ink, stone and amber theme until the controller publishes a new palette (blacks, greys and one accent, no purple). Do not apply sections 2 and "Sentry re-skin" changes yet.
-
 # Parapet design spec (owner: controller, builder: Account 3)
 
 Goal: a calm, minimal, phone-first interface that feels like a bank's control room, not a crypto demo. One original character, a few honest animations, plain words. Reference files: `docs/design/sentry-reference.html` (open it, copy the SVG and CSS patterns, do not restyle the character).
 
-## 1. Principles (research summary)
+## 1. Direction: "Ledger room"
 
-- Calm beats flashy. Finance interfaces earn trust with restrained colour, readable type and clear hierarchy. Too many animations and too-bright colours cost trust.
-- Motion must mean something. A mascot or animation is only allowed when it reflects a real event (API response, contract result, user action). No looping decoration.
-- Agent interfaces build trust by showing: what the agent is about to do, why, what it may not do, and an instant stop. Every payment shows the rule that allowed or blocked it.
-- Human approval must be quick on a phone: one thumb, large targets, the effect stated in tUSD8 before the button is pressed.
-- Do not look templated: no glow behind UI, no glass blur on cards, no emoji, no stock 3D, no gradient hero or gradient buttons, no icon library mix. Depth and gloss are allowed only on the two brand objects (the app icon and the Sentry). Everything else is flat, with real spacing, one typeface and two accents (violet for brand surfaces, amber for the action and the coin).
+A quiet, dark, dense control room for money, designed from the product and not from a template. Research (Linear, Vercel Geist, Mercury, Stripe dashboards, and published lists of AI design tells) agrees on the same things: neutral palettes with one accent, hairline borders instead of shadows, tabular numbers, one or two typefaces chosen on purpose, and depth that means something.
 
-## 2. Tokens (supersedes TASKS.md colour line)
+What makes Parapet look like itself and not like a template:
 
-| Token | Light | Dark | Use |
+- **The ledger row.** Every payment, everywhere, is one row in the same shape: a small rule mark on the left (which rule decided), one plain sentence in the middle ("Blocked: payee is not on the list"), amount in mono on the right, time under it. Rows, not cards. Tables for tables.
+- **The wall meter.** The daily budget is a thin bar with merlon shaped notches at 25 percent steps (the parapet), filled in neutral, the remaining part outlined. This is the only decorative shape in the app and it is also data.
+- **The checkpoint line.** A transaction is a 2 px line with five dots (created, signed, broadcast, mined, confirmed). The current dot is amber. Nothing else animates.
+- **Mono where it is data.** Addresses, hashes, amounts and receipt ids are set in a monospaced face with tabular numbers, middle truncated (`0x27f1…35A7`) with a copy control. Lookalike addresses in the Payee Shield are shown stacked with the differing characters marked.
+- **The Sentry only on events** (section 4). The app is otherwise typographic.
+
+Anti-slop rules (checked by a test, section 8): no gradient anywhere in UI chrome, no gradient text, no backdrop blur, no glow, no box shadow except on one popover or sheet layer, no cards inside cards, no icon on every link, no pill badges for decoration, no centred hero with two buttons and a logo row, no count-up numbers, no fade and slide on every section, no bounce easing, no emoji, no purple or blue-violet hue anywhere, no invented numbers or placeholder copy. Buttons say what they do ("Approve 0.50 tUSD8").
+
+## 2. Tokens (supersedes earlier versions; blacks and greys plus one accent)
+
+Dark is the default theme. Light is supported and is a true counterpart, not an inversion.
+
+| Token | Dark | Light | Use |
 | --- | --- | --- | --- |
-| `--stone` | #F5F2EB | #0F0C22 | page background |
-| `--surface` | #FFFFFF | #181435 | cards, sheets |
-| `--ink` | #16122E | #F1EEF8 | text |
-| `--ink-2` | #5A5575 | #A9A3C9 | secondary text |
-| `--line` | #DAD5C8 | #2D2756 | 1px borders |
-| `--brand` | #5B3FE0 | #9B7BFF | brand surfaces: header band, links, selected tab, progress line |
-| `--brand-deep` | #2A1B8F | #2A1B8F | the wall in the Sentry, large brand fills |
-| `--amber` | #FFB020 | #FFB020 | the one action colour: primary button, coin, focus ring, "checking" |
-| `--ok` | #2A7253 | #5CB890 | status dot and text for paid only |
-| `--stop` | #B8401F | #E8734F | status dot and text for blocked or revoked only |
+| `--bg` | #0B0B0C | #F4F4F1 | page |
+| `--surface-1` | #111113 | #FBFBF9 | panels, rows hover |
+| `--surface-2` | #18181B | #FFFFFF | raised panels, inputs |
+| `--surface-3` | #202024 | #ECECE8 | selected row, pressed |
+| `--line` | #26262A | #DEDEDA | 1 px hairlines |
+| `--line-strong` | #36363C | #C6C6C0 | input borders, dividers that matter |
+| `--text` | #EDEDEA | #0D0D0E | primary text |
+| `--text-2` | #A3A3A0 | #55554F | secondary text |
+| `--text-3` | #74746F | #7C7C76 | tertiary, timestamps (large or non text use only if contrast fails) |
+| `--accent` | #FFB020 | #D98A00 | signal: the coin, "Checking", the current dot, focus ring, active tab underline |
+| `--on-accent` | #0B0B0C | #0B0B0C | text on an accent fill |
+| `--ok` | #4FB286 | #1F7A55 | Paid dot and word only |
+| `--stop` | #E5654F | #B8401F | Blocked or Revoked dot and word only |
 
-Brand violet comes from the app icon (`docs/brand/parapet-icon.svg`: #9B7BFF, #5B3FE0, #2A1B8F). Use `--brand` as text only if contrast against its background is at least 4.5:1 (measure it, #5B3FE0 on #F5F2EB and #9B7BFF on #0F0C22 must pass). Body text stays ink on stone. Buttons: primary is amber fill with ink text, secondary is a 1px `--brand` outline. Cards are `--surface` with a 1px line, no shadow.
-
-`--ok` and `--stop` appear only as a small dot or the status word, never as a card fill. Every status is a word first. Contrast: body text 4.5:1 minimum, check both themes. Amber text on stone fails contrast, so amber is a fill or ring, text on amber is ink.
-
-## 3. Type, space, shape
-
-- One family: system UI stack (`system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`). Numbers use `font-variant-numeric: tabular-nums`. No web font download.
-- Scale: 14, 16, 20, 28, 40. Weights 400 and 600 only. Big number (balance, today's spend) at 40.
-- Spacing grid 4 px, section gap 24, page gutter 16. Max content width 520 px on phone and tablet, 960 px on desktop.
-- Radius 12 for controls and cards, 999 for pills. 1px borders, no shadows.
-- Tap targets at least 44 px. Visible focus ring on every control: 2 px amber ring, 2 px offset, plus a 1 px ink outer edge in the light theme so it reaches 3:1 (amended v1.2 after Account 3 measured 1.52:1).
-- Responsive: design at 360 px first, then 768, then 1100. Nothing scrolls sideways at any width. Desktop adds a two-column layout (status left, queue and receipts right), nothing else changes.
+Rules: the primary button is neutral and inverse (fill `--text`, label `--bg`), the secondary is a 1 px `--line-strong` outline, the destructive action (Revoke, Reject) is an outline with the `--stop` word. Amber is never a large fill and never a button background except the single "Approve" in the approval queue, where it is allowed. Status colours are a dot and a word, never a card fill. Surface steps replace shadows: a raised thing is one step lighter in dark and one step whiter in light. Verify every text pair at 4.5:1 and every non-text control edge and the focus ring at 3:1 in both themes; fix the token, never the test.
 
 ## 4. The character: the Sentry
 
@@ -61,7 +59,7 @@ Simulated events (chaos switch) show the sentry plus the label "Simulated".
 ## 5. Motion
 
 - Easing `cubic-bezier(.2,.7,.2,1)`, durations 150 to 300 ms for UI, up to 600 ms for the sentry.
-- Allowed: state change of the sentry, list item entering (fade and 8 px rise, 200 ms), progress of a transaction (a thin 2 px line that fills through created, signed, broadcast, mined, confirmed), number change on the balance (counts up over 400 ms), button press scale .98.
+- Allowed: state change of the sentry, a row that arrives because a real event happened (fade only, 160 ms, never on first page load and never on scroll), progress of a transaction (a thin 2 px line that fills through created, signed, broadcast, mined, confirmed), the wall meter filling to its new value (200 ms), button press scale .98. A changed number is simply replaced; no count up.
 - Not allowed: parallax, scroll-jacking, auto-playing loops other than the idle sentry, confetti, shaking, glow pulses.
 - Transaction timeline is the key motion: five dots on a line, the active dot amber, completed dots ink, failed dot `--stop` with its word. A replaced transaction shows "Replaced, faster fee" in plain words.
 
@@ -87,12 +85,14 @@ Plain HTML, CSS, JS. Copy the sentry SVG into one shared sprite or inline templa
 
 Character not trademark checked beyond common sense. Colour contrast values above are targets, Account 3 must measure and report. Animations are checked only in headless Chromium so far.
 
-## Brand mark (21 Nov, v3, final)
+## Brand mark (22 Nov, v4 graphite, final)
 
-Files in `docs/brand/`: `parapet-icon.svg` (primary app icon, violet), `favicon.svg` (simplified for 16 and 32 px), `parapet-mark.svg` (one colour mark for headers, uses currentColor), PNG exports (`icon-512.png`, `icon-192.png`, `apple-touch-icon.png`, `favicon-32.png`, `favicon-16.png`), and `alt/` with teal and ember colourways that are NOT used.
+Files in `docs/brand/`: `parapet-icon.svg` (primary app icon), `favicon.svg` (simplified for 16 and 32 px), `parapet-mark.svg` (one colour mark for headers, uses currentColor), PNG exports (`icon-512.png`, `icon-192.png`, `apple-touch-icon.png`, `favicon-32.png`, `favicon-16.png`).
 
-The mark is the Sentry: a glossy cream helmet with a dark glass visor and one amber coin eye, standing behind two merlons of a violet wall, with a small flag. It is original work, not derived from any other icon or character. Rules: never recolour, never add text inside the icon, keep clear space of one eye width, below 48 px use `favicon.svg`.
+The mark is the Sentry in graphite: a pale grey helmet with a near black glass visor and one amber coin eye, standing behind two merlons of a dark grey wall, with a small amber flag. Depth and gloss are allowed on the icon and the in-app Sentry only. It is original work, not derived from any other icon or character. Rules: never recolour, never add text inside the icon, keep clear space of one eye width, below 48 px use `favicon.svg`. The violet and teal versions were rejected and removed.
 
-## Sentry re-skin (T3.20)
+## 8. Sentry skin and the anti-slop test (T3.20)
 
-The in-app Sentry takes the icon's look so the brand is one thing: helmet cream (#F4F0FF to #D9D2F5), visor #140E3A with a thin light rim, coin amber with one highlight, wall `--brand-deep` with a lit top edge in #B9A8FF. Soft shading is allowed on the Sentry only (one highlight on the helmet, one shade on the right side, one drop shadow under the wall). The state machine and the CSS-only animation rules in section 4 do not change. Keep the SVG under 6 KB and keep `prefers-reduced-motion` working.
+The in-app Sentry takes the icon's look: helmet #EEEEEA to #A9A9A4, visor #070708 to #1D1D21 with a thin light rim, coin amber with one highlight, wall #45454B to #1C1C1F with a lit top edge #9A9AA2, one soft drop shadow under the wall. State machine and CSS-only motion rules in section 4 do not change. Keep the SVG under 6 KB and keep `prefers-reduced-motion` working.
+
+`web/tests/unit/design-lint.test.mjs` must fail the build when, in `web/css`, `web/js` or any page except the Sentry and icon SVG files: a gradient function appears, `backdrop-filter` appears, `box-shadow` appears outside the popover and sheet selectors, a colour with hue between 245 and 330 degrees is used, the words `bounce` or `elastic` appear in an easing, a count up helper appears, an `<img>` or text uses an emoji, or a pill radius above 12 px is used outside the status dot. It also checks that every colour in the CSS is a token reference or one of the tokens in section 2.

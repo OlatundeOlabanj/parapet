@@ -9,6 +9,8 @@ bash integration/run.sh C07 C09      # only these cases
 
 Needs Foundry (`forge`, `anvil`), Node 20 or newer, and npm. Local chain only, throwaway keys made at run time, fake data. Exit code 0 means every row is PASS.
 
+For the same cases against the real testnet, see "Live mode" below.
+
 ## What is real and what is not
 
 Real: `anvil --hardfork shanghai` with 1 second blocks; the contracts built from `contracts/src` and deployed with `contracts/script/Deploy.s.sol` (after `check-opcodes.sh`); the engine (`TxEngine`, its HTTP API, vault events, registry client); the merchant server; legacy (type 0) transactions.
@@ -17,7 +19,69 @@ Stand-ins: a 6 decimal `MockERC20` for tUSD8 (the real tUSD8 sits behind a proxy
 
 Every case checks the result on the chain itself (token balances, vault events, `getReceipt`, the agent's nonce), using the ABI from the compiled contracts, not only what the engine reports.
 
-## Cases
+## Live mode: the same cases on QDay, tiny amounts
+
+```bash
+bash integration/run.sh --live --preflight-only    # checks everything, sends nothing
+bash integration/run.sh --live                      # the run, writes integration/last-live-run.md
+```
+
+**What you need once**
+
+1. The contracts deployed and `config/addresses.json` filled in (`contracts/DEPLOY.md`, steps 2 and 3). The tester reads addresses and deploy blocks only from that file.
+2. The owner as an encrypted keystore: `cast wallet import parapet-owner --interactive`. This must be the account that owns the vault balance.
+3. The agent key in `integration/.env` (git ignores it). Copy `integration/.env.example` and fill in `AGENT_PRIVATE_KEY` (make one with `cd engine && npm run keygen`) and `OWNER_KEYSTORE`.
+4. A few tUSD8 in the vault (`deposit`) and a little native gas money in the owner wallet. The preflight tells you exactly how much.
+
+Names the tool reads (real environment variables win over the file):
+
+| Name | Meaning |
+|---|---|
+| `OWNER_KEYSTORE` | Keystore name (looked up in `~/.foundry/keystores`) or a file path. Required. |
+| `OWNER_KEYSTORE_PASSWORD_FILE` | File holding only the password. If unset, you are asked in the terminal and nothing is echoed. |
+| `AGENT_PRIVATE_KEY` | The agent key, testnet only. Required. |
+| `RPC_URL` | Optional, defaults to the config file. |
+| `LIVE_UNIT` | Base amount every case is built from, default `2000` (0.002 tUSD8). |
+| `LIVE_FINALITY_FALLBACK_MS` | How long the engine waits for the `finalized` tag before counting confirmations, default 30000. See the note on finality below. |
+| `LIVE_MAX_NATIVE_FUND_WEI` | Safety cap on the gas money sent to any one throwaway wallet. |
+
+**It refuses to run (exit code 2, nothing sent) when**
+
+- `config/addresses.json` has no deployed addresses or deploy blocks (checked first, before any key is read);
+- the RPC reports a different chain id than the config;
+- there is no code at an address, or the vault points at another token or registry than the config says;
+- the code on chain does not match this checkout (it runs `contracts/script/verify-bytecode.sh`; `--no-bytecode-check` skips it);
+- the keys are missing, the keystore password is wrong, or the agent and owner are the same address;
+- the agent key was revoked earlier (a revoked key never works again);
+- the planned requests are not under 1 tUSD8, the owner's vault balance is below the plan, or the owner's gas money looks too low.
+
+**What a run does**
+
+- Prints the plan first: the most it may send in payment requests (counting the ones that will be blocked), what is expected to leave the vault, per case. With the default unit that is at most **0.182 tUSD8**, of which about **0.070 tUSD8** actually moves. A guard inside the run stops it if requests would pass the plan by more than 20 percent.
+- Uses the `AGENT_PRIVATE_KEY` agent for most cases. Cases that need an exact daily budget (C02), a short expiry (C05) or burn a key by revoking it (C06) use a throwaway agent key, funded with a little gas by the owner. C05 uses a real 60 second expiry and a real wait. The "paid before expiry" step of C05 is local only.
+- Registers a throwaway merchant with a unique name for this run (`Acme Data xxxxx Ltd`), because names cannot be unregistered and the real merchant name is not ours to burn.
+- Sends only legacy (type 0) transactions, reads logs in pages of at most 1,000 blocks, and runs the engine with the fallback above.
+
+**Cleanup, even after a failed case or Ctrl-C**
+
+- the tokens the throwaway merchant received go back to the owner wallet;
+- the allowlist entries made for the run are removed;
+- the shared agent gets its old rules back (if it was new to the vault it keeps the test rules, and the report says so);
+- leftover gas money in the throwaway wallets is swept back (best effort).
+
+**The report**
+
+`integration/last-live-run.md` has the result table, the money before and after, every transaction hash as an explorer link, the code check line, the commit, and the cleanup notes. If the RPC host is a local node the title says REHEARSAL and no explorer links are made, so a rehearsal can never be mistaken for a live run. Copy the file into the pull request or hand it to the controller.
+
+**Keys**
+
+The owner is only ever an encrypted keystore. The tool never prints, logs or writes a key, a password or keystore content: every key it holds is registered with a filter that replaces it with `[redacted]` on screen and in the report. Throwaway keys exist only in memory for the length of the run, so an interrupted run can leave them holding a few cents of gas money.
+
+**Finality.** `finalityFallbackMs` is set to 30 s here so a run takes roughly 15 minutes (the rehearsal with a 3 s fallback took 5). INTERFACES 1.4 keeps the engine default at 120 s until T2.15 has measured QDay's `finalized` tag. If the tag does not advance on QDay, every payment spends the whole fallback in the `seen` state.
+
+**How this was tested without QDay.** The sandbox that built it cannot reach QDay. The live mode was rehearsed end to end against a local anvil started with chain id 44005: the real `Deploy.s.sol`, `update-addresses.py`, a real encrypted keystore, the agent key in `.env`, the bytecode check. Results: all 12 cases PASS; the cleanup swept back exactly the 0.070000 tUSD8 that left the vault; an agent that already existed got its exact old rules back; every refusal above fired with exit code 2 (except the gas money check, which was not triggered); no key or password appeared in any output or report. That proves the tooling. It does not prove how QDay's node behaves.
+
+## Cases (the same in both modes)
 
 | ID | Case | What it proves |
 |---|---|---|

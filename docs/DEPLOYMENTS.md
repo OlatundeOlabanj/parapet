@@ -53,3 +53,14 @@ QDay's guide says this does not work yet. `forge verify-contract` was tried once
 - Fallback if it fails: `contracts/verify/standard-input.json` (made by `contracts/script/make-standard-input.py`, compiles to the same bytecode as `forge build`) can be uploaded in the explorer's Standard JSON form.
 
 Made by TJS Code
+
+## Smoke test (22 Nov 2026, run by the owner)
+
+Chain 44005, legacy transactions, shanghai build, deployer keystore `parapet-deployer` (0x27f16231a3C39fe2Af1c360A2118c249499535A7).
+
+- SmokePing: `0xDb82CA26cB3428e072c2053CE9b82848D8157577`
+- Deploy tx: `0x2bf8a3facb920bdd18a3e29400a38541456aed14953799db56948ada6b10c2d6`, block 3857635, 148,530 gas
+- `ping()` tx: `0xd0c4160f9cfa991d26aee644fe93325f9f2f036af79cd29212eb4e32f5521e27`, block 3857635, 67,777 gas
+- Both transactions show Success on https://explorer-test.qday.info and `cast code` returns the runtime code.
+- Gas price 1 gwei, total paid 0.000216307 tQDAY. Deployer balance before: 25 tQDAY.
+- Not the Parapet contracts. Real deployment still pending.

@@ -549,3 +549,12 @@ Consequences, all binding:
 - **README is a living technical record.** It grows with every merged change (what it does, how it was tested, what it does not do); builders append to the matching technical section and move a feature out of "Decided and queued features" when it is real. It is never rewritten shorter. The web document checks (`npm run docs`) keep the numbers honest.
 - **Before the repository is made public:** remove `docs/COMPETITORS.md`, `NEEDS_CONTROLLER.md`, `docs/BUILDER_BRIEFS.md` and `docs/prompts/` (strategy), and check `git log` for anything sensitive.
 
+
+### 1.14 Controller decisions (23 Nov): organiser answers and finals
+
+- **Organiser answers (Discord #dev-support, 23 Nov):** judging 12 to 14 Dec; winners announced 15 Dec 14:00 HKT (06:00 UTC, 07:00 Lagos); prizes in USDT (800, 500, 200); no third-party KYC, a Prize Claim and Release Form confirms wallet, team split and basic eligibility; Nigeria based participants are fully eligible; **the finals demo must be live, not pre-recorded**, with live Q&A and judges may ask to see specific parts in real time. The earlier open questions on payout, KYC, Nigeria and a recorded finalist video are closed.
+- **Consequence:** the app must work live under questions. New tasks T2.25 (preflight) and T3.27 (presenter mode); `docs/FINALS_PLAYBOOK.md` holds the run of show, the "show me" map, the question bank and the failure plan. Rehearsals on 8, 11 and 14 December.
+- **Official judging page (qday.io) lists seven criteria out of 100** (Innovation 20, UX 15, Technical 15, Utility 15, Safety and controls 15, Demo 10, Docs 10) and says adding tUSD8 to an existing product does not count; the DoraHacks page showed an eighth (Ecosystem). Keep all eight README headings.
+- **Deploy trigger:** competitors already show contracts live on chain 44005. If Builder 1's contract round is not reported by Wed 25 Nov, the owner deploys the current audited vault and registry that day as early on-chain evidence, then redeploys after the round.
+- **Qore Developer Fest (QoreChain, deadline 2 Dec 23:59 UTC):** parked until 27 Nov by the owner. Rules in the controller notes; any port would use a fresh public repository.
+- **Before the repository is made public**, also remove `docs/FINALS_PLAYBOOK.md`.

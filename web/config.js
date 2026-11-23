@@ -24,6 +24,7 @@
       name: 'QDay Aevum Testnet',
       rpc: q.rpc || 'https://rpc-test.qday.info',
       explorer: 'https://explorer-test.qday.info',
+      explorerApi: q.explorerApi || 'https://explorer-test.qday.info', /* the log reader asks here first, 'off' turns it off */
       nativeSymbol: 'tQDAY'
     },
     token: { address: '0x456569838f1d43009A91ebA4263147Afd7233483', decimals: 6, symbol: 'tUSD8' },

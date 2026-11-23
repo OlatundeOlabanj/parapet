@@ -95,13 +95,68 @@
       if (blockTimes[n] != null) return Promise.resolve(blockTimes[n]);
       return read.getBlock(n).then(function (b) { blockTimes[n] = Number(b.timestamp); return blockTimes[n]; });
     }
+    /* ---- explorer first log reader (T2.16 spec): the explorer has no block range cap and returns pages of 1,000, but it can
+       lag a few blocks, so the newest blocks are filled over RPC. If the explorer is down, empty or answers with something
+       unexpected, the caller falls back to plain RPC paging. The response shape assumed is the Blockscout etherscan style
+       {status, message, result:[{address, topics, data, blockNumber, timeStamp, transactionHash, logIndex}]}. */
+    var stats = { explorerCalls: 0, rpcLogCalls: 0 };
+    var rpcLogs = function (f) { stats.rpcLogCalls++; return read.getLogs(f); };
+    function explorerOn() { return !!chain.explorerApi && chain.explorerApi !== 'off' && !!fetchFn; }
+    function explorerGet(url) {
+      stats.explorerCalls++;
+      var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null, timer = ctl ? setTimeout(function () { ctl.abort(); }, deps.explorerTimeoutMs || 8000) : null;
+      return fetchFn(url, ctl ? { signal: ctl.signal } : undefined).then(function (res) { if (timer) clearTimeout(timer); if (!res.ok) throw new Error('explorer ' + res.status); return res.json(); }, function (e) { if (timer) clearTimeout(timer); throw e; });
+    }
+    function normExplorerLog(l) {
+      var n = function (v) { return Number(v); };
+      return { address: l.address, topics: l.topics, data: l.data, blockNumber: n(l.blockNumber), transactionHash: l.transactionHash, index: n(l.logIndex), time: l.timeStamp != null ? n(l.timeStamp) : null };
+    }
+    function explorerHistory(address, fromBlock) {
+      var all = [], seen = {}, from = fromBlock;
+      function page() {
+        return explorerGet(chain.explorerApi.replace(/\/$/, '') + '/api?module=logs&action=getLogs&fromBlock=' + from + '&toBlock=latest&address=' + address).then(function (body) {
+          if (!body || !Array.isArray(body.result)) throw new Error('explorer answered with an unexpected shape');
+          var fresh = 0, top = from;
+          body.result.forEach(function (raw) {
+            var l = normExplorerLog(raw), k = l.transactionHash + ':' + l.index;
+            if (!Array.isArray(l.topics) || seen[k]) return;
+            seen[k] = 1; fresh++; all.push(l); if (l.blockNumber > top) top = l.blockNumber;
+          });
+          if (body.result.length >= 1000) { if (!fresh) throw new Error('explorer page did not advance'); from = top; return page(); }
+          return all;
+        });
+      }
+      return page();
+    }
+    /* Returns { logs, tip, via } or null when the explorer cannot be used (the caller then pages over RPC). */
+    function explorerFirst(address, deployBlock) {
+      if (!explorerOn()) return Promise.resolve(null);
+      return explorerHistory(address, deployBlock).then(function (logs) {
+        if (!logs.length) return null;
+        logs.forEach(function (l) { if (l.time != null) blockTimes[l.blockNumber] = l.time; });
+        var top = logs.reduce(function (m, l) { return l.blockNumber > m ? l.blockNumber : m; }, deployBlock);
+        return read.getBlockNumber().then(function (tip) {
+          var fill = top > tip ? Promise.resolve([]) : Core.pagedLogs(function (f) { return rpcLogs(f); }, { address: address }, { fromBlock: top, toBlock: tip, chunk: Core.MAX_LOG_RANGE });
+          return fill.then(function (extra) {
+            var seen = {}, out = [];
+            logs.concat(extra.map(function (l) { return { address: l.address, topics: l.topics, data: l.data, blockNumber: l.blockNumber, transactionHash: l.transactionHash, index: l.index }; })).forEach(function (l) { var k = l.transactionHash + ':' + l.index; if (!seen[k]) { seen[k] = 1; out.push(l); } });
+            return { logs: out, tip: tip, via: 'explorer' };
+          });
+        });
+      }).catch(function () { return null; });
+    }
     function fetchLogs(address, scan, deployBlock) {
-      return read.getBlockNumber().then(function (tip) {
-        var from = scan.last == null ? deployBlock : scan.last + 1;
-        if (from > tip) return { logs: [], tip: tip };
-        return Core.pagedLogs(function (f) { return read.getLogs(f); }, { address: address }, { fromBlock: from, toBlock: tip, chunk: Core.MAX_LOG_RANGE }).then(function (logs) { return { logs: logs, tip: tip }; });
+      var first = scan.last == null ? explorerFirst(address, deployBlock) : Promise.resolve(null);
+      return first.then(function (viaExplorer) {
+        if (viaExplorer) return { logs: viaExplorer.logs, tip: viaExplorer.tip };
+        return read.getBlockNumber().then(function (tip) {
+          var from = scan.last == null ? deployBlock : scan.last + 1;
+          if (from > tip) return { logs: [], tip: tip };
+          return Core.pagedLogs(function (f) { return rpcLogs(f); }, { address: address }, { fromBlock: from, toBlock: tip, chunk: Core.MAX_LOG_RANGE }).then(function (logs) { return { logs: logs, tip: tip }; });
+        });
       });
     }
+    B.readerStats = function () { return { explorerCalls: stats.explorerCalls, rpcLogCalls: stats.rpcLogCalls }; };
     function eventArgs(parsed) {
       var out = {};
       parsed.fragment.inputs.forEach(function (inp, i) {
@@ -117,21 +172,35 @@
     /* Newest first, one page of at most 1,000 blocks per call, resumable. Used by the read-only proof page so
        it can show the latest items at once and only read further back when someone asks. */
     B.recentScanner = function () {
-      var st = { end: null, tip: null, done: false, deploy: cfg.vault.deployBlock };
+      var st = { end: null, tip: null, done: false, deploy: cfg.vault.deployBlock, tried: false };
+      function rpcPage() {
+        var first = st.end == null ? read.getBlockNumber().then(function (t) { st.tip = t; st.end = t; }) : Promise.resolve();
+        return first.then(function () {
+          var end = st.end, start = Math.max(st.deploy, end - Core.MAX_LOG_RANGE + 1);
+          if (end < st.deploy) { st.done = true; return { events: [], done: true, tip: st.tip, deploy: st.deploy, via: 'rpc' }; }
+          return rpcLogs({ address: cfg.vault.address, fromBlock: start, toBlock: end }).then(function (logs) {
+            var blocks = {}; logs.forEach(function (l) { blocks[l.blockNumber] = 1; });
+            return Promise.all(Object.keys(blocks).map(function (n) { return blockTime(Number(n)); })).then(function () {
+              var evs = logs.map(decodeLog).filter(Boolean).sort(function (a, b) { return b.blockNumber - a.blockNumber || b.logIndex - a.logIndex; });
+              st.end = start - 1; if (start <= st.deploy) st.done = true;
+              return { events: evs, done: st.done, from: start, to: end, tip: st.tip, deploy: st.deploy, via: 'rpc' };
+            });
+          });
+        });
+      }
       return {
         next: function () {
           if (st.done) return Promise.resolve({ events: [], done: true, tip: st.tip, deploy: st.deploy });
-          var first = st.end == null ? read.getBlockNumber().then(function (t) { st.tip = t; st.end = t; }) : Promise.resolve();
-          return first.then(function () {
-            var end = st.end, start = Math.max(st.deploy, end - Core.MAX_LOG_RANGE + 1);
-            if (end < st.deploy) { st.done = true; return { events: [], done: true, tip: st.tip, deploy: st.deploy }; }
-            return read.getLogs({ address: cfg.vault.address, fromBlock: start, toBlock: end }).then(function (logs) {
-              var blocks = {}; logs.forEach(function (l) { blocks[l.blockNumber] = 1; });
-              return Promise.all(Object.keys(blocks).map(function (n) { return blockTime(Number(n)); })).then(function () {
-                var evs = logs.map(decodeLog).filter(Boolean).sort(function (a, b) { return b.blockNumber - a.blockNumber || b.logIndex - a.logIndex; });
-                st.end = start - 1; if (start <= st.deploy) st.done = true;
-                return { events: evs, done: st.done, from: start, to: end, tip: st.tip, deploy: st.deploy };
-              });
+          if (st.tried) return rpcPage();
+          st.tried = true;
+          var e0 = stats.explorerCalls, r0 = stats.rpcLogCalls;
+          return explorerFirst(cfg.vault.address, st.deploy).then(function (r) {
+            if (!r) return rpcPage();
+            var blocks = {}; r.logs.forEach(function (l) { if (blockTimes[l.blockNumber] == null) blocks[l.blockNumber] = 1; });
+            return Promise.all(Object.keys(blocks).map(function (n) { return blockTime(Number(n)); })).then(function () {
+              var evs = r.logs.map(decodeLog).filter(Boolean).sort(function (a, b) { return b.blockNumber - a.blockNumber || b.logIndex - a.logIndex; });
+              st.done = true; st.tip = r.tip;
+              return { events: evs, done: true, from: st.deploy, to: r.tip, tip: r.tip, deploy: st.deploy, via: 'explorer', explorerCalls: stats.explorerCalls - e0, rpcCalls: stats.rpcLogCalls - r0 };
             });
           });
         }

@@ -65,7 +65,7 @@ const next = async page => { await page.click('#next'); await page.waitForTimeou
     if (u.pathname === '/api/payee/check') { const n = u.searchParams.get('name'), ok = n === 'Acme Data Ltd'; return res.end(JSON.stringify({ verdict: ok ? 'match' : 'close', nameHash: '0x' + '1'.repeat(64), registered: { displayName: 'Acme Data Ltd', nameHash: '0x' + '1'.repeat(64), payee: u.searchParams.get('address') }, onChainStatus: ok ? 'Match' : 'NoRecord', lookalike: !ok, message: ok ? 'The name and address match a registered payee.' : 'This name is close to a registered payee, but it is not the same. Payment would be blocked. The name mixes alphabets, which is a common trick.' })); }
     res.end('{}'); });
   await new Promise(r => eng.listen(0, '127.0.0.1', r)); const E = 'http://127.0.0.1:' + eng.address().port;
-  const live = (engine) => `${base}tour.html?vault=${c.A.vault}&registry=${c.A.registry}&vaultBlock=999000&registryBlock=999000&rpc=${encodeURIComponent(c.url)}&engine=${encodeURIComponent(engine)}`;
+  const live = (engine) => `${base}tour.html?vault=${c.A.vault}&registry=${c.A.registry}&vaultBlock=999000&registryBlock=999000&rpc=${encodeURIComponent(c.url)}&explorerApi=off&engine=${encodeURIComponent(engine)}`;
   let r = await newPage(browser, { width: 360 }); await noWallet(r.page); await r.page.goto(live(E)); await r.page.waitForSelector('#stitle');
   check('live: no Demo data label, step 1 shows the rules read from the chain', (await r.page.locator('#demo-pill').isHidden()) && (await r.page.textContent('#t')).includes('up to 3.00 tUSD8 a day and 1.00 tUSD8 per payment'));
   const ev = c.S.events, paid = [...ev].reverse().find(e => e.name === 'PaymentExecuted'), blk = [...ev].reverse().find(e => e.name === 'PaymentBlocked');

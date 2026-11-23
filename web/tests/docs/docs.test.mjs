@@ -108,3 +108,8 @@ test('the README worst case sentence is what the code computes for the demo rule
   const kc = read('docs/DEMO_KEY_COMPROMISE.md');
   assert.ok(/owner key is stolen, nothing here helps/.test(kc) && /does not cover/i.test(kc) && /no claim about quantum/i.test(kc));
 });
+
+test('the README headline is Confirmation of Payee, and the explorer reader is described with its assumption', () => {
+  assert.ok(readme.split('\n').slice(0, 5).some(l => l.startsWith('**Confirmation of Payee for stablecoin payments: check who you are paying before the money moves, then cap how much.**')));
+  assert.ok(/assumed, not verified/.test(readme) && /never met the real explorer/.test(readme));
+});

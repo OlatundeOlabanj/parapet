@@ -41,7 +41,7 @@ async function open(c, eng, { wallet = {}, query = null, width = 360, hash = 'ho
   const r = await newPage(browser, { width, scheme });
   await r.page.exposeFunction('__wallet', async req => { try { return { ok: await c.ethereum.request(req) }; } catch (e) { return { err: { code: e.code, message: e.message, data: e.data } }; } });
   await r.page.addInitScript(() => { window.ethereum = { on() {}, async request(a) { const x = await window.__wallet(a); if (x.err) throw Object.assign(new Error(x.err.message), x.err); return x.ok; } }; });
-  const q = query ?? `mode=live&vault=${c.A.vault}&registry=${c.A.registry}&vaultBlock=999000&registryBlock=999000&rpc=${encodeURIComponent(c.url)}&engine=${encodeURIComponent(eng.url)}&merchant=${encodeURIComponent(eng.url)}`;
+  const q = query ?? `mode=live&vault=${c.A.vault}&registry=${c.A.registry}&vaultBlock=999000&registryBlock=999000&rpc=${encodeURIComponent(c.url)}&explorerApi=off&engine=${encodeURIComponent(eng.url)}&merchant=${encodeURIComponent(eng.url)}`;
   await r.page.goto(`${base}index.html?${q}#/${hash}`);
   return r;
 }
@@ -111,7 +111,7 @@ const sheet = page => page.locator('dialog[open]');
   r = await open(c, { url: 'http://127.0.0.1:1', seen: [] });
   await r.page.waitForFunction(() => /4\.10 tUSD8/.test(document.getElementById('bal')?.textContent || ''));
   check('engine down: balance and rows still load from the chain, no run panel', (await r.page.locator('#go').count()) === 0 && (await r.page.locator('#recent li').count()) === 5);
-  await r.page.goto(`${base}index.html?mode=live&vault=${c.A.vault}&registry=${c.A.registry}&vaultBlock=999000&registryBlock=999000&rpc=${encodeURIComponent(c.url)}&engine=http://127.0.0.1:1#/queue`); await r.page.waitForSelector('#q article');
+  await r.page.goto(`${base}index.html?mode=live&vault=${c.A.vault}&registry=${c.A.registry}&vaultBlock=999000&registryBlock=999000&rpc=${encodeURIComponent(c.url)}&explorerApi=off&engine=http://127.0.0.1:1#/queue`); await r.page.waitForSelector('#q article');
   check('engine down: the queue shows the reason hash instead of a sentence', (await r.page.textContent('#q')).includes('Reason hash'));
   await r.ctx.close(); await c.close(); eng.s.close();
 }

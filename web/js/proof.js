@@ -34,7 +34,7 @@
     if (S.done || S.busy) return Promise.resolve();
     S.busy = true; paint();
     return scanner.next().then(function (r) {
-      S.events = S.events.concat(r.events); S.done = r.done; S.tip = r.tip != null ? r.tip : S.tip; S.deploy = r.deploy != null ? r.deploy : S.deploy; if (r.from != null) S.from = r.from; S.pages++;
+      S.events = S.events.concat(r.events); S.done = r.done; if (r.via === 'explorer') { S.via = 'explorer'; S.xc = r.explorerCalls; S.rc = r.rpcCalls; } S.tip = r.tip != null ? r.tip : S.tip; S.deploy = r.deploy != null ? r.deploy : S.deploy; if (r.from != null) S.from = r.from; S.pages++;
       S.busy = false; paint();
     }, function (e) { S.busy = false; S.err = 'The chain RPC did not answer: ' + ((e && (e.shortMessage || e.message)) || String(e)); paint(); });
   }
@@ -75,6 +75,7 @@
     if (!box.querySelector('#att')) return;
     var p = box.querySelector('#s-prog');
     p.innerHTML = S.err ? '<p class="err" role="alert">' + UI.esc(S.err) + '</p>' : S.busy ? '<p class="muted">Reading blocks' + (S.from != null ? ' ' + UI.esc(S.from) + ' and up' : '') + '...</p>'
+      : S.via === 'explorer' && S.done ? '<p class="muted" id="via">Read the whole history from the explorer in ' + S.xc + (S.xc === 1 ? ' call' : ' calls') + ', then filled the newest blocks over RPC in ' + S.rc + (S.rc === 1 ? ' call' : ' calls') + '. Blocks ' + UI.esc(S.deploy) + ' to ' + UI.esc(S.tip) + '.</p>'
       : '<p class="muted">Read ' + S.pages + (S.pages === 1 ? ' page' : ' pages') + ' of at most 1,000 blocks, newest first' + (S.tip != null ? ', down to block ' + UI.esc(S.from) + ' of ' + UI.esc(S.tip) : '') + (S.done ? '. That is the whole history from the deploy block.' : '.') + '</p>' + (!S.done ? '<button class="btn" type="button" id="older">Read further back</button>' : '');
     box.querySelector('#att').innerHTML = ATTACKS.map(attackCard).join('');
     box.querySelector('#rec').innerHTML = receiptRows();

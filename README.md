@@ -1,6 +1,8 @@
 # Parapet
 
-**An allowance an AI agent cannot overspend.** You put a small amount of tUSD8 in a vault, give an agent a key with rules (a daily budget, a most-per-payment, an amount above which you must approve, a time limit, a list of payees), and a smart contract enforces those rules. The agent can be tricked, confused or hostile. The contract still refuses anything outside your rules.
+**Confirmation of Payee for stablecoin payments: check who you are paying before the money moves, then cap how much.**
+
+In practice: **an allowance an AI agent cannot overspend.** You put a small amount of tUSD8 in a vault, give an agent a key with rules (a daily budget, a most-per-payment, an amount above which you must approve, a time limit, a list of payees), and a smart contract enforces those rules. The agent can be tricked, confused or hostile. The contract still refuses anything outside your rules.
 
 Test network and test tokens only. QDay Aevum testnet, chain 44005. Built for the QDay Aevum Builder Challenge. Made by TJS Code.
 
@@ -17,6 +19,7 @@ Test network and test tokens only. QDay Aevum testnet, chain 44005. Built for th
 | Owner app, mock mode | Complete and tested. Every screen. Labelled "Demo data". | `cd web/tests && npm run browser` |
 | Owner app, live mode | Built. Only run against a fake node and a fake wallet, **not a real chain**. | `web/tests/results/t3-10-live.txt` |
 | Wallet connect | Tested with a fake wallet that records every call. No real wallet app tried. | `web/tests/results/t3-4-connect.txt` |
+| Log reader (explorer first, RPC fallback) | Built. Tested against a fake explorer: 1,250+ events in 2 explorer calls, the newest blocks filled over RPC, fallback when the explorer is down, empty, broken or off. The real explorer's response shape and CORS are **assumed, not verified**. | `web/tests/results/t3-17-explorer.txt` |
 | Proof page | Built. Tested against a fake node. It shows "Not deployed yet" on the real chain until the deploy. | `web/tests/results/t3-13-proof.txt` |
 | Guided tour | Built: `web/tour.html`, five steps, no wallet, ends with the feedback questions. The feedback link is empty until the owner sets `feedbackUrl` in `web/config.js`. | `web/tests/results/t3-14-tour.txt` |
 | Hosted demo | Not built yet (T3.15). | `docs/TASKS.md` |
@@ -58,7 +61,7 @@ Test network and test tokens only. QDay Aevum testnet, chain 44005. Built for th
 
 **Tested.**
 - Frozen interface and parity: the browser ABI is compared with the two `.sol` files, every selector, event topic and indexed field (`web/tests/unit/abi.test.mjs`); the mock is compared with the enums, structs and events in the `.sol` files (`mock.test.mjs`).
-- Totals: **155** contract tests (Account 1's run, `acc1-LOG.md`, not rerun by Account 3), **151** engine, agent and merchant tests, **46** web unit tests, the document checks and **395** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
+- Totals: **155** contract tests (Account 1's run, `acc1-LOG.md`, not rerun by Account 3), **151** engine, agent and merchant tests, **49** web unit tests, the document checks and **402** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
 - Chain facts: log paging against a node that rejects ranges above 1,000 blocks (`unit/live.test.mjs`); a lint test fails if `WebSocket`, `ws://` or `eth_subscribe` appears in `web/` (`unit/lint.test.mjs`); owner transactions are legacy type 0 sent after a dry run (`unit/live.test.mjs`, "owner writes").
 - Shanghai: `foundry.toml` sets `evm_version = "shanghai"`; `node tools/check-opcodes.mjs contracts/out` (after `forge build`) looks for Cancun opcodes. Results so far are in `docs/SECURITY.md`.
 
@@ -188,11 +191,11 @@ The agent's own filter and language model are only helpers. The contract is the 
 Each command below was run from a clean copy of this branch. The numbers are what it printed.
 
 ```bash
-# the owner app: unit tests (46 tests), the document checks, and the browser suites in a real Chromium (395 checks)
+# the owner app: unit tests (49 tests), the document checks, and the browser suites in a real Chromium (402 checks)
 cd web/tests && npm install
 npx playwright install chromium     # once, downloads a browser
-npm test                            # expect: # pass 46, # fail 0, then # fail 0 for the document checks
-npm run browser                     # expect: ALL 12 SUITES PASSED (395 checks)
+npm test                            # expect: # pass 49, # fail 0, then # fail 0 for the document checks
+npm run browser                     # expect: ALL 12 SUITES PASSED (402 checks)
 
 # engine, agent runner and merchant (151 tests)
 cd ../../engine && npm ci && npm test      # expect: ℹ pass 151, ℹ fail 0
@@ -252,6 +255,7 @@ Said plainly, so nobody is surprised:
 - **Live mode of the owner app has only run against a fake node and a fake wallet** (`web/tests/helpers/fakechain.mjs`). Those speak real JSON-RPC and EIP-1193 through the real ethers library and refuse log ranges above 1,000 blocks, so encoding, decoding, paging, error mapping and the order of wallet calls are tested. They do not prove how the deployed contracts, the real RPC or a real wallet behave. Owner transactions are sent as legacy type 0 and that is untested on a real wallet.
 - **The mock** follows `docs/INTERFACES.md` and is tested against the interface files, but a mock is only as faithful as the document.
 - **No wallet app has been tried.** The wallet connection is tested against a fake wallet that records every call (it never signs or sends during connect). Real wallets, `nativeCurrency.decimals: 18` for the gas token and the add chain prompt are untested.
+- **The explorer log reader has never met the real explorer.** It assumes the Blockscout style `module=logs&action=getLogs` answer and that the explorer allows browser requests (CORS). If either is wrong the page falls back to RPC paging, which is slower on a long chain but correct.
 - **The ethers script comes from a CDN.** Its integrity hash was computed from the npm package. The sandbox cannot reach the CDN, so the match with the CDN file is unverified.
 - **The language model step has never run.** The Groq call is tested with a fake `fetch` (`agent/README.md`). Without a key the agent uses a fixed rule.
 - **The engine has no one command start yet**, and its Docker packaging is not done.

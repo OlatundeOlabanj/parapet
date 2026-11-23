@@ -541,3 +541,11 @@ Consequences, all binding:
 - Practical rule shown to the owner: small payments (under the approval threshold) may be treated as done at Confirmed; payments at or above the threshold, and anything irreversible, wait for Finalized. The engine exposes `settlement: 'seen'|'confirmed'|'finalized'` on every receipt with the block numbers.
 - The live tester and daily runs wait for Confirmed, record the block, and finalize the report on the next run (or with `--finalize` later) so a run does not take 95 minutes.
 - Publish the measurement in docs/QDAY_FEEDBACK.md. It answers the question QDay's own guide says is unconfirmed.
+
+### 1.13 Controller decisions (23 Nov): test count and wording corrections
+
+- **Contract test count re-run.** Foundry 1.9.0 with solc 0.8.26 on main after PR 46: 157 passed, 0 failed, which is 159 test functions (three invariant functions count as one in this Foundry version). The earlier "155 test functions (153 in the Foundry 1.9.0 summary)" predates the four tests in `AuditNotes.t.sol`. Quote "159 test functions (157 in the Foundry 1.9.0 summary)" from now on.
+- **tUSD8 wording.** `config/addresses.json`, `docs/DEPLOYMENTS.md` and its generator no longer say "EIP-1967 proxy" (corrects the leftover of the 22 Nov measurement).
+- **README is a living technical record.** It grows with every merged change (what it does, how it was tested, what it does not do); builders append to the matching technical section and move a feature out of "Decided and queued features" when it is real. It is never rewritten shorter. The web document checks (`npm run docs`) keep the numbers honest.
+- **Before the repository is made public:** remove `docs/COMPETITORS.md`, `NEEDS_CONTROLLER.md`, `docs/BUILDER_BRIEFS.md` and `docs/prompts/` (strategy), and check `git log` for anything sensitive.
+

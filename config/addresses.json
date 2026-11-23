@@ -12,7 +12,7 @@
     "tUSD8": {
       "address": "0x456569838f1d43009A91ebA4263147Afd7233483",
       "decimals": 6,
-      "note": "Organiser token, EIP-1967 proxy, source not verified on the explorer. Never assume extra functions."
+      "note": "Organiser token, 1,496 bytes of runtime code, no value in the EIP-1967 implementation slot (measured 22 Nov 2026), source not verified on the explorer, may be changeable by the organisers. Never assume extra functions."
     },
     "PayeeRegistry": {
       "address": null,

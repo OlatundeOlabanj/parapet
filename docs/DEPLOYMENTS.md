@@ -13,7 +13,7 @@ QDay Aevum Testnet, chain id 44005. Test tokens only. Explorer: https://explorer
 | PayeeRegistry | not deployed yet | | | |
 | AllowanceVault | not deployed yet | | | |
 
-Token the vault holds: tUSD8 [`0x456569838f1d43009A91ebA4263147Afd7233483`](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483), organiser token behind an EIP-1967 proxy, not ours, source not verified on the explorer.
+Token the vault holds: tUSD8 [`0x456569838f1d43009A91ebA4263147Afd7233483`](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483), organiser token (no EIP-1967 implementation slot value was found, so we do not call it a standard proxy), not ours, source not verified on the explorer.
 
 Explorer links above are built from the Blockscout path pattern (`/address/<address>`, `/tx/<hash>`). Open one after the deploy to confirm the pattern holds.
 

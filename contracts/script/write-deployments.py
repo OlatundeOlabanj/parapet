@@ -59,7 +59,7 @@ QDay Aevum Testnet, chain id {net['chainId']}. Test tokens only. Explorer: {ex}
 {row('PayeeRegistry', reg)}
 {row('AllowanceVault', vault)}
 
-Token the vault holds: tUSD8 [`{tok['address']}`]({ex}/address/{tok['address']}), organiser token behind an EIP-1967 proxy, not ours, source not verified on the explorer.
+Token the vault holds: tUSD8 [`{tok['address']}`]({ex}/address/{tok['address']}), organiser token (no EIP-1967 implementation slot value was found, so we do not call it a standard proxy), not ours, source not verified on the explorer.
 {"" if deployed else chr(10) + "Explorer links above are built from the Blockscout path pattern (`/address/<address>`, `/tx/<hash>`). Open one after the deploy to confirm the pattern holds." + chr(10)}
 ## Exact code that was deployed
 

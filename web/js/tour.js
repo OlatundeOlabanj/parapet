@@ -19,6 +19,7 @@
     { id: 'allowed', title: 'Watch an allowed payment', mins: 1 },
     { id: 'blocked', title: 'Watch a blocked payment', mins: 1 },
     { id: 'payee', title: 'Try the payee check', mins: 1 },
+    { id: 'shield', title: 'Check an address', mins: 1 },
     { id: 'proof', title: 'Read the proof page', mins: 1 }
   ];
   var box, i = 0, src = null, S = { events: [], done: false, pages: 0, names: {}, err: null, ready: false };
@@ -81,6 +82,12 @@
         (samples.length ? '<div class="filters">' + samples.map(function (s, n) { return '<button class="btn" type="button" data-s="' + n + '">' + UI.esc(s[0]) + '</button>'; }).join('') + '</div>' : '') +
         '<form id="pf" class="stack" novalidate><label class="field"><span>Name on the invoice</span><input id="pname" autocomplete="off" spellcheck="false"></label><label class="field"><span>Address on the invoice</span><input id="paddr" autocomplete="off" spellcheck="false" placeholder="0x..."></label><div class="err" id="perr" role="alert"></div><button class="btn primary block" type="submit">Check this payee</button></form><div id="pres" class="section" aria-live="polite"></div>';
     },
+    shield: function () {
+      var a = Object.keys(S.names)[0];
+      if (!a) return '<p class="small">The Payee Shield checks an address against the registry and looks for lookalikes.</p>' + empty('No payee is registered yet, so there is nothing to compare with.');
+      return '<p class="small">The Shield checks an address, not a name. It compares it with the registry and looks for a lookalike: an address that starts and ends the same but is a different address.</p>' +
+        '<div class="filters"><button class="btn" type="button" data-sh="0">A registered payee</button><button class="btn" type="button" data-sh="1">A lookalike address</button></div><div id="shres" class="section" aria-live="polite"></div>';
+    },
     proof: function () {
       var b = latest(function (x) { return x.name === 'PaymentBlocked'; });
       return '<p class="small">You do not have to trust this page. The proof page reads the same vault straight from the chain and lets you check any payment or refusal yourself.</p>' +
@@ -95,7 +102,7 @@
   }
   function finish() {
     var url = cfg.feedbackUrl;
-    return '<div class="enter"><h2>Thank you. One last thing.</h2><p>You saw the rules, one paid payment, one blocked payment, the payee check and the proof page. Please answer five short questions. It takes about two minutes.</p>' +
+    return '<div class="enter"><h2>Thank you. One last thing.</h2><p>You saw the rules, one paid payment, one blocked payment, the payee check, the address Shield and the proof page. Please answer five short questions. It takes about two minutes.</p>' +
       '<ol class="qs">' + QUESTIONS.map(function (x) { return '<li>' + UI.esc(x) + '</li>'; }).join('') + '</ol><p class="small muted">' + UI.esc(ALSO) + '</p>' +
       (url ? '<a class="btn primary block" id="fb" href="' + UI.esc(url) + '" target="_blank" rel="noopener">Give feedback</a>' : '<button class="btn block" id="fb" type="button" disabled>Give feedback</button><p class="small" role="status">The feedback form is not set up yet. Ask the person who sent you this tour for the link.</p>') +
       '<button class="btn link" type="button" id="back">Back to the steps</button></div>';
@@ -130,6 +137,13 @@
         var name = s.getAttribute('data-s') === '0' ? nm : (arr[k] = swap[arr[k].toLowerCase()], arr.join(''));
         f.pname.value = name; f.paddr.value = names[0]; run(name, names[0]);
       };
+    } else if (box.querySelector('[data-sh]')) {
+      box.onclick = function (e) {
+        var s = e.target.closest && e.target.closest('[data-sh]'); if (!s) return;
+        var a = Object.keys(S.names)[0], addr = s.getAttribute('data-sh') === '0' ? a : '0x' + a.slice(2, 6) + '8'.repeat(32) + a.slice(-4);
+        var r = Core.shield(addr, { registry: Object.keys(S.names).map(function (k) { return { address: k, name: S.names[k] }; }), allowlist: [], history: null });
+        box.querySelector('#shres').innerHTML = root.ShieldView.html(r, addr, 'Checked in this page against the registry. Transfer history was not checked.');
+      };
     } else box.onclick = null;
   }
 
@@ -143,7 +157,7 @@
     root.ChainView.open(cfg, demo).then(function (s) {
       src = s; var sc = s.scanner();
       return Promise.all([s.names().then(function (n) { S.names = n; }, function () { /* names are optional */ }), load(sc)]);
-    }).then(function () { var m = /^#step-(\d)$/.exec(root.location.hash); i = m ? Math.min(Number(m[1]), 5) - 1 : 0; paint(); }, function (e) { S.err = (e && e.message) || 'The tour could not read the chain.'; paint(); });
+    }).then(function () { var m = /^#step-(\d+)$/.exec(root.location.hash); i = m ? Math.min(Number(m[1]), STEPS.length) - 1 : 0; paint(); }, function (e) { S.err = (e && e.message) || 'The tour could not read the chain.'; paint(); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })(window);

@@ -26,7 +26,7 @@ for (const [label, url] of [['file://', fileUrl('index.html')], ['static server'
     check(tag + 'ethers v6 loaded from pinned URL', m.ethers);
     check(tag + 'footer says Made by TJS Code', m.foot);
     check(tag + 'Demo data label visible in mock mode', m.demo);
-    check(tag + 'five nav items', m.nav === 'home,queue,receipts,rules,redteam', m.nav);
+    check(tag + 'six nav items', m.nav === 'home,queue,receipts,rules,shield,redteam', m.nav);
     check(tag + 'all tap targets at least 44 px', m.small.length === 0, m.small.join('; '));
     await ctx.close();
   }

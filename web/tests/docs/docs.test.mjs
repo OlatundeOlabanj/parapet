@@ -113,3 +113,8 @@ test('the README headline is Confirmation of Payee, and the explorer reader is d
   assert.ok(readme.split('\n').slice(0, 5).some(l => l.startsWith('**Confirmation of Payee for stablecoin payments: check who you are paying before the money moves, then cap how much.**')));
   assert.ok(/assumed, not verified/.test(readme) && /never met the real explorer/.test(readme));
 });
+
+test('the README says the Shield engine is assumed, the zero value history is demo data, and gasless is Simulated', () => {
+  assert.ok(/Payee Shield/.test(readme) && /not on main yet/.test(readme) && /transfer history was \*\*not checked\*\*/.test(readme));
+  assert.ok(/Gasless payments \(relayer\) \| \*\*Simulated\.\*\*/.test(readme) && /live mode hides the toggle/.test(readme));
+});

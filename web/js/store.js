@@ -97,7 +97,7 @@
     if (Store.run && Store.run.status === 'running') return Promise.resolve(Store.run);
     Store.run = { runId: null, status: 'starting', steps: [], result: null, payment: null, hostile: !!opts.hostile, error: null };
     Store.setSentry('watching');
-    return b.startRun({ owner: root.Api.owner(), merchantUrl: root.PARAPET_CONFIG.merchantUrl, resource: opts.resource, hostile: !!opts.hostile }).then(function (r) {
+    return b.startRun({ owner: root.Api.owner(), merchantUrl: root.PARAPET_CONFIG.merchantUrl, resource: opts.resource, hostile: !!opts.hostile, gasless: !!opts.gasless }).then(function (r) {
       Store.run.runId = r.runId; Store.run.status = r.status; notify(); poll();
       return Store.run;
     }).catch(function (e) {

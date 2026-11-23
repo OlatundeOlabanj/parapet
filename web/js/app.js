@@ -8,6 +8,7 @@
     { id: 'queue', label: 'Queue', icon: 'queue' },
     { id: 'receipts', label: 'Receipts', icon: 'receipts' },
     { id: 'rules', label: 'Rules', icon: 'rules' },
+    { id: 'shield', label: 'Shield', icon: 'shield' },
     { id: 'redteam', label: 'Red team', icon: 'redteam' }
   ];
   var EXTRA = ['connect'];

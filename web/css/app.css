@@ -171,3 +171,7 @@ h4{font-size:16px;margin:12px 0 4px}
 /* tour */
 .qs{padding-left:20px;margin:12px 0}
 .qs li{margin:0 0 8px}
+
+/* shield */
+.addrnm{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:15px;letter-spacing:0;overflow-wrap:anywhere}
+.tagline{font-size:16px;color:var(--muted);margin:0 0 16px}

@@ -1,0 +1,19 @@
+PASS [360px] one h1, Shield tab current, six tabs each at least 44 px wide, no sideways scroll, tap targets ok, no console errors  {"sw":true,"h1":1,"cur":"shield","tabs":6,"small":[],"tabw":60}
+PASS [768px] one h1, Shield tab current, six tabs each at least 44 px wide, no sideways scroll, tap targets ok, no console errors  {"sw":true,"h1":1,"cur":"shield","tabs":6,"small":[],"tabw":104.234375}
+PASS [1100px] one h1, Shield tab current, six tabs each at least 44 px wide, no sideways scroll, tap targets ok, no console errors  {"sw":true,"h1":1,"cur":"shield","tabs":6,"small":[],"tabw":104.234375}
+PASS the pick list names the registered payees with a short address
+PASS registered payee: Safe, the sentence, the registered flag, no stacked addresses
+PASS lookalike: Do not pay, the sentence, the lookalike flag
+PASS lookalike: the two addresses stacked, 32 of 40 digits marked in each, the first 4 and last 4 not marked
+PASS marks are not colour only: underlined and bold  underline,700
+PASS zero value sender: Do not pay, names what it imitates, the zero value flag
+PASS it says how many zero value transfers it looked through
+PASS unknown address: Caution, nothing says who owns it
+PASS picking a known payee fills the box and checks it
+PASS not an address: a plain error and no result
+PASS mixed case with a typo: a plain error
+PASS an approved address with no name appears in the pick list as "Approved, no name, 0x5555...5555"
+PASS approved but unnamed: Caution, and the sentence says no registered name confirms who it belongs to
+PASS THE SHIELD SENT NOTHING: after six checks there is not one new transaction or event  {"base0":{"ev":15,"tx":15},"after":{"ev":15,"tx":15}}
+PASS no console errors
+ALL PASSED (18 checks)

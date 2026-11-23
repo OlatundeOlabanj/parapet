@@ -4,7 +4,7 @@
   var Core = root.Core, UI = root.UI, Store = root.Store, Api = root.Api;
   var shownBalance = null;
 
-  var KIND = { fetch_invoice: 'Invoice', payee_check: 'Payee check', preview: 'Contract preview', decide: 'Decision', send: 'Payment', wait: 'Waiting', redeem: 'Delivery' };
+  var KIND = { relay: 'Relayer', fetch_invoice: 'Invoice', payee_check: 'Payee check', preview: 'Contract preview', decide: 'Decision', send: 'Payment', wait: 'Waiting', redeem: 'Delivery' };
   var TL = ['Created', 'Signed', 'Sent', 'Seen', 'Final'];
   var TL_INDEX = { created: 0, signed: 1, broadcast: 2, pending: 2, replaced: 2, mined: 3, confirmed: 4 };
 
@@ -60,7 +60,7 @@
   }
 
   function render(el) {
-    el.innerHTML = '<h1 class="sr">Home</h1>' +
+    el.innerHTML = '<h1 class="sr">Home</h1><p class="tagline">Confirmation of Payee for stablecoin payments: check who you are paying before the money moves, then cap how much.</p>' +
       '<div class="cols two">' +
       '<section aria-label="Status"><div class="hero" id="hero"></div><div id="status" class="stack"></div></section>' +
       '<section aria-label="Activity"><div id="runbox"></div><div class="section" id="recent"></div></section></div>';
@@ -94,6 +94,7 @@
       }
       var n = snap.pending.length;
       if (a && !a.revoked) html += '<button class="btn block" type="button" id="hrevoke">Revoke agent</button>';
+      html += '<a class="card row" href="#/shield" style="text-decoration:none"><span>Check an address before you pay it</span><span class="small">Payee Shield</span></a>';
       html += '<a class="card row" href="#/queue" style="text-decoration:none"><span>Waiting for you: <strong class="num">' + n + '</strong></span><span class="small">' + (n ? 'Review' : 'Nothing to approve') + '</span></a>';
       box.innerHTML = html;
       animateNumber(box.querySelector('#bal'), snap.balance);
@@ -125,6 +126,7 @@
         '<p class="small muted">The agent reads an invoice, checks the payee, asks the contract, then pays or stops.</p>' +
         '<div class="stack"><label class="field"><span>Task</span><select id="res">' + opts + '</select></label>' +
         '<label class="check"><input type="checkbox" id="hostile"><span>Hostile merchant (red team mode)</span></label>' +
+        (b.info && b.info.gaslessDemo ? '<label class="check"><input type="checkbox" id="gasless"><span>Gasless: the agent holds 0 tQDAY, the relayer paid the gas <span class="pill">Simulated</span></span></label>' : '') +
         '<label class="field"><span>Simulated network problem</span><select id="chaos"><option value="">Off</option><option value="drop_after_broadcast">Connection drops after sending</option><option value="timeout_before_broadcast">Request times out before sending</option></select></label>' +
         '<button class="btn primary block" type="button" id="go">Run the agent</button></div>' +
         '<div id="runout" class="section"></div></div>';
@@ -133,7 +135,7 @@
         Store.setChaos(chaosMode).then(function () { UI.toast(chaosMode ? 'Simulated network problem is on. Results will say Simulated.' : 'Simulated network problem is off.'); });
       };
       box.querySelector('#go').onclick = function () {
-        Store.startRun({ resource: box.querySelector('#res').value, hostile: box.querySelector('#hostile').checked });
+        Store.startRun({ resource: box.querySelector('#res').value, hostile: box.querySelector('#hostile').checked, gasless: !!(box.querySelector('#gasless') && box.querySelector('#gasless').checked) });
       };
       paintRun();
     }

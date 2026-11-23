@@ -71,6 +71,23 @@ for (const w of [360, 768, 1100]) {
   await ctx.close();
 }
 
+{ // headline, Shield link, and the gasless demo, always labelled Simulated
+  const { ctx, page, errors } = await newPage(browser, { width: 360 });
+  await page.goto(URL); await page.waitForSelector('#go');
+  check('Home headline is the Confirmation of Payee sentence, word for word', (await page.textContent('.tagline')) === 'Confirmation of Payee for stablecoin payments: check who you are paying before the money moves, then cap how much.');
+  check('Home links to the Payee Shield', (await page.getAttribute('a[href="#/shield"].card', 'href')) === '#/shield' && (await page.textContent('#status')).includes('Check an address before you pay it'));
+  check('the gasless toggle says Simulated next to the words', (await page.textContent('label:has(#gasless)')).includes('the agent holds 0 tQDAY, the relayer paid the gas') && (await page.locator('label:has(#gasless) .pill').textContent()) === 'Simulated');
+  const wait = () => page.waitForFunction(() => Store.run && Store.run.status !== 'running' && Store.run.status !== 'starting' && Store.sentry.state !== 'watching', null, { timeout: 15000 });
+  await page.selectOption('#res', 'market-brief'); await page.click('#go'); await wait();
+  check('a normal run has no relayer step', (await page.locator('#runout li strong', { hasText: 'Relayer' }).count()) === 0);
+  await page.check('#gasless'); await page.click('#go'); await wait();
+  const rl = page.locator('#runout li', { hasText: 'Relayer' });
+  check('GASLESS RUN: a Relayer step that says the relayer paid the gas, the agent holds 0 tQDAY, and is labelled Simulated twice', (await rl.count()) === 1 && (await rl.textContent()).includes('The relayer paid the gas, the agent key holds 0 tQDAY.') && (await rl.textContent()).includes('Simulated: no relayer is running, nothing was sent to a chain.') && (await rl.locator('.pill').textContent()) === 'Simulated');
+  check('no console errors', errors.length === 0, errors.join(' | '));
+  await page.screenshot({ path: '../screens/home-gasless-360-light.png', fullPage: true });
+  await ctx.close();
+}
+
 // screenshots: idle and blocked, light and dark, phone and desktop
 for (const [w, scheme] of [[360, 'light'], [360, 'dark'], [1100, 'light'], [1100, 'dark']]) {
   const { ctx, page } = await newPage(browser, { width: w, height: 900, scheme });

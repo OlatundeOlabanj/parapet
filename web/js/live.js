@@ -264,6 +264,10 @@
     B.config = function () { return call(engine, '/api/config'); };
     B.checkPayee = function (name, address) { return call(engine, '/api/payee/check?name=' + encodeURIComponent(name) + '&address=' + encodeURIComponent(address)); };
     B.setChaos = function (c) { return post(engine, '/api/chaos', c); };
+    /* The engine's Shield (T2.19) is not on main yet, so the answer shape is assumed to be { verdict, flags, sentence }. Anything else, a 404 or an unreachable engine gives null and the page checks by itself. */
+    B.shieldCheck = function (address, owner) {
+      return call(engine, '/api/shield/check?address=' + encodeURIComponent(address) + (owner ? '&owner=' + encodeURIComponent(owner) : '')).then(function (r) { return r && ['safe', 'caution', 'block'].indexOf(r.verdict) >= 0 && Array.isArray(r.flags) && r.sentence ? r : null; }, function () { return null; });
+    };
     B.catalog = function () { return call(cfg.merchantUrl, '/api/catalog'); };
     B.startRun = function (r) { return post(engine, '/api/agent/runs', { owner: r.owner, merchantUrl: r.merchantUrl || cfg.merchantUrl, resource: r.resource, hostile: !!r.hostile }); };
     B.getRun = function (id) { return call(engine, '/api/agent/runs/' + encodeURIComponent(id)); };

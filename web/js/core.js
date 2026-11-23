@@ -161,6 +161,47 @@
     return errs;
   }
 
+  /* ---------------------------------------------------------------- Payee Shield (docs/INTERFACES.md 1.5)
+     A read only check of an address before paying it. Pure: no network in here. The caller supplies what it knows.
+     ctx = { registry:[{address,name}], allowlist:[address], history:[{from,to,value}] or null, owner }
+     Flags: lookalike (same first 4 and last 4 hex digits as a known address, different middle), zero_value_poison (a
+     zero value transfer from such a lookalike to the owner is in the history), unknown (not in the registry or the
+     allowlist), registry_match (the registry has a name for exactly this address).
+     Verdict: block for lookalike or zero_value_poison, safe for registry_match, caution otherwise. The spec does not say what an
+     address that is only on the allowlist should get. This is caution: nothing confirms who it belongs to. The engine's
+     own Shield (T2.19) decides in live mode when it answers. */
+  function hexBody(a) { return String(a).toLowerCase().replace(/^0x/, ''); }
+  function sameEnds(a, b) { var x = hexBody(a), y = hexBody(b); return x.length === 40 && y.length === 40 && x !== y && x.slice(0, 4) === y.slice(0, 4) && x.slice(-4) === y.slice(-4); }
+  function shortAddr(a) { return a.slice(0, 6) + '...' + a.slice(-4); }
+  function shield(address, ctx) {
+    var a = hexBody(address), reg = (ctx.registry || []).map(function (r) { return { address: r.address, name: r.name, source: 'registry' }; });
+    var allow = (ctx.allowlist || []).map(function (x) { return { address: x, name: null, source: 'allowlist' }; });
+    var known = reg.concat(allow), exact = known.filter(function (k) { return hexBody(k.address) === a; });
+    var regHit = reg.filter(function (k) { return hexBody(k.address) === a; })[0] || null;
+    var lookOf = known.filter(function (k) { return sameEnds(k.address, address); });
+    var seen = {}; lookOf = lookOf.filter(function (k) { var id = hexBody(k.address); if (seen[id]) return false; seen[id] = 1; return true; });
+    var hist = ctx.history || null, owner = ctx.owner ? hexBody(ctx.owner) : null;
+    var poison = !!(hist && lookOf.length && hist.some(function (h) { return hexBody(h.from) === a && (!owner || hexBody(h.to) === owner) && String(h.value) === '0'; }));
+    var flags = [];
+    if (lookOf.length) flags.push('lookalike');
+    if (poison) flags.push('zero_value_poison');
+    if (!exact.length) flags.push('unknown');
+    if (regHit) flags.push('registry_match');
+    var verdict = (lookOf.length || poison) ? 'block' : regHit ? 'safe' : 'caution', s, tail = hist ? '' : ' Transfer history was not checked, so the zero value trick cannot be ruled out.';
+    var who = function (k) { return k.name ? k.name + ' (' + k.address + ')' : k.address; };
+    if (poison) s = 'Do not pay this address. It sent you a payment of zero tUSD8 from a lookalike of ' + who(lookOf[0]) + ', a trick that makes you copy the wrong address.';
+    else if (lookOf.length) s = 'Do not pay this address. It starts and ends like ' + who(lookOf[0]) + ' but the middle is different. This is a common trick.' + tail;
+    else if (regHit) s = regHit.name + ' is registered to this address. The name and the address agree.' + tail;
+    else if (exact.length) s = 'This address is on your approved list, but no registered name confirms who it belongs to.' + tail;
+    else s = 'This address is not in the registry and not on your approved list. Nothing says who owns it.' + tail;
+    return { verdict: verdict, flags: flags, sentence: s, matched: regHit || exact[0] || null, lookalikeOf: lookOf, historyChecked: !!hist };
+  }
+  /* Digit by digit comparison of two addresses of equal length, for showing exactly where they differ. */
+  function digitDiff(a, b) {
+    var x = hexBody(a), y = hexBody(b), mk = function (s, o) { return Array.from(s).map(function (ch, i) { return { ch: ch, diff: ch !== o[i] }; }); };
+    return { a: mk(x, y), b: mk(y, x), count: Array.from(x).filter(function (ch, i) { return ch !== y[i]; }).length };
+  }
+
   /* ---------------------------------------------------------------- worst case if the agent key is stolen
      The most a thief holding the agent key can move today. The vault lets a payment through only when the agent is
      not revoked and not expired, the payee is on the approved list, the amount is at most the approval amount (a bigger
@@ -247,7 +288,7 @@
     normalizeName: normalizeName, nameHash: nameHash, stripSuffix: stripSuffix, editDistance: editDistance,
     isCloseName: isCloseName, scriptsIn: scriptsIn, scriptOf: scriptOf, hasMixedScripts: hasMixedScripts, diffMarks: diffMarks, codepoints: codepoints,
     formatAmount: formatAmount, tusd: tusd, parseAmount: parseAmount, UINT128_MAX: UINT128_MAX.toString(),
-    validateRules: validateRules, blastRadius: blastRadius, blastSentence: blastSentence, BLOCK_REASONS: BLOCK_REASONS, PAYMENT_STATUS: PAYMENT_STATUS,
+    shield: shield, digitDiff: digitDiff, sameEnds: sameEnds, shortAddr: shortAddr, validateRules: validateRules, blastRadius: blastRadius, blastSentence: blastSentence, BLOCK_REASONS: BLOCK_REASONS, PAYMENT_STATUS: PAYMENT_STATUS,
     MESSAGES: MESSAGES, messageFor: messageFor,
     formatTime: formatTime, shortHex: shortHex, explorerTx: explorerTx, explorerAddr: explorerAddr, isAddress: isAddress, toChecksum: toChecksum, utcDay: utcDay
   };

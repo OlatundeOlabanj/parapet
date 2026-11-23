@@ -21,7 +21,9 @@ Test network and test tokens only. QDay Aevum testnet, chain 44005. Built for th
 | Wallet connect | Tested with a fake wallet that records every call. No real wallet app tried. | `web/tests/results/t3-4-connect.txt` |
 | Log reader (explorer first, RPC fallback) | Built. Tested against a fake explorer: 1,250+ events in 2 explorer calls, the newest blocks filled over RPC, fallback when the explorer is down, empty, broken or off. The real explorer's response shape and CORS are **assumed, not verified**. | `web/tests/results/t3-17-explorer.txt` |
 | Proof page | Built. Tested against a fake node. It shows "Not deployed yet" on the real chain until the deploy. | `web/tests/results/t3-13-proof.txt` |
-| Guided tour | Built: `web/tour.html`, five steps, no wallet, ends with the feedback questions. The feedback link is empty until the owner sets `feedbackUrl` in `web/config.js`. | `web/tests/results/t3-14-tour.txt` |
+| Guided tour | Built: `web/tour.html`, six steps, no wallet, ends with the feedback questions. The feedback link is empty until the owner sets `feedbackUrl` in `web/config.js`. | `web/tests/results/t3-14-tour.txt` |
+| Payee Shield (`web/`, screen "Shield") | Built. The pure logic (flags lookalike, zero_value_poison, unknown, registry_match, verdict safe, caution or block) is tested with fixtures. Live mode asks the engine's Shield (T2.19, **not on main yet**, so its answer shape is assumed) and falls back to the in-page check, which says transfer history was **not checked**. The zero value transfer history shown on the mock is demo data. | `web/tests/results/t3-18-shield.txt` |
+| Gasless payments (relayer) | **Simulated.** A toggle on the mock Home screen shows a labelled "Simulated" relayer step. Nothing gasless runs on the chain, and live mode hides the toggle. | `web/tests/results/t3-3-home.txt` |
 | Hosted demo | Not built yet (T3.15). | `docs/TASKS.md` |
 | Explorer source verification | Not available (QDay says it does not work yet). A bytecode match check is the replacement, after the deploy. | `docs/DEPLOYMENTS.md`, `docs/QDAY_FEEDBACK.md` item 6 |
 | Language model step of the agent | Never run (tested with a fake `fetch`). Without a key the agent uses a fixed rule. | `agent/README.md` |
@@ -33,11 +35,12 @@ Test network and test tokens only. QDay Aevum testnet, chain 44005. Built for th
 
 **Tested.**
 - The checks, their order and the ten plain messages: `docs/INTERFACES.md` sections 3 and 9. See them on the Red team screen or `web/messages.html`.
+- **Payee Shield** checks an address, not a name: lookalike addresses (same first 4 and last 4 digits), zero value transfer poisoning, unknown addresses and registry matches, with a plain verdict. Fixtures: `web/tests/unit/shield.test.mjs`. Screen: `web/tests/results/t3-18-shield.txt`.
 - Lookalike defence: names are lowercased, NFKC folded and trimmed before hashing, so a Cyrillic "А" gives a different hash. The five frozen vectors reproduce with `cd web/tests && npm test` (`core.test.mjs`, "all five name vectors reproduce exactly").
 - Hostile merchant: a poisoned invoice memo tries to redirect the agent and the vault refuses it. Home, "Hostile merchant" ticked. Result: `web/tests/results/t3-3-home.txt`.
 - Exactly once payment when a connection drops: `engine/test/exactly-once.test.js`, `engine/test/chaos.test.js`.
 
-**Simulated.** The "dropped connection" and "timeout" cases are simulations inside our own engine and are labelled "Simulated" wherever they appear. On the mock, the vault is a JavaScript model that is checked against the `.sol` files, not the real contract.
+**Simulated.** The "dropped connection" and "timeout" cases are simulations inside our own engine and are labelled "Simulated" wherever they appear. The gasless relayer step on the Home screen is a labelled simulation, no relayer exists yet. On the mock, the vault is a JavaScript model that is checked against the `.sol` files, not the real contract.
 
 **Not done.** No on-chain evidence yet, because nothing is deployed. We have not measured how this compares with other entries, and we do not claim to be first.
 
@@ -61,7 +64,7 @@ Test network and test tokens only. QDay Aevum testnet, chain 44005. Built for th
 
 **Tested.**
 - Frozen interface and parity: the browser ABI is compared with the two `.sol` files, every selector, event topic and indexed field (`web/tests/unit/abi.test.mjs`); the mock is compared with the enums, structs and events in the `.sol` files (`mock.test.mjs`).
-- Totals: **155** contract tests (Account 1's run, `acc1-LOG.md`, not rerun by Account 3), **151** engine, agent and merchant tests, **49** web unit tests, the document checks and **402** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
+- Totals: **155** contract tests (Account 1's run, `acc1-LOG.md`, not rerun by Account 3), **151** engine, agent and merchant tests, **56** web unit tests, the document checks and **437** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
 - Chain facts: log paging against a node that rejects ranges above 1,000 blocks (`unit/live.test.mjs`); a lint test fails if `WebSocket`, `ws://` or `eth_subscribe` appears in `web/` (`unit/lint.test.mjs`); owner transactions are legacy type 0 sent after a dry run (`unit/live.test.mjs`, "owner writes").
 - Shanghai: `foundry.toml` sets `evm_version = "shanghai"`; `node tools/check-opcodes.mjs contracts/out` (after `forge build`) looks for Cancun opcodes. Results so far are in `docs/SECURITY.md`.
 
@@ -151,7 +154,8 @@ Things to try, in this order:
 3. **Queue**: approve or reject a payment that was over your approval amount. Each button first tells you, in tUSD8, what will happen.
 4. **Rules**: change the daily budget or the most per payment and see the rules restated as a sentence. A rule the contract would reject is refused on the page with the reason.
 5. **Payee check**: use the "Lookalike" sample. Two names that look the same on screen are stacked and the one different letter is marked.
-6. **Red team**: press **Run all five attacks**. Prompt injection, overspend, wrong payee, expired key and replay are each blocked, with the plain reason.
+6. **Shield**: use the "A lookalike address" sample. Two addresses that start and end the same are stacked and the 32 middle digits that differ are marked. Nothing is sent.
+7. **Red team**: press **Run all five attacks**. Prompt injection, overspend, wrong payee, expired key and replay are each blocked, with the plain reason.
 
 ## What stops an agent from overspending
 
@@ -191,11 +195,11 @@ The agent's own filter and language model are only helpers. The contract is the 
 Each command below was run from a clean copy of this branch. The numbers are what it printed.
 
 ```bash
-# the owner app: unit tests (49 tests), the document checks, and the browser suites in a real Chromium (402 checks)
+# the owner app: unit tests (56 tests), the document checks, and the browser suites in a real Chromium (437 checks)
 cd web/tests && npm install
 npx playwright install chromium     # once, downloads a browser
-npm test                            # expect: # pass 49, # fail 0, then # fail 0 for the document checks
-npm run browser                     # expect: ALL 12 SUITES PASSED (402 checks)
+npm test                            # expect: # pass 56, # fail 0, then # fail 0 for the document checks
+npm run browser                     # expect: ALL 13 SUITES PASSED (437 checks)
 
 # engine, agent runner and merchant (151 tests)
 cd ../../engine && npm ci && npm test      # expect: ℹ pass 151, ℹ fail 0

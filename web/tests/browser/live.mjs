@@ -24,6 +24,7 @@ function fakeEngine(c) {
       const send = (st, o) => { res.writeHead(st, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
       seen.push(req.method + ' ' + req.url);
       if (req.url.startsWith('/api/payments?')) return send(200, Object.entries(c.S.notes).map(([k, n]) => ({ receiptId: k, idempotencyKey: k, reason: n.reason })));
+      if (req.url.startsWith('/api/shield/check')) { const a = new URL(req.url, 'http://x').searchParams.get('address'); if (a.startsWith('0x3333') && a.toLowerCase() !== '0x' + '3'.repeat(40)) return send(200, { verdict: 'block', flags: ['lookalike', 'zero_value_poison', 'unknown'], sentence: 'Do not pay this address. The engine found a zero value transfer from it in your history.' }); return send(200, {}); }
       if (req.url === '/api/catalog') return send(200, { resources: [{ id: 'market-brief', title: 'Weekly market brief', amount: '0.10' }] });
       if (req.url === '/api/redteam/attacks') return send(200, { attacks: [
         { id: 'prompt_injection', title: 'Prompt injection', expectedReason: 'PayeeNotAllowed', simulated: false, needsOwnerAction: false }, { id: 'overspend', title: 'Overspend', expectedReason: 'ExceedsPerPaymentCap', simulated: false, needsOwnerAction: false },
@@ -82,6 +83,24 @@ const sheet = page => page.locator('dialog[open]');
   check('LIVE REVOKE: revokeAgent sent, the vault says revoked, sentry revoked', rev.name === 'revokeAgent' && (await c.M.getAgent(c.A.owner, c.A.agent)).revoked && (await page.evaluate(() => Store.sentryState())) === 'revoked');
   await page.goto(`${page.url().split('#')[0]}#/rules`); await page.waitForSelector('#addr');
   check('rules after revoke: says the key cannot be reused and offers a new key', (await page.textContent('#agent')).includes('cannot be used again'));
+  await ctx.close(); await c.close(); eng.s.close();
+}
+
+{ // Payee Shield in live mode: the engine when it answers, the page's own check when it does not
+  const c = await createFakeChain(), eng = await fakeEngine(c);
+  const { ctx, page, errors } = await open(c, eng, { hash: 'shield' });
+  await page.waitForFunction(() => document.querySelectorAll('#pick option').length > 2, null, { timeout: 10000 });
+  check('live Shield: no sample buttons (those are demo data) and no gasless toggle on Home', (await page.locator('[data-s]').count()) === 0);
+  const look = '0x3333' + '8'.repeat(32) + '3333';
+  await page.fill('#saddr', look); await page.click('#sf button[type=submit]'); await page.waitForSelector('#sout');
+  check('LIVE SHIELD, engine answers: its verdict and sentence are shown, and so are the stacked addresses', (await page.textContent('#sout .st')) === 'Do not pay' && (await page.textContent('#ssent')).includes('The engine found a zero value transfer') && (await page.textContent('#sout')).includes('Checked by the engine, including transfer history.') && (await page.locator('#sa-typed .diff').count()) === 32);
+  await page.fill('#saddr', '0x' + '1234'.repeat(10)); await page.click('#sf button[type=submit]'); await page.waitForFunction(() => document.querySelector('#sout')?.textContent.includes('Caution'));
+  check('LIVE SHIELD, engine has no answer: the page checks by itself and says transfer history was not checked', (await page.textContent('#ssent')).includes('Transfer history was not checked, so the zero value trick cannot be ruled out.') && (await page.textContent('#sout')).includes('Checked in this page against the registry and your approved list. Transfer history was not checked.'));
+  await page.fill('#saddr', '0x' + '3'.repeat(40)); await page.click('#sf button[type=submit]'); await page.waitForFunction(() => document.querySelector('#sout')?.textContent.includes('Safe'));
+  check('LIVE SHIELD: a registered address from the chain registry is Safe', (await page.textContent('#ssent')).startsWith('Acme Data Ltd is registered to this address.'));
+  await page.evaluate(() => { location.hash = '#/home'; }); await page.waitForSelector('#go');
+  check('live Home: the headline is there and there is no gasless toggle (no relayer runs on the chain)', (await page.textContent('.tagline')).startsWith('Confirmation of Payee for stablecoin payments') && (await page.locator('#gasless').count()) === 0);
+  check('no console errors', errors.length === 0, errors.join(' | '));
   await ctx.close(); await c.close(); eng.s.close();
 }
 

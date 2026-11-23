@@ -6,3 +6,4 @@ export { explainBlock } from './explain.js';
 export { ParapetError, buildPayment, toRequest, receiptIdOf, previewPay, pay, waitForReceipt, getReceipt } from './payment.js';
 export { retry, retryingProvider, isTransientError, DEFAULT_RETRY } from './retry.js';
 export { LogReader, rpcChunks, MAX_LOG_RANGE } from './log-reader.js';
+export { shieldCheck, explainShield, isLookalike, diffDigits, SHIELD_MESSAGES } from './shield.js';

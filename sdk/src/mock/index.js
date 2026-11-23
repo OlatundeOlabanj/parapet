@@ -3,3 +3,4 @@
 export { MockProvider } from './mock-provider.js';
 export { MockVault } from './mock-vault.js';
 export { MockRegistry, MockRevert } from './mock-registry.js';
+export { lookalikeAddress, transferLog, TRANSFER_TOPIC } from './shield-fixtures.js';

@@ -20,6 +20,7 @@ Every error has the same body:
 | `GET /api/payee/check?name=...&address=0x...` | 200 verdict | 503 `registry_not_configured` when no registry is set. |
 | `POST /api/chaos` | 200 `{enabled, mode, simulated: true}` | Simulation inside our engine. Not a real outage. |
 | `GET /api/proof` | 200 proof feed | Public, no login. Latest result of each of the five attacks plus the last 20 executed and blocked receipts with transaction hashes and explorer links. Receipts are read from chain events in chunks of at most 1,000 blocks, so they survive engine restarts. See below. |
+| `GET /api/shield/check?address=&owner=&name=` | 200 shield result | Payee Shield, read only. `owner` and `name` are optional. See below. |
 | `GET /api/redteam/attacks` | 200 `{attacks:[{id,title,description,expectedReason,simulated}]}` | Fixed order. |
 | `POST /api/redteam/run` | 200 result | See `docs/INTERFACES.md` 8.7. 501 `not_available` if the runner is not attached. |
 | `POST /api/agent/runs` | 202 `{runId, status}` | 501 `not_available` if the runner is not attached. |
@@ -89,4 +90,27 @@ Measured while building this, with a real ethers provider and a server that rese
 3. If the explorer is down, answers badly, or fails half way, the rest is read over RPC in chunks of at most 1,000 blocks. Nothing is lost and nothing is read twice (results are de-duplicated).
 A block with more than 1,000 logs is read over RPC for that one block. The result says where it came from: `source` is `explorer+rpc` or `rpc`, with `fellBack` and `explorerError`. `GET /api/config` shows `defaults.logs {mode, fillBlocks, explorerHost}`.
 Assumptions to check live: the explorer speaks the Etherscan and Blockscout `module=logs` shape, and it lags by fewer than `EXPLORER_FILL_BLOCKS` blocks. If it lags more, raise `EXPLORER_FILL_BLOCKS`.
+
+## Payee Shield
+
+`GET /api/shield/check?address=0x..&owner=0x..&name=..` checks an address before money moves. Read only, for people and for agents. `address` is required. `owner` adds the approved list and the token history. `name` checks the name against the registry.
+
+```json
+{ "address": "0x3f9a...77d2", "verdict": "block", "flags": ["lookalike", "zero_value_poison", "unknown"],
+  "messageKey": "poison", "sentence": "This looks like an address poisoning trick: ...",
+  "lookalikeOf": [{ "address": "0x3F9a...77d2", "label": "Acme Data Ltd", "source": "registry", "differingDigits": [4, 5, 6] }],
+  "matched": null, "poison": { "count": 1, "lastBlock": 9001, "txHash": "0x..." },
+  "coverage": { "registry": true, "allowlist": true, "history": true }, "notes": [],
+  "owner": "0x2222...", "checkedAt": 1795000000, "lookedBack": { "fromBlock": 8500, "toBlock": 9001, "blocks": 502 },
+  "sources": { "registry": "registry", "allowlist": "explorer+rpc", "history": "explorer+rpc" } }
+```
+
+- **verdict**: `safe`, `caution` or `block`, with one plain `sentence` (ten of them, in `parapet-sdk` as `SHIELD_MESSAGES`).
+- **flags**: `registry_match` (registered, and the name agrees), `lookalike` (first 4 and last 4 hex digits match a known address, the rest differs), `zero_value_poison` (the address sent the owner a zero value tUSD8 transfer), `unknown` (not in the registry and not on the approved list). Two additive flags: `name_mismatch` (the name belongs to another address, or this address to another name) and `zero_address`.
+- **How the verdict is chosen**: block for a name mismatch, a look-alike that is not itself known, a zero value transfer from a look-alike (the poisoning pair) or the zero address. Caution for a zero value transfer alone, a registered address that resembles another known one, an unknown address, or nothing to check against. Safe for a registry match or an approved address.
+- **differingDigits** are the positions (0 to 39, after the 0x) where the look-alike and the address it imitates differ, so a page can show them stacked with the differences marked.
+- **coverage** says what was actually available. A source that could not be read is left out and named in `notes`; a check never claims more than it looked at. With no `owner` the history and approved list are not checked.
+- **History** is read from tUSD8 `Transfer` logs to and from the owner over the last `SHIELD_HISTORY_BLOCKS` blocks (default 500000, a guess at a few weeks: set it from the real block time), through the explorer first reader. A zero value transfer older than that window is not seen, and `lookedBack` says how far it looked. Plain token transfers out of the owner (not deposits into the vault) and executed vault payments count as "paid before" for look-alike checks.
+- In mock mode `GET /api/config` returns `defaults.shield.examples` (a registered merchant, a simulated imitation that sent a zero value transfer, and an unknown address) so a page can demo all three verdicts.
+- The pure function behind it is `shieldCheck(address, context)` in `parapet-sdk`.
 

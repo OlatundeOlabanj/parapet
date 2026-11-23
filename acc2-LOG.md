@@ -157,3 +157,10 @@ All of T2.1 to T2.14 are done on mocks. Nothing has run against the real testnet
 - `sdk/src/log-reader.js` (`LogReader`): explorer first for history, newest `EXPLORER_FILL_BLOCKS` (default 50) over RPC, RPC chunks of at most 1,000 blocks as fallback, paging by block with de-duplication, a dense single block read over RPC, filters re-checked client side. Used by `/api/payments`, `/api/proof` and the registry index. `EXPLORER_LOGS=on|off`.
 - Not verified live: the real explorer's response shape and lag. Nothing here reached a real node or explorer.
 - Suites: engine 239 of 239, SDK 57 of 57.
+
+## T2.19 Payee Shield (INTERFACES 1.5)
+
+- `sdk/src/shield.js`: pure, synchronous `shieldCheck(address, context)` with flags registry_match, lookalike, zero_value_poison, unknown (plus additive name_mismatch and zero_address), verdict safe, caution or block, ten plain messages (`SHIELD_MESSAGES`, `explainShield`) in the style of `explainBlock`, `diffDigits` and `isLookalike` for side by side display, `coverage` and `notes` so a source that could not be read is never assumed. Fixtures in `parapet-sdk/mock` (`lookalikeAddress`, `transferLog`).
+- `engine/src/shield.js` and `GET /api/shield/check?address=&owner=&name=`: gathers the registry, the approved list (replayed from PayeeAllowed events) and the token Transfer history to and from the owner through the explorer first reader, then calls the pure function. `SHIELD_HISTORY_BLOCKS` (default 500000, a guess). Mock mode seeds a demo world and serves examples in `/api/config`.
+- Interpretation notes: "ten plain messages file updated" is the SDK's `explain.js` style. The block messages stay ten, the Shield adds its own ten beside them. `docs/INTERFACES.md` section 9 is outside my folders and not edited.
+- Suites: engine 251 of 251, SDK 77 of 77.

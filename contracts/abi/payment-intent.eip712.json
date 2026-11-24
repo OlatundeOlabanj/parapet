@@ -1,0 +1,18 @@
+{
+  "primaryType": "PaymentIntent",
+  "domain": { "name": "Parapet", "version": "1", "chainId": "<the chain id, 44005 on the QDay testnet>", "verifyingContract": "<the AllowanceVault address>" },
+  "types": {
+    "PaymentIntent": [
+      { "name": "owner", "type": "address" },
+      { "name": "payee", "type": "address" },
+      { "name": "amount", "type": "uint128" },
+      { "name": "payeeNameHash", "type": "bytes32" },
+      { "name": "invoiceId", "type": "bytes32" },
+      { "name": "reasonHash", "type": "bytes32" },
+      { "name": "idempotencyKey", "type": "bytes32" },
+      { "name": "deadline", "type": "uint256" }
+    ]
+  },
+  "typeString": "PaymentIntent(address owner,address payee,uint128 amount,bytes32 payeeNameHash,bytes32 invoiceId,bytes32 reasonHash,bytes32 idempotencyKey,uint256 deadline)",
+  "note": "Sign with ethers: wallet.signTypedData(domain, types, value). The signature must be 65 bytes (r, s, v) with a low s value. A vector made this way is checked in contracts/test/PayBySig.t.sol (test_vector_ethersDomainDigestAndSignature)."
+}

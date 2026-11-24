@@ -65,9 +65,15 @@ contract AllowanceVaultApprovalTest is VaultBase {
         assertEq(vault.spentToday(owner, agent), 0, "nothing was charged to the day it was queued");
     }
 
+    /// The agent's own expiry is not re-checked at approval, the owner is deciding now. Changed in T1.14: the agent
+    /// now expires inside the 24 hour approval window, because a payment queued 31 days ago can no longer be approved.
     function test_approve_afterExpiryStillWorks_ownerDecidesNow() public {
+        vm.prank(owner);
+        vault.updateRules(agent, _rules(DAILY, CAP, THRESHOLD, uint64(block.timestamp + 1 hours)));
         bytes32 id = _queue(30 * ONE, 1);
-        vm.warp(block.timestamp + 31 days);
+        vm.warp(block.timestamp + 2 hours);
+        (IAllowanceVault.Rules memory r,,) = vault.getAgent(owner, agent);
+        assertLt(r.expiry, block.timestamp, "the agent is expired");
         vm.prank(owner);
         vault.approvePayment(id);
         assertEq(tok.balanceOf(payee), 30 * ONE);

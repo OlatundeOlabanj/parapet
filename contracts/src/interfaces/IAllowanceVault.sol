@@ -3,6 +3,9 @@ pragma solidity ^0.8.20;
 
 /// @title IAllowanceVault
 /// @notice Parapet interface v1.0, FROZEN 2026-11-17. Do not change without the controller.
+/// @dev    Additive changes by controller decisions in docs/INTERFACES.md sections 1.5 and 1.6 (21 and 22 Nov 2026):
+///         payBySig, DOMAIN_SEPARATOR, APPROVAL_WINDOW and the errors SignatureExpired, BadSignature, ApprovalExpired.
+///         Nothing that existed before changed its signature, its events or its check order.
 /// @dev Singleton vault. Many owners, each with their own tUSD8 balance and their own agents.
 ///      An agent is a session key (an address) that an owner authorises with rules.
 ///      The contract, not the AI, enforces the rules.
@@ -135,7 +138,10 @@ interface IAllowanceVault {
     error InsufficientVaultBalance(); // withdraw more than the owner balance
     error UnknownReceipt();
     error NotPending();
-    error ApprovalBlocked(BlockReason reason); // approvePayment re-checks 2, 10, 11
+    error ApprovalBlocked(BlockReason reason); // approvePayment re-checks 2, 6, 7, 8, 10, 11 (reason is the matching BlockReason)
+    error ApprovalExpired(); // approvePayment after createdAt + APPROVAL_WINDOW. Rejecting is still allowed
+    error SignatureExpired(); // payBySig: block.timestamp > deadline
+    error BadSignature(); // payBySig: malformed, zero signer, or high-s (malleable) signature
 
     // ---------------------------------------------------------------- owner actions (msg.sender is the owner)
 
@@ -161,6 +167,9 @@ interface IAllowanceVault {
 
     /// @notice Executes a Pending payment. Re-checks revoked, daily budget and balance.
     ///         Reverts ApprovalBlocked(reason) if any fails. Counts against the daily budget now.
+    /// @notice Pays a pending payment. Reverts ApprovalExpired after APPROVAL_WINDOW, then re-checks that the agent is not
+    ///         revoked, the payee is still on the allowlist, the registry record still matches the payee address,
+    ///         the daily budget and the balance (ApprovalBlocked with the matching reason).
     function approvePayment(bytes32 receiptId) external;
 
     /// @notice Marks a Pending payment Rejected.
@@ -184,6 +193,16 @@ interface IAllowanceVault {
         view
         returns (PaymentStatus status, BlockReason reason);
 
+    /// @notice Gasless agent payment. The agent signs an EIP-712 PaymentIntent, any relayer submits it and pays the gas.
+    /// @dev    Typed data: PaymentIntent(address owner,address payee,uint128 amount,bytes32 payeeNameHash,bytes32 invoiceId,
+    ///         bytes32 reasonHash,bytes32 idempotencyKey,uint256 deadline). The recovered signer must be a configured agent of
+    ///         req.owner (else UnknownAgent). After that it behaves exactly like pay() with agent = signer. Rule violations do
+    ///         not revert, they emit PaymentBlocked and return status None, and the intent is not consumed, so it can be
+    ///         submitted again until its deadline. A bad, malleable (high-s) or expired signature reverts.
+    function payBySig(PaymentRequest calldata req, uint256 deadline, bytes calldata signature)
+        external
+        returns (bytes32 receiptId, PaymentStatus status, BlockReason reason);
+
     function balanceOf(address owner) external view returns (uint256);
 
     function getAgent(address owner, address agent)
@@ -199,6 +218,12 @@ interface IAllowanceVault {
 
     /// @notice keccak256(abi.encode(block.chainid, address(this), owner, idempotencyKey))
     function receiptIdFor(address owner, bytes32 idempotencyKey) external view returns (bytes32);
+
+    /// @notice How long after it was queued a pending payment can still be approved: 24 hours. Rejecting is always allowed.
+    function APPROVAL_WINDOW() external view returns (uint256);
+
+    /// @notice EIP-712 domain separator for payBySig: name "Parapet", version "1", chainId, verifyingContract = this vault.
+    function DOMAIN_SEPARATOR() external view returns (bytes32);
 
     /// @notice The tUSD8 token this vault holds. Set once in the constructor.
     function token() external view returns (address);

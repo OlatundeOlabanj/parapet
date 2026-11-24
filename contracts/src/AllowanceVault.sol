@@ -4,6 +4,7 @@ pragma solidity 0.8.26;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 
 import {IAllowanceVault} from "./interfaces/IAllowanceVault.sol";
 import {IPayeeRegistry} from "./interfaces/IPayeeRegistry.sol";
@@ -29,6 +30,20 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
     /// @dev Constructor argument was the zero address.
     error ZeroAddress();
 
+    /// @inheritdoc IAllowanceVault
+    uint256 public constant APPROVAL_WINDOW = 24 hours;
+
+    // EIP-712. Written out here, not taken from a library, so the vault gains exactly the functions in INTERFACES 1.5.
+    bytes32 private constant _DOMAIN_TYPEHASH =
+        keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
+    bytes32 private constant _NAME_HASH = keccak256("Parapet");
+    bytes32 private constant _VERSION_HASH = keccak256("1");
+    bytes32 private constant _INTENT_TYPEHASH = keccak256(
+        "PaymentIntent(address owner,address payee,uint128 amount,bytes32 payeeNameHash,bytes32 invoiceId,bytes32 reasonHash,bytes32 idempotencyKey,uint256 deadline)"
+    );
+    bytes32 private immutable _cachedDomainSeparator;
+    uint256 private immutable _cachedChainId;
+
     struct AgentData {
         Rules rules;
         bool exists;
@@ -48,6 +63,8 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
         if (token_ == address(0) || registry_ == address(0)) revert ZeroAddress();
         _token = IERC20(token_);
         _registry = IPayeeRegistry(registry_);
+        _cachedChainId = block.chainid;
+        _cachedDomainSeparator = _buildDomainSeparator();
     }
 
     // ------------------------------------------------------------------ owner: funds
@@ -120,8 +137,32 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
         nonReentrant
         returns (bytes32 receiptId, PaymentStatus status, BlockReason reason)
     {
+        return _pay(msg.sender, req);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    /// @dev The relayer (msg.sender) has no rights and is not recorded. Expiry is checked before the signature, so an
+    ///      expired intent reports SignatureExpired even if its signature is also bad.
+    function payBySig(PaymentRequest calldata req, uint256 deadline, bytes calldata signature)
+        external
+        nonReentrant
+        returns (bytes32 receiptId, PaymentStatus status, BlockReason reason)
+    {
+        if (block.timestamp > deadline) revert SignatureExpired();
+        // The third value of tryRecover only feeds the library's own revert messages (the bad length or the bad s). We
+        // revert with BadSignature for every failure instead, so it is deliberately not read.
+        // slither-disable-next-line unused-return
+        (address signer, ECDSA.RecoverError err,) = ECDSA.tryRecover(_intentDigest(req, deadline), signature);
+        if (err != ECDSA.RecoverError.NoError || signer == address(0)) revert BadSignature();
+        return _pay(signer, req);
+    }
+
+    /// @dev The one implementation behind pay() and payBySig(). `agent` is msg.sender or the recovered signer.
+    function _pay(address agent, PaymentRequest calldata req)
+        private
+        returns (bytes32 receiptId, PaymentStatus status, BlockReason reason)
+    {
         address owner = req.owner;
-        address agent = msg.sender;
         AgentData storage a = _agents[owner][agent];
         if (!a.exists) revert UnknownAgent();
 
@@ -163,17 +204,24 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
     // ------------------------------------------------------------------ owner: approval queue
 
     /// @inheritdoc IAllowanceVault
-    /// @dev Re-checks steps 2 (revoked), 10 (daily budget) and 11 (balance) at approval time.
-    ///      Expiry and the per-payment cap are not re-checked, the owner is deciding now.
-    ///      Emits PaymentApproved and then PaymentExecuted so readers that only follow
+    /// @dev Reverts ApprovalExpired once block.timestamp is past createdAt + APPROVAL_WINDOW (rejecting stays possible).
+    ///      Then re-checks at approval time, in the order of pay(): 2 (revoked), 6 (payee still on the allowlist),
+    ///      7 and 8 (registry record still matches the payee address), 10 (daily budget) and 11 (balance), each as
+    ///      ApprovalBlocked(reason). The agent's own expiry and the per-payment cap are not re-checked, the owner is
+    ///      deciding now. Emits PaymentApproved and then PaymentExecuted so readers that only follow
     ///      PaymentExecuted see every payment that moved tokens.
     function approvePayment(bytes32 receiptId) external nonReentrant {
         Receipt storage r = _receipts[receiptId];
         if (r.status == PaymentStatus.None || r.owner != msg.sender) revert UnknownReceipt();
         if (r.status != PaymentStatus.Pending) revert NotPending();
+        if (block.timestamp > uint256(r.createdAt) + APPROVAL_WINDOW) revert ApprovalExpired();
 
         AgentData storage a = _agents[msg.sender][r.agent];
         if (a.revoked) revert ApprovalBlocked(BlockReason.AgentRevoked);
+        if (!_allowed[msg.sender][r.agent][r.payee]) revert ApprovalBlocked(BlockReason.PayeeNotAllowed);
+        IPayeeRegistry.PayeeStatus ps = _registry.check(r.payeeNameHash, r.payee);
+        if (ps == IPayeeRegistry.PayeeStatus.NoRecord) revert ApprovalBlocked(BlockReason.PayeeNotRegistered);
+        if (ps == IPayeeRegistry.PayeeStatus.Mismatch) revert ApprovalBlocked(BlockReason.PayeeNameMismatch);
         uint256 day = block.timestamp / 1 days;
         uint256 spent = _spent[msg.sender][r.agent][day];
         if (spent + r.amount > a.rules.dailyBudget) revert ApprovalBlocked(BlockReason.ExceedsDailyBudget);
@@ -250,6 +298,13 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
     }
 
     /// @inheritdoc IAllowanceVault
+    /// @dev Rebuilt when the chain id differs from the one at deployment (after a chain fork), so a signature
+    ///      made for one chain can never be replayed on the other.
+    function DOMAIN_SEPARATOR() public view returns (bytes32) {
+        return block.chainid == _cachedChainId ? _cachedDomainSeparator : _buildDomainSeparator();
+    }
+
+    /// @inheritdoc IAllowanceVault
     function token() external view returns (address) {
         return address(_token);
     }
@@ -260,6 +315,27 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
     }
 
     // ------------------------------------------------------------------ internals
+
+    function _buildDomainSeparator() private view returns (bytes32) {
+        return keccak256(abi.encode(_DOMAIN_TYPEHASH, _NAME_HASH, _VERSION_HASH, block.chainid, address(this)));
+    }
+
+    function _intentDigest(PaymentRequest calldata req, uint256 deadline) private view returns (bytes32) {
+        bytes32 structHash = keccak256(
+            abi.encode(
+                _INTENT_TYPEHASH,
+                req.owner,
+                req.payee,
+                req.amount,
+                req.payeeNameHash,
+                req.invoiceId,
+                req.reasonHash,
+                req.idempotencyKey,
+                deadline
+            )
+        );
+        return keccak256(abi.encodePacked("\x19\x01", DOMAIN_SEPARATOR(), structHash));
+    }
 
     function _receiptId(address owner, bytes32 key) private view returns (bytes32) {
         return keccak256(abi.encode(block.chainid, address(this), owner, key));

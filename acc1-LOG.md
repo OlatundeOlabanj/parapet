@@ -178,3 +178,17 @@ No file outside integration/ and acc1-LOG.md was changed. `integration/node_modu
 - Rehearsed against a local anvil with chain id 44005 (real Deploy.s.sol, update-addresses.py, real encrypted keystore, .env agent): 12 of 12 PASS, 0.070000 tUSD8 swept back exactly, pre-registered agent restored to its exact old rules, 10 refusals checked, no secret in any output or report. Local mode still 12 of 12. The sandbox restarted once during rehearsal and killed a run; the rerun passed.
 - Bugs found by the rehearsal and fixed: a BigInt and Number mix in the gas estimate; run.sh did not reinstall engine packages after the SDK was merged (it now reinstalls when the lockfile is newer).
 - Not done: a run against QDay itself (no access from the sandbox). The report for that run is the owner's to produce.
+
+## T1.14 One contract round: payBySig and approval hardening
+
+Not deployed. Changes only in `contracts/` plus `docs/SECURITY.md` and this log.
+- `payBySig(req, deadline, signature)` exactly as INTERFACES 1.5: EIP-712 domain "Parapet"/"1"/chainId/vault, 8 field PaymentIntent, OpenZeppelin `ECDSA.tryRecover` (rejects high-s, bad length, bad v, zero signer as `BadSignature`), `SignatureExpired` when `block.timestamp > deadline`, then the shared private `_pay(signer, req)` that `pay()` also calls. pay() unchanged. Domain separator is rebuilt if the chain id changes.
+- Approval hardening as INTERFACES 1.6: `APPROVAL_WINDOW = 24 hours` public constant, `ApprovalExpired`, and at approval the allowlist and the registry match are re-checked as `ApprovalBlocked(reason)` (my reading of "the existing payee errors", flagged in AUDIT_NOTES finding 12). Rejecting is never blocked.
+- ABI: 39 entries became 45, six added, none removed or changed (diffed against a build of main). `contracts/abi/` has the JSON ABI, the human-readable lines, the EIP-712 type definition, and `CHANGES.md` for Accounts 2 and 3. `export-abi.sh --check` verifies the files are current.
+- Tests: 228 test functions (159 before). New: `PayBySig.t.sol` 45, `ApprovalHardening.t.sol` 24. Changed on purpose: the three pinned audit tests (renamed, now assert the fix) and `test_approve_afterExpiryStillWorks_ownerDecidesNow` (it approved 31 days late, so it now expires the agent inside the window). Foundry 1.5.1 summary 228, Foundry 1.9.0 summary 226 (counts a suite's 3 invariants as one). Both run.
+- Mutation checks: 15 deliberate breaks of the new logic, all caught (table in AUDIT_NOTES). My first failure parser missed fuzz failures, I fixed it and reran all 15. Several counts I first wrote from memory were wrong, the table has the measured ones.
+- Slither: 0 high, 0 medium, 4 low (timestamp), 3 informational (spec-dictated names). One inline disable for `unused-return` on `tryRecover`, with the reason.
+- Opcode scan: 38 artifacts, 0 Cancun-only. A false alarm on a test contract (raw signature literal) was fixed by using constants; production bytecode was always clean.
+- Bugs in my own tests found along the way: `memory t = req` aliases the struct (7 tamper tests passed the wrong object), fixed with a real copy; a fuzz `assume` that could skip into a false failure, rewritten.
+- Integration tester C00, C01, C08 PASS against the new contracts with the unchanged engine, merchant and SDK. `payBySig` has no integration case yet.
+- Not done: nothing deployed, no ABI file of Account 2 or 3 edited, T1.13 (needs a deployed contract) not touched.

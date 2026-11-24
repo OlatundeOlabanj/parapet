@@ -49,7 +49,7 @@ For the QDay testnet follow `contracts/DEPLOY.md` (smoke test first). The chain 
 |---|---|---|
 | Payee | Registers its name once | `registry.register(nameHash, displayName)` |
 | Owner | Funds the vault, sets the agent's rules, approves big payments, can turn the agent off | `deposit`, `setAgent`, `setPayeeAllowed`, `approvePayment`, `rejectPayment`, `revokeAgent`, `withdraw` |
-| Agent | Pays, inside the rules | `pay`, and the free read `previewPay` |
+| Agent | Pays, inside the rules | `pay`, or signs a payment for a relayer to send with `payBySig`, and the free read `previewPay` |
 
 **Name hash.** Normalise the name off chain (Unicode NFKC, lowercase, trim, collapse whitespace) and take `keccak256` of the UTF-8 bytes. The contract trusts the hash. Test vectors are in `docs/test-vectors.json`.
 
@@ -83,6 +83,17 @@ Important: **`pay` does not revert when a rule is broken.** It stores nothing, e
 
 `previewPay(agent, req)` runs the same checks as a free read, returning `(status, reason)`, and changes nothing.
 
+#### Gasless payment: the agent signs, anyone sends
+
+`payBySig(req, deadline, signature)` lets an agent key that holds no gas money pay. The agent signs an EIP-712 `PaymentIntent` (the same fields as `req`, plus `deadline`), and any relayer submits it and pays the gas. The vault recovers the signer and treats it as the agent: same rules, same events, same receipt, the receipt's `agent` is the signer and the relayer has no rights and is not recorded.
+
+- Typed data: domain name `Parapet`, version `1`, the chain id, and the vault address as `verifyingContract`. Fields in this order: `owner, payee, amount (uint128), payeeNameHash, invoiceId, reasonHash, idempotencyKey, deadline (uint256)`. A ready definition is in `contracts/abi/payment-intent.eip712.json`.
+- The signature is 65 bytes (r, s, v) with a low `s`. ethers' `signTypedData` makes exactly that. A high-s or malformed signature reverts `BadSignature`.
+- `block.timestamp > deadline` reverts `SignatureExpired`. Keep deadlines short (the engine uses 120 seconds): until then anyone who holds the signed intent can send it.
+- A signer that is not a configured agent of `req.owner` reverts `UnknownAgent`. This is also what a changed field, a wrong chain or a wrong vault looks like, because the changed data recovers a different address. Nobody can alter an intent without it being refused.
+- Like `pay`, a rule violation does not revert: `PaymentBlocked`, status `None`, and the intent is **not consumed**, so the same signature can be sent again before the deadline (for example after the owner raises a cap). An intent that already executed comes back `DuplicateKey`.
+- Cost: about 7,000 gas more than `pay` for the same payment, paid by the relayer. A smart contract cannot be the agent through `payBySig` (no ERC-1271), it can call `pay` itself.
+
 ### 5. Read receipts
 
 ```bash
@@ -96,7 +107,7 @@ The receipt id is `keccak256(abi.encode(chainId, vaultAddress, owner, idempotenc
 
 ### 6. Approve or reject (owner side)
 
-`approvePayment(receiptId)` re-checks that the agent is not revoked, the daily budget still has room and the balance is enough, then pays. If not, it reverts `ApprovalBlocked(reason)`. `rejectPayment(receiptId)` closes it for good.
+`approvePayment(receiptId)` works for **24 hours** after the payment was queued (`APPROVAL_WINDOW()`, counted from the receipt's `createdAt`). After that it reverts `ApprovalExpired` and the receipt stays `Pending` until you reject it. Inside the window it re-checks, in this order, that the agent is not revoked, the payee is still on the agent's allowlist, the registry record still matches the payee address, the daily budget still has room and the balance is enough, then pays. A failed re-check reverts `ApprovalBlocked(reason)` with the matching reason (`AgentRevoked`, `PayeeNotAllowed`, `PayeeNotRegistered`, `PayeeNameMismatch`, `ExceedsDailyBudget`, `InsufficientBalance`). `rejectPayment(receiptId)` closes it for good and is never blocked: not by the window, not by anything else.
 
 ## Reference
 
@@ -127,7 +138,10 @@ Only after all ten pass: `amount > approvalThreshold` gives `Pending`, otherwise
 | `InsufficientVaultBalance` | `withdraw` more than your balance. |
 | `UnknownReceipt` | The receipt does not exist or belongs to another owner. |
 | `NotPending` | Approve or reject a receipt that is not waiting. |
-| `ApprovalBlocked(reason)` | `approvePayment` re-check failed: `AgentRevoked`, `ExceedsDailyBudget` or `InsufficientBalance`. |
+| `ApprovalExpired` | `approvePayment` more than 24 hours after the payment was queued. Reject it instead. |
+| `ApprovalBlocked(reason)` | `approvePayment` re-check failed: `AgentRevoked`, `PayeeNotAllowed`, `PayeeNotRegistered`, `PayeeNameMismatch`, `ExceedsDailyBudget` or `InsufficientBalance`. |
+| `SignatureExpired` | `payBySig` after its `deadline`. |
+| `BadSignature` | `payBySig` signature is malformed, has a high `s`, or recovers to the zero address. |
 
 A token that refuses a transfer (for example one that blocks the payee) makes `pay` revert as a whole. Nothing is stored and the key stays free.
 
@@ -150,7 +164,7 @@ A token that refuses a transfer (for example one that blocks the payee) makes `p
 ### Things to know before you build on it
 
 - No admin, no owner, no upgrade path. Token and registry are fixed at deploy. Nobody, including the deployer, can move an owner's funds.
-- Pending payments neither reserve budget nor funds. The budget is counted when the payment executes.
+- Pending payments neither reserve budget nor funds. The budget is counted when the payment executes. A pending payment can be approved for 24 hours only.
 - The daily budget is per owner and per agent, on fixed UTC days, not a rolling 24 hours.
 - Only the token set at deploy is held. Tokens sent to the vault directly are not credited to anyone and cannot be withdrawn.
 - Close name matching (lookalikes) is an off-chain job. The contract only does exact hash matching.
@@ -162,6 +176,6 @@ bash contracts/install-deps.sh
 forge test
 ```
 
-The suite covers every block reason, the check order, daily reset with `vm.warp`, the approval queue, reentrancy with a malicious token, odd tokens (fee on transfer, no return value, blocking), fuzz tests and invariants (daily spend never above budget, vault holds exactly what it owes).
+The suite covers every block reason, the check order, daily reset with `vm.warp`, the approval queue, reentrancy with a malicious token, odd tokens (fee on transfer, no return value, blocking), fuzz tests and invariants (daily spend never above budget, vault holds exactly what it owes), the signed payment (`payBySig`: every field, the domain, high-s and malformed signatures, replay, reentrancy, an ethers-made vector) and the 24 hour approval window. `contracts/TEST_INDEX.md` lists every test, `contracts/AUDIT_NOTES.md` has the self-audit, `contracts/abi/` has the ABI files.
 
 Made by TJS Code

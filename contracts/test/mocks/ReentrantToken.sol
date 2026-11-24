@@ -55,7 +55,8 @@ contract ReentrantActor is IHook {
         Withdraw,
         Pay,
         Approve,
-        Deposit
+        Deposit,
+        PayBySig
     }
 
     IAllowanceVault public immutable vault;
@@ -68,6 +69,8 @@ contract ReentrantActor is IHook {
     uint256 public balanceSeenInHook;
     IAllowanceVault.PaymentRequest internal hookReq;
     bytes32 internal hookReceipt;
+    uint256 internal hookDeadline;
+    bytes internal hookSig;
 
     constructor(IAllowanceVault v, ReentrantToken t) {
         vault = v;
@@ -79,6 +82,23 @@ contract ReentrantActor is IHook {
         vault.deposit(amount);
         vault.setAgent(address(this), rules);
         vault.setPayeeAllowed(address(this), payee, true);
+    }
+
+    /// @dev Like setup() but the agent is another address (a signer that never sends a transaction).
+    function setupWithAgent(IAllowanceVault.Rules calldata rules, address agentAddr, address payee, uint256 amount) external {
+        tok.approve(address(vault), type(uint256).max);
+        vault.deposit(amount);
+        vault.setAgent(agentAddr, rules);
+        vault.setPayeeAllowed(agentAddr, payee, true);
+    }
+
+    /// @dev Arms a payBySig attack: when the token calls back, try to submit this signed intent.
+    function prepareSig(IAllowanceVault.PaymentRequest calldata req, uint256 deadline, bytes calldata sig) external {
+        attack = Attack.PayBySig;
+        hookReq = req;
+        hookDeadline = deadline;
+        hookSig = sig;
+        tok.arm(address(this));
     }
 
     function prepare(Attack a, IAllowanceVault.PaymentRequest calldata req, bytes32 receiptToApprove) external {
@@ -126,6 +146,12 @@ contract ReentrantActor is IHook {
             }
         } else if (a == Attack.Approve) {
             try vault.approvePayment(hookReceipt) {
+                reentrySucceeded = true;
+            } catch (bytes memory e) {
+                lastError = bytes4(e);
+            }
+        } else if (a == Attack.PayBySig) {
+            try vault.payBySig(hookReq, hookDeadline, hookSig) {
                 reentrySucceeded = true;
             } catch (bytes memory e) {
                 lastError = bytes4(e);

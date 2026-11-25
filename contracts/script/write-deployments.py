@@ -82,7 +82,7 @@ It builds the contracts locally, reads the deployed code with `cast code`, and c
 
 How the two special parts are handled (details at the top of `contracts/script/bytecode_match.py`):
 
-- **Immutables.** `AllowanceVault` stores its token and registry addresses as immutables, so 9 slots of 32 bytes are zero in the compiled code and filled in on chain. The script requires every slot to hold the vault's own `token()` or `registry()` (read from the chain), then masks them and compares the rest byte for byte. `PayeeRegistry` has none.
+- **Immutables.** `AllowanceVault` stores its token and registry addresses as immutables, so 12 slots of 32 bytes are zero in the compiled code and filled in on chain (the token, the registry, the chain id and the EIP-712 domain separator that `payBySig` caches). The script requires every slot to hold one of those four values (the first two read from the chain, the chain id and the domain separator computed from public inputs), then masks them and compares the rest byte for byte. `PayeeRegistry` has none.
 - **Metadata tail.** The compiler appends a small CBOR block at the end (12 bytes here, `a164736f6c634300081a000a`, only the solc version, because the hash is switched off). If a rebuild had a different tail but identical code before it, the script prints `MATCH (metadata tail differs, executable code is identical)` and shows both tails. `--strict-metadata` turns that into a failure.
 
 What the script does NOT prove: that the source on GitHub is what you think it is beyond the build settings above, or that the code is free of bugs. See `docs/SECURITY.md`.

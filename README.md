@@ -35,9 +35,9 @@ This document is long on purpose. It is the technical record of the project and 
 | `AllowanceVault` (with gasless `payBySig` and the 24 hour approval window), `PayeeRegistry` | Built, tested locally on the Shanghai EVM. **Not deployed to chain 44005.** The engine, SDK and app do not call `payBySig` yet. | 228 test functions, 226 in the Foundry 1.9.0 summary, 0 failed (controller's re-run on Foundry 1.9.0, 25 Nov 2026, `contracts/TEST_INDEX.md`, `docs/SECURITY.md`); `docs/DEPLOYMENTS.md` says "NOT DEPLOYED YET" |
 | A smoke contract (`SmokePing`) on chain 44005 | **Deployed and source verified** on 22 Nov 2026, by the owner, with the Blockscout verifier. Not a Parapet contract. | `docs/DEPLOYMENTS.md` (addresses, transactions, gas) |
 | Chain measurements (finality, gas, block time) | **Measured on the real chain** on 22 Nov 2026 with a read only probe. | `docs/QDAY_FEEDBACK.md`, `docs/INTERFACES.md` section 1.12 |
-| Engine, agent runner, merchant | Built, 227 tests pass against a fake chain. **Never run against the real RPC with the real contracts.** | `cd engine && npm ci && npm test` |
+| Engine, agent runner, merchant | Built, 251 tests pass against a fake chain. **Never run against the real RPC with the real contracts.** | `cd engine && npm ci && npm test` |
 | Integration tester (real contracts and real engine on a local Shanghai chain) | Built. Live mode against the testnet is built and refuses to run until the contracts are deployed. | `integration/README.md` |
-| SDK (`sdk/`) | Built, 25 tests pass. Not used against a real chain. | `cd sdk && npm ci && npm test` |
+| SDK (`sdk/`) | Built, 77 tests pass. Not used against a real chain. | `cd sdk && npm ci && npm test` |
 | Owner app, mock mode | Complete and tested. Every screen. Labelled "Demo data". | `cd web/tests && npm run browser` |
 | Owner app, live mode | Built. Only run against a fake node and a fake wallet, **not a real chain**. | `web/tests/results/t3-10-live.txt` |
 | Wallet connect | Tested with a fake wallet that records every call. No real wallet app tried. | `web/tests/results/t3-4-connect.txt` |
@@ -49,7 +49,9 @@ This document is long on purpose. It is the technical record of the project and 
 | Hosted demo | Built as a recipe, **not deployed anywhere**: `web/` is plain files for any static host, with no secrets (a lint test enforces it). If the engine is unreachable the app switches to a labelled **Read only** mode that still shows the vault from the chain, and `?owner=0x...` shows one vault without a wallet. I could not reach Netlify or GitHub Pages. | `web/HOSTING.md`, `web/tests/results/t3-15-hosted.txt` |
 | Explorer source verification | **Works** (QDay's starter kit says it does not). Proven on the smoke contract; to be repeated for the two real contracts after the deploy. A bytecode match script is the backup. | `docs/DEPLOYMENTS.md`, `docs/QDAY_FEEDBACK.md` |
 | Language model step of the agent | Never run (tested with a fake `fetch`). Without a key the agent uses a fixed rule. | `agent/README.md` |
-| Payee Shield, hash lock approvals, notifications, MCP server, invoice and batch checks, three settlement states | **Decided, specified and queued, not built.** Each is described under "Decided and queued features". | `docs/INTERFACES.md` sections 1.5 to 1.12, `docs/TASKS.md` |
+| Payee Shield, engine and SDK side (`shieldCheck`, `GET /api/shield/check`) | Built and tested on fixtures and the fake chain (T2.19, merged 25 Nov). Not run against the real chain, where the zero value transfer history will first be read. | `engine/API.md`, `sdk/test/shield.test.js` |
+| RPC retry on connection reset, explorer first log reader in the SDK and engine | Built and tested against fakes (T2.16, merged 25 Nov). Never met the real explorer. | `sdk/test/retry.test.js`, `sdk/test/log-reader.test.js` |
+| Hash lock approvals, notifications, MCP server, invoice and batch checks, three settlement states | **Decided, specified and queued, not built.** Each is described under "Decided and queued features". | `docs/INTERFACES.md` sections 1.5 to 1.12, `docs/TASKS.md` |
 | ERC-4337, x402, ERC-8004, post-quantum signatures | **Not integrated.** Roadmap only. | |
 
 ## The problem and the idea
@@ -135,7 +137,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Tested.**
 - Frozen interface and parity: the browser ABI is compared with the two `.sol` files, every selector, event topic and indexed field (`web/tests/unit/abi.test.mjs`); the mock is compared with the enums, structs and events in the `.sol` files (`mock.test.mjs`).
-- Totals: **228** contract test functions (**226** in the Foundry 1.9.0 summary, which counts the three invariant functions as one; re-run on 25 Nov 2026, `contracts/TEST_INDEX.md`), **227** engine, agent and merchant tests (the controller's run), **57** web unit tests, the document checks and **472** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
+- Totals: **228** contract test functions (**226** in the Foundry 1.9.0 summary, which counts the three invariant functions as one; re-run on 25 Nov 2026, `contracts/TEST_INDEX.md`), **251** engine, agent and merchant tests (the controller's run), **57** web unit tests, the document checks and **472** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
 - Chain facts: log paging against a node that rejects ranges above 1,000 blocks (`unit/live.test.mjs`); a lint test fails if `WebSocket`, `ws://` or `eth_subscribe` appears in `web/` (`unit/lint.test.mjs`); owner transactions are legacy type 0 sent after a dry run (`unit/live.test.mjs`, "owner writes").
 - Shanghai: `foundry.toml` sets `evm_version = "shanghai"`; `node tools/check-opcodes.mjs contracts/out` (after `forge build`) looks for Cancun opcodes. Results so far are in `docs/SECURITY.md`.
 
@@ -536,7 +538,7 @@ Names only; values come from the environment or `engine/.env` (git ignores it, c
 
 ## The SDK
 
-`parapet-sdk` (`sdk/`, ESM, ethers v6, 25 tests) is what an integrator needs to pay through a vault in one small package, and is shared by the engine, the agent and the web tests so that the parts that must agree byte for byte are written once.
+`parapet-sdk` (`sdk/`, ESM, ethers v6, 77 tests) is what an integrator needs to pay through a vault in one small package, and is shared by the engine, the agent and the web tests so that the parts that must agree byte for byte are written once.
 
 - `sdk/src/names.js`: normalisation and hashing; `sdk/src/keys.js`: idempotency key, receipt id and reason hash; `sdk/src/abi.js`: the ABI built from the frozen interfaces, with a test that parses the `.sol` files and proves every function, event and error has the same signature; `sdk/src/explain.js`: the ten plain sentences, one per block reason; `sdk/src/payment.js`: build, preview, send and wait; `sdk/src/mock/`: a simulated chain for the five minute quickstart (`npm run quickstart`).
 - The direct path is one transaction from your signer. For retries, gas replacement and exactly-once across crashes, run the engine and call it instead.
@@ -636,11 +638,11 @@ npx playwright install chromium     # once, downloads a browser
 npm test                            # expect: # pass 57, # fail 0, then # fail 0 for the document checks
 npm run browser                     # expect: ALL 14 SUITES PASSED (472 checks)
 
-# engine, agent runner and merchant (227 tests)
-cd ../../engine && npm ci && npm test      # expect: ℹ pass 227, ℹ fail 0
+# engine, agent runner and merchant (251 tests)
+cd ../../engine && npm ci && npm test      # expect: ℹ pass 251, ℹ fail 0
 
-# sdk (25 tests)
-cd ../sdk && npm ci && npm test            # expect: ℹ pass 25, ℹ fail 0
+# sdk (77 tests)
+cd ../sdk && npm ci && npm test            # expect: ℹ pass 77, ℹ fail 0
 
 # contracts (needs Foundry 1.9.0 or newer)
 cd .. && bash contracts/install-deps.sh && forge test     # expect: 226 tests passed, 0 failed (Foundry 1.9.0)
@@ -652,8 +654,8 @@ make -C contracts check-opcodes                            # expect: OK, 0 Cancu
 | Group | Tests | What it covers |
 |---|---|---|
 | Contracts | 228 functions (226 in the Foundry 1.9.0 summary) | Every block reason, approval queue and window, `payBySig` (signatures, tampering, replay, reentrancy), receipt id vectors, deployer powers, odd tokens, 11 fuzz tests, 3 invariants, audit findings |
-| Engine, agent, merchant | 227 | State machine paths, exactly once, chaos, failure paths, finality, payee check, red team, config, proof feed, merchant checks, agent runner |
-| SDK | 25 | Names against the vectors, keys, ABI parity with the `.sol` files, explain sentences, payment flow on the mock |
+| Engine, agent, merchant | 251 | State machine paths, exactly once, chaos, failure paths, finality, payee check, red team, config, proof feed, merchant checks, agent runner |
+| SDK | 77 | Names against the vectors, keys, ABI parity with the `.sol` files, explain sentences, payment flow on the mock |
 | Web unit | 38 | ABI parity with the contracts, the mock against the interface, name vectors, live mode against a fake node, lint, contrast |
 | Web document checks | included in `npm test` | Every path the README names exists, the README's numbers equal the committed output, the eight judging headings in order, the demo scripts fit their length |
 | Web browser | 357 checks in 11 suites | Layout at 360, 768 and 1100 px, tap targets, no console errors, light and dark, reduced motion, exact wording, hostile text, mock and UI rule agreement, live mode, proof page |

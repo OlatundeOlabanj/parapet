@@ -47,3 +47,14 @@ test('no WebSocket anywhere in the app: HTTPS polling only (INTERFACES.md 1.3)',
   for (const f of files) fs.readFileSync(f, 'utf8').split('\n').forEach((line, i) => { if (/WebSocket|\bwss?:\/\/|eth_subscribe|\.on\(['"]block['"]/.test(line)) bad.push(path.relative(root, f) + ':' + (i + 1)); });
   assert.deepEqual(bad, []);
 });
+
+test('no secret, token, key or environment variable in the hosted files (web/ must be safe to drop on any static host)', () => {
+  const files = [];
+  const skip = new Set(['node_modules', 'screens', 'tests']);
+  (function walk(p) { for (const f of fs.readdirSync(p)) { const q = path.join(p, f); const st = fs.statSync(q); if (st.isDirectory()) { if (!skip.has(f)) walk(q); } else if (/\.(html|js|css|md|json|svg)$/.test(f)) files.push(q); } })(path.join(root, 'web'));
+  assert.ok(files.length > 20);
+  const rx = /github_pat_|ghp_[A-Za-z0-9]{20}|gsk_[A-Za-z0-9]{20}|sk-[A-Za-z0-9]{30}|-----BEGIN [A-Z ]*PRIVATE KEY|process\.env|api[_-]?key['"]?\s*[:=]\s*['"][A-Za-z0-9_\-]{16,}/i;
+  const bad = [];
+  for (const f of files) fs.readFileSync(f, 'utf8').split('\n').forEach((line, i) => { if (rx.test(line)) bad.push(path.relative(root, f) + ':' + (i + 1)); });
+  assert.deepEqual(bad, []);
+});

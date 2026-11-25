@@ -24,7 +24,7 @@ Test network and test tokens only. QDay Aevum testnet, chain 44005. Built for th
 | Guided tour | Built: `web/tour.html`, six steps, no wallet, ends with the feedback questions. The feedback link is empty until the owner sets `feedbackUrl` in `web/config.js`. | `web/tests/results/t3-14-tour.txt` |
 | Payee Shield (`web/`, screen "Shield") | Built. The pure logic (flags lookalike, zero_value_poison, unknown, registry_match, verdict safe, caution or block) is tested with fixtures. Live mode asks the engine's Shield (T2.19, **not on main yet**, so its answer shape is assumed) and falls back to the in-page check, which says transfer history was **not checked**. The zero value transfer history shown on the mock is demo data. | `web/tests/results/t3-18-shield.txt` |
 | Gasless payments (relayer) | **Simulated.** A toggle on the mock Home screen shows a labelled "Simulated" relayer step. Nothing gasless runs on the chain, and live mode hides the toggle. | `web/tests/results/t3-3-home.txt` |
-| Hosted demo | Not built yet (T3.15). | `docs/TASKS.md` |
+| Hosted demo | Built as a recipe, **not deployed anywhere**: `web/` is plain files for any static host, with no secrets (a lint test enforces it). If the engine is unreachable the app switches to a labelled **Read only** mode that still shows the vault from the chain, and `?owner=0x...` shows one vault without a wallet. I could not reach Netlify or GitHub Pages. | `web/HOSTING.md`, `web/tests/results/t3-15-hosted.txt` |
 | Explorer source verification | Not available (QDay says it does not work yet). A bytecode match check is the replacement, after the deploy. | `docs/DEPLOYMENTS.md`, `docs/QDAY_FEEDBACK.md` item 6 |
 | Language model step of the agent | Never run (tested with a fake `fetch`). Without a key the agent uses a fixed rule. | `agent/README.md` |
 | ERC-4337, x402, post-quantum signatures, gasless payments | **Not integrated.** Roadmap only, see the end. | |
@@ -56,7 +56,7 @@ Test network and test tokens only. QDay Aevum testnet, chain 44005. Built for th
 
 **Simulated.** Every screen runs on "Demo data" until the contracts are deployed, and says so at the top. Live mode has only been shown against a fake node.
 
-**Not done.** No test on a real phone, Safari, Firefox or a screen reader. No usability test with real people. The hosted demo is not built yet (T3.15).
+**Not done.** No test on a real phone, Safari, Firefox or a screen reader. No usability test with real people. The hosted demo is a recipe in `web/HOSTING.md` and has not been deployed or opened on a real phone.
 
 ## Technical quality and platform integration
 
@@ -64,7 +64,7 @@ Test network and test tokens only. QDay Aevum testnet, chain 44005. Built for th
 
 **Tested.**
 - Frozen interface and parity: the browser ABI is compared with the two `.sol` files, every selector, event topic and indexed field (`web/tests/unit/abi.test.mjs`); the mock is compared with the enums, structs and events in the `.sol` files (`mock.test.mjs`).
-- Totals: **155** contract tests (Account 1's run, `acc1-LOG.md`, not rerun by Account 3), **151** engine, agent and merchant tests, **56** web unit tests, the document checks and **437** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
+- Totals: **155** contract tests (Account 1's run, `acc1-LOG.md`, not rerun by Account 3), **151** engine, agent and merchant tests, **57** web unit tests, the document checks and **472** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
 - Chain facts: log paging against a node that rejects ranges above 1,000 blocks (`unit/live.test.mjs`); a lint test fails if `WebSocket`, `ws://` or `eth_subscribe` appears in `web/` (`unit/lint.test.mjs`); owner transactions are legacy type 0 sent after a dry run (`unit/live.test.mjs`, "owner writes").
 - Shanghai: `foundry.toml` sets `evm_version = "shanghai"`; `node tools/check-opcodes.mjs contracts/out` (after `forge build`) looks for Cancun opcodes. Results so far are in `docs/SECURITY.md`.
 
@@ -121,6 +121,7 @@ Test network and test tokens only. QDay Aevum testnet, chain 44005. Built for th
 - This README, followed line by line in a fresh clone: `web/tests/results/t3-9-clean-clone.txt`.
 - `cd web/tests && npm run docs` runs the document checks: every file the README points to exists, the README's test counts equal the committed test output, and the judging headings are present in this order.
 - The specification (`docs/INTERFACES.md`), the design (`docs/DESIGN.md`), the engine API (`engine/API.md`), contract notes (`contracts/README.md`, `contracts/DEPLOY.md`), security evidence (`docs/SECURITY.md`) and the deployment record (`docs/DEPLOYMENTS.md`).
+- Hosting the demo on a free static host, and what the page does when the engine is down: `web/HOSTING.md`.
 - Each builder's log with real test output: `acc1-LOG.md`, `acc2-LOG.md`, `acc3-LOG.md`. Every pull request lists what was run and what was not tested.
 
 **Simulated.** Nothing.
@@ -195,11 +196,11 @@ The agent's own filter and language model are only helpers. The contract is the 
 Each command below was run from a clean copy of this branch. The numbers are what it printed.
 
 ```bash
-# the owner app: unit tests (56 tests), the document checks, and the browser suites in a real Chromium (437 checks)
+# the owner app: unit tests (57 tests), the document checks, and the browser suites in a real Chromium (472 checks)
 cd web/tests && npm install
 npx playwright install chromium     # once, downloads a browser
-npm test                            # expect: # pass 56, # fail 0, then # fail 0 for the document checks
-npm run browser                     # expect: ALL 13 SUITES PASSED (437 checks)
+npm test                            # expect: # pass 57, # fail 0, then # fail 0 for the document checks
+npm run browser                     # expect: ALL 14 SUITES PASSED (472 checks)
 
 # engine, agent runner and merchant (151 tests)
 cd ../../engine && npm ci && npm test      # expect: ℹ pass 151, ℹ fail 0

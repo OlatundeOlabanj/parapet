@@ -30,6 +30,7 @@
     token: { address: '0x456569838f1d43009A91ebA4263147Afd7233483', decimals: 6, symbol: 'tUSD8' },
     vault: { address: q.vault || null, deployBlock: Number(q.vaultBlock || 0) },
     registry: { address: q.registry || null, deployBlock: Number(q.registryBlock || 0) },
+    viewOwner: /^0x[0-9a-fA-F]{40}$/.test(q.owner || '') ? q.owner : null, /* a read only view of one owner's vault, no wallet needed */
     mockStepDelay: q.step != null ? Number(q.step) : 650,
     mockLatency: q.latency != null ? Number(q.latency) : 120,
     feedbackUrl: q.feedback || null, /* the owner fills this in for the tester tour (T3.14) */

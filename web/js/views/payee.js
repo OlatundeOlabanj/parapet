@@ -19,7 +19,7 @@
       if (!Core.normalizeName(name)) { err.textContent = 'Type the name from the invoice.'; return; }
       if (!Core.isAddress(addr)) { err.textContent = 'Type the address from the invoice. It should start with 0x and have 40 more characters.'; return; }
       err.textContent = ''; res.innerHTML = '<p class="muted">Checking...</p>';
-      b.checkPayee(name, addr).then(function (r) { res.innerHTML = resultHtml(r, name); }).catch(function (e) { res.innerHTML = '<p class="err">' + UI.esc((e && e.message) || 'The check failed.') + '</p>'; });
+      b.checkPayee(name, addr).then(function (r) { res.innerHTML = resultHtml(r, name); }).catch(function (e) { res.innerHTML = '<p class="err" id="payee-off">The payee name check needs the engine, and it is not reachable' + (e && e.message ? ' (' + UI.esc(e.message) + ')' : '') + '. The <a href="#/shield">Payee Shield</a> checks an address without it.</p>'; });
     }
     f.addEventListener('submit', function (e) { e.preventDefault(); check(); });
     el.addEventListener('click', function (e) { var s = e.target.closest && e.target.closest('[data-s]'); if (s) { f.pname.value = samples[Number(s.getAttribute('data-s'))][0]; check(); } });

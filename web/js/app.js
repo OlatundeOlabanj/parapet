@@ -87,8 +87,31 @@
       chip.textContent = 'Connect wallet';
       chip.removeAttribute('aria-label');
     }
+    if (App.paintBanner) App.paintBanner();
   };
 
+  /* ---- engine reachability and the read only view ----
+     Live mode needs the engine only for agent runs, the red team and the payee name check. If it does not answer,
+     the app says so in words and keeps showing what the chain can tell it. Owner actions still go through the wallet. */
+  App.engine = { up: null };
+  App.checkEngine = function () {
+    if (App.cfg.mode !== 'live' || !root.Api || !root.Api.backend) return Promise.resolve(true);
+    var timeout = new Promise(function (res) { setTimeout(function () { res('down'); }, 4000); });
+    return Promise.race([root.Api.backend.health().then(function () { return 'up'; }, function () { return 'down'; }), timeout]).then(function (r) { App.engine.up = r === 'up'; paintBanner(); return App.engine.up; });
+  };
+  function paintBanner() {
+    var b = document.getElementById('mode-banner'), pill = document.getElementById('ro-pill'), down = App.engine.up === false;
+    var viewing = App.cfg.mode === 'live' && !(App.wallet && App.wallet.address) && App.cfg.viewOwner;
+    pill.hidden = !down;
+    if (!down && !viewing) { b.hidden = true; b.innerHTML = ''; return; }
+    var q = root.location.search, proof = 'proof.html' + q;
+    b.innerHTML = (down ? '<p><strong>Read only.</strong> The engine at ' + UI.esc(App.cfg.engineUrl) + ' is not reachable, so the agent, the red team and the payee name check are off. Balances, rules and receipts are read from the chain. Your wallet can still approve, reject and revoke. <button class="btn" type="button" id="retry-engine">Check again</button> <a class="small" href="' + UI.esc(proof) + '">Open the proof page</a></p>' : '') +
+      (viewing ? '<p>You are viewing the vault of ' + UI.esc(App.cfg.viewOwner.slice(0, 6) + '...' + App.cfg.viewOwner.slice(-4)) + ' without a wallet. Connect the owner\'s wallet to approve, reject, revoke or deposit.</p>' : '');
+    b.hidden = false;
+    var r = document.getElementById('retry-engine');
+    if (r) r.onclick = function () { r.disabled = true; App.checkEngine().then(function () { if (root.Store) root.Store.load(); }); };
+  }
+  App.paintBanner = paintBanner;
   App.rerender = render;
 
   function start() {
@@ -105,6 +128,7 @@
     paintTheme();
     App.paintWallet();
     if (root.Wallet) root.Wallet.init();
+    App.checkEngine(); paintBanner();
     root.addEventListener('hashchange', render);
     render();
   }

@@ -20,7 +20,10 @@
     owner: function () {
       if (cfg.mode === 'mock') return backend && backend.info.demoOwner;
       if (root.App && root.App.wallet && root.App.wallet.address) return root.App.wallet.address;
+      if (cfg.viewOwner) return cfg.viewOwner;
       return backend && backend.info.demoOwner ? backend.info.demoOwner : null;
-    }
+    },
+    /* True when the person can send owner transactions: always on the mock, a connected wallet when live. */
+    canAct: function () { return cfg.mode === 'mock' || !!(root.App && root.App.wallet && root.App.wallet.address); }
   };
 })(window);

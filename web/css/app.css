@@ -175,3 +175,8 @@ h4{font-size:16px;margin:12px 0 4px}
 /* shield */
 .addrnm{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:15px;letter-spacing:0;overflow-wrap:anywhere}
 .tagline{font-size:16px;color:var(--muted);margin:0 0 16px}
+
+/* read only banner */
+.banner{border-bottom:1px solid var(--line);background:var(--bg)}
+.banner p{max-width:960px;margin:0 auto;padding:12px 16px;font-size:14px}
+.banner .btn{min-height:44px;font-size:14px;margin-right:8px}

@@ -42,6 +42,19 @@
     return rows;
   }
 
+  /* The agent the screens talk about. Not simply the newest key: the red team authorises a short lived test key, and a
+     revoked key stays revoked. Prefer a key that is not revoked and that made the latest payment, else the newest key. */
+  function primaryAgent(agents, events) {
+    if (!agents.length) return null;
+    var live = agents.filter(function (a) { return !a.revoked; });
+    if (!live.length) return agents[agents.length - 1];
+    for (var i = events.length - 1; i >= 0; i--) {
+      var e = events[i];
+      if ((e.name === 'PaymentExecuted' || e.name === 'PaymentQueued') && e.args.agent) { var m = live.filter(function (a) { return low(a.agent) === low(e.args.agent); })[0]; if (m) return m; }
+    }
+    return live[live.length - 1];
+  }
+
   Store.load = function () {
     var api = root.Api;
     if (!api.backend) { Store.error = api.error || 'No data source.'; notify(); return Promise.resolve(null); }
@@ -54,7 +67,7 @@
       events.forEach(function (e) { if (/^Payment(Executed|Queued)$/.test(e.name)) keys[e.args.receiptId] = 1; if (e.name === 'PaymentBlocked') keys[e.args.idempotencyKey] = 1; });
       return Promise.all(Object.keys(keys).map(function (k) { return b.getNote(k).then(function (n) { return [k, n]; }); })).then(function (pairs) {
         var notes = {}; pairs.forEach(function (p) { if (p[1]) notes[p[0]] = p[1]; });
-        var rows = buildRows(events, names, notes), agent = agents.length ? agents[agents.length - 1] : null;
+        var rows = buildRows(events, names, notes), agent = primaryAgent(agents, events);
         var pending = rows.filter(function (x) { return x.kind === 'Waiting'; });
         Store.snap = { owner: owner, balance: balance, agents: agents, agent: agent, events: events, rows: rows, pending: pending, names: names, loadedAt: Date.now() };
         Store.loading = false;
@@ -143,6 +156,7 @@
   function whoOf(row) { return row.payeeName || Core.shortHex(row.payee, 8, 6); }
 
   Store.approve = function (row) {
+    if (root.UI.needWallet()) return Promise.resolve(false);
     var snap = Store.snap, a = snap.agent, after = BigInt(snap.balance) - BigInt(row.amount), spent = BigInt(a.spentToday), spentAfter = spent + BigInt(row.amount);
     return root.UI.confirmSheet({
       title: 'Approve this payment?',
@@ -160,6 +174,7 @@
   };
 
   Store.reject = function (row) {
+    if (root.UI.needWallet()) return Promise.resolve(false);
     return root.UI.confirmSheet({
       title: 'Reject this payment?',
       lines: ['You are about to reject ' + money(row.amount) + ' to ' + whoOf(row) + '.', 'Nothing is sent and your balance stays ' + money(Store.snap.balance) + '. The agent can make a new request.'],
@@ -174,6 +189,7 @@
   };
 
   Store.revoke = function () {
+    if (root.UI.needWallet()) return Promise.resolve(false);
     var snap = Store.snap, a = snap.agent; if (!a || a.revoked) return Promise.resolve(false);
     var n = snap.pending.length, total = snap.pending.reduce(function (t, r) { return t + BigInt(r.amount); }, 0n);
     var lines = ['Revoking is permanent. This agent key can never spend again, even if you set new rules for it. To give an agent an allowance again you must use a new key.'];
@@ -197,6 +213,7 @@
   };
   /* Live only: some attacks need the owner to authorise a short lived test key first (the expired key attack). */
   Store.authoriseTestKey = function (a) {
+    if (root.UI.needWallet()) return Promise.resolve(false);
     var owner = root.Api.owner(), now = Math.floor(Date.now() / 1000);
     var rules = { dailyBudget: '100000', perPaymentCap: '100000', approvalThreshold: '100000', expiry: String(now + 60) };
     return root.UI.confirmSheet({

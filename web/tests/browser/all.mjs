@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
-const suites = ['sentry', 'shell', 'home', 'connect', 'queue', 'receipts', 'rules', 'payee', 'redteam', 'live', 'proof', 'tour', 'shield'];
+const suites = ['sentry', 'shell', 'home', 'connect', 'queue', 'receipts', 'rules', 'payee', 'redteam', 'live', 'proof', 'tour', 'shield', 'hosted'];
 let failed = 0, total = 0;
 for (const s of suites) {
   const r = spawnSync(process.execPath, [path.join(here, s + '.mjs')], { encoding: 'utf8', env: process.env });

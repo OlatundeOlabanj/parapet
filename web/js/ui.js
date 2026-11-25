@@ -70,7 +70,13 @@
     return '<span class="st ' + kind + '"><span class="dot"></span>' + esc(word) + '</span>';
   }
 
-  var api = { icon: icon, esc: esc, toast: toast, confirmSheet: confirmSheet, status: status, ICON_PATHS: ICON_PATHS };
+  /* Owner actions need the owner's wallet. In the read only view they say so instead of opening a sheet that cannot finish. */
+  function needWallet() {
+    if (root.Api && !root.Api.canAct()) { toast('You are viewing this vault read only. Connect the owner\'s wallet to do this.', 6000); return true; }
+    return false;
+  }
+
+  var api = { needWallet: needWallet, icon: icon, esc: esc, toast: toast, confirmSheet: confirmSheet, status: status, ICON_PATHS: ICON_PATHS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.UI = api;
 })(typeof window !== 'undefined' ? window : globalThis);

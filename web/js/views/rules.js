@@ -67,7 +67,7 @@
       err.textContent = ''; return v;
     }
     function deposit() {
-      if (busy) return; var v = amountFromBox(), snap = Store.snap; if (v === null) return;
+      if (busy || UI.needWallet()) return; var v = amountFromBox(), snap = Store.snap; if (v === null) return;
       if (BigInt(v) > BigInt(wallet.balance)) { funds.querySelector('#ferr').textContent = 'Your wallet holds only ' + Core.tusd(wallet.balance) + '.'; return; }
       var needApprove = BigInt(wallet.allowance) < BigInt(v);
       UI.confirmSheet({
@@ -84,7 +84,7 @@
       });
     }
     function withdraw() {
-      if (busy) return; var v = amountFromBox(), snap = Store.snap; if (v === null) return;
+      if (busy || UI.needWallet()) return; var v = amountFromBox(), snap = Store.snap; if (v === null) return;
       if (BigInt(v) > BigInt(snap.balance)) { funds.querySelector('#ferr').textContent = 'The vault holds only ' + Core.tusd(snap.balance) + '.'; return; }
       UI.confirmSheet({ title: 'Withdraw from the vault?', lines: ['Your vault balance goes from ' + Core.tusd(snap.balance) + ' to ' + Core.tusd((BigInt(snap.balance) - BigInt(v)).toString()) + '. The agent can only spend what stays in the vault.'], confirm: 'Withdraw ' + Core.tusd(v), cancel: 'Not now' }).then(function (yes) {
         if (!yes) return;
@@ -130,7 +130,7 @@
       }
       f.addEventListener('input', sync);
       f.addEventListener('submit', function (e) {
-        e.preventDefault(); var out = sync(); if (out.errs.length || busy) return;
+        e.preventDefault(); var out = sync(); if (out.errs.length || busy || UI.needWallet()) return;
         var target = fresh ? Core.toChecksum(f.addr.value.trim()) : a.agent, lines = [sentence(out.rules)];
         if (r && (BigInt(out.rules.dailyBudget) > BigInt(r.dailyBudget) || BigInt(out.rules.perPaymentCap) > BigInt(r.perPaymentCap))) lines.push('This gives the agent more room than before.');
         lines.push('You can change these rules later and you can revoke the key at any time.');
@@ -165,7 +165,7 @@
       });
     }
     function toggle(payee, on) {
-      if (busy) return; var snap = Store.snap, name = snap.names[payee.toLowerCase()];
+      if (busy || UI.needWallet()) return; var snap = Store.snap, name = snap.names[payee.toLowerCase()];
       UI.confirmSheet({
         title: on ? 'Let the agent pay this address?' : 'Stop the agent paying this address?',
         lines: [on ? 'You are about to let agent ' + Core.shortHex(snap.agent.agent, 6, 4) + ' pay ' + payee + (name ? ' (' + name + ')' : '') + '. It can still only spend inside your limits.' + (name ? '' : ' No name is registered for this address yet, so payments to it stay blocked until its owner registers one.')

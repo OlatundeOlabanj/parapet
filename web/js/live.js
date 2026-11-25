@@ -281,9 +281,9 @@
       var owner = root.Api && root.Api.owner ? root.Api.owner() : null; if (!owner) return Promise.resolve(null);
       var fresh = notes.owner === owner && Date.now() - notes.at < 4000;
       var p = fresh ? Promise.resolve() : (notes.pending && notes.owner === owner ? notes.pending : (notes.owner = owner, notes.pending = call(engine, '/api/payments?owner=' + encodeURIComponent(owner) + '&limit=200').then(function (rows) {
-        notes.map = {}; (rows || []).forEach(function (row) { var n = { reason: row.reason || null, payeeName: null }; if (row.receiptId) notes.map[row.receiptId] = n; if (row.idempotencyKey) notes.map[row.idempotencyKey] = n; });
-        notes.at = Date.now(); notes.pending = null;
-      }, function () { notes.map = {}; notes.at = Date.now(); notes.pending = null; })));
+        notes.map = {};
+        if (Array.isArray(rows)) rows.forEach(function (row) { if (!row) return; var n = { reason: row.reason || null, payeeName: null }; if (row.receiptId) notes.map[row.receiptId] = n; if (row.idempotencyKey) notes.map[row.idempotencyKey] = n; });
+      }).catch(function () { notes.map = {}; }).then(function () { notes.at = Date.now(); notes.pending = null; })));
       return p.then(function () { return notes.map[idOrKey] || null; });
     };
     B._mapError = mapError;

@@ -131,7 +131,7 @@ test('wallet problems are plain: closed request, wrong network, wrong account, n
 });
 
 test('engine calls use the exact paths and bodies of engine/API.md, and failures are plain', async () => {
-  const seen = [], http = await import('node:http');
+  const seen = [], http = await import('node:http'), http2 = http;
   const srv = http.createServer((req, res) => { let b = ''; req.on('data', d => b += d); req.on('end', () => {
     seen.push([req.method, req.url, b ? JSON.parse(b) : null]);
     const send = (s, o) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
@@ -159,6 +159,11 @@ test('engine calls use the exact paths and bodies of engine/API.md, and failures
     const down = Live.create(cfgFor(c, { engineUrl: 'http://127.0.0.1:1' }), { ethers });
     const u = await rejects(down.health(), 'unreachable'); assert.match(u.message, /not reachable\. Start it, or check the address in web\/config\.js/);
     assert.equal(await down.getNote('0xrid'), null, 'a missing engine means no reason sentence, not a crash');
+    const odd = http2.createServer((q, r) => { r.writeHead(200, { 'content-type': 'application/json' }); r.end('{"status":"ok"}'); }); await new Promise(r => odd.listen(0, '127.0.0.1', r));
+    const weird = Live.create(cfgFor(c, { engineUrl: 'http://127.0.0.1:' + odd.address().port }), { ethers });
+    assert.equal(await weird.getNote('0xrid'), null, 'an answer that is not a list means no notes, not a crash');
+    assert.equal(await weird.getNote('0xrid'), null, 'and the next call still works, nothing is left stuck');
+    await new Promise(r => odd.close(r));
   } finally { delete globalThis.Api; await c.close(); await new Promise(r => srv.close(r)); }
 });
 

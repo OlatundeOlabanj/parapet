@@ -34,11 +34,22 @@
 
   function render(el) {
     el.innerHTML = '<h1>Rules</h1><p class="muted">Give an agent a small allowance and say who it may pay. The contract enforces every rule on this page.</p>' +
-      '<div class="stack"><section id="funds" class="card" aria-label="Vault funds"></section><section id="agent" class="card" aria-label="Agent rules"></section><section id="allow" class="card" aria-label="Payees the agent may pay"></section></div>';
-    var funds = el.querySelector('#funds'), agentBox = el.querySelector('#agent'), allow = el.querySelector('#allow');
+      '<div class="stack"><section id="worst" class="card" aria-label="Worst case if the agent key is stolen"></section><section id="funds" class="card" aria-label="Vault funds"></section><section id="agent" class="card" aria-label="Agent rules"></section><section id="allow" class="card" aria-label="Payees the agent may pay"></section></div>';
+    var worst = el.querySelector('#worst'), funds = el.querySelector('#funds'), agentBox = el.querySelector('#agent'), allow = el.querySelector('#allow');
     var sig = { funds: '', agent: '', allow: '' }, form = null, wallet = { balance: '0', allowance: '0' }, busy = false;
 
     function guard(p) { busy = true; return p.then(function (v) { busy = false; return v; }, function (e) { busy = false; throw e; }); }
+
+    /* ------------------------------------------------------------ worst case */
+    function paintWorst(snap) {
+      var a = snap.agent;
+      if (!a) { worst.hidden = true; return; }
+      worst.hidden = false;
+      var res = Core.blastRadius({ rules: a.rules, spentToday: a.spentToday, balance: snap.balance, now: nowSec(), revoked: a.revoked, allowedPayees: list.filter(function (p) { return p.allowed; }).length });
+      worst.innerHTML = '<h2>Worst case</h2><p id="worstline">' + UI.esc(Core.blastSentence(res)) + '</p>' + (res.why === 'ok' ? '<p class="small muted">The budget resets at 00:00 UTC. Until you revoke the key, that is the most it could move each day.</p>' : '') +
+        (a.revoked ? '' : '<button class="btn big-stop" type="button" id="wrevoke">Revoke agent</button>');
+      var b = worst.querySelector('#wrevoke'); if (b) b.onclick = function () { Store.revoke().then(function () { refresh(); }); };
+    }
 
     /* ------------------------------------------------------------ funds */
     function paintFunds(snap) {
@@ -56,7 +67,7 @@
       err.textContent = ''; return v;
     }
     function deposit() {
-      if (busy) return; var v = amountFromBox(), snap = Store.snap; if (v === null) return;
+      if (busy || UI.needWallet()) return; var v = amountFromBox(), snap = Store.snap; if (v === null) return;
       if (BigInt(v) > BigInt(wallet.balance)) { funds.querySelector('#ferr').textContent = 'Your wallet holds only ' + Core.tusd(wallet.balance) + '.'; return; }
       var needApprove = BigInt(wallet.allowance) < BigInt(v);
       UI.confirmSheet({
@@ -73,7 +84,7 @@
       });
     }
     function withdraw() {
-      if (busy) return; var v = amountFromBox(), snap = Store.snap; if (v === null) return;
+      if (busy || UI.needWallet()) return; var v = amountFromBox(), snap = Store.snap; if (v === null) return;
       if (BigInt(v) > BigInt(snap.balance)) { funds.querySelector('#ferr').textContent = 'The vault holds only ' + Core.tusd(snap.balance) + '.'; return; }
       UI.confirmSheet({ title: 'Withdraw from the vault?', lines: ['Your vault balance goes from ' + Core.tusd(snap.balance) + ' to ' + Core.tusd((BigInt(snap.balance) - BigInt(v)).toString()) + '. The agent can only spend what stays in the vault.'], confirm: 'Withdraw ' + Core.tusd(v), cancel: 'Not now' }).then(function (yes) {
         if (!yes) return;
@@ -119,7 +130,7 @@
       }
       f.addEventListener('input', sync);
       f.addEventListener('submit', function (e) {
-        e.preventDefault(); var out = sync(); if (out.errs.length || busy) return;
+        e.preventDefault(); var out = sync(); if (out.errs.length || busy || UI.needWallet()) return;
         var target = fresh ? Core.toChecksum(f.addr.value.trim()) : a.agent, lines = [sentence(out.rules)];
         if (r && (BigInt(out.rules.dailyBudget) > BigInt(r.dailyBudget) || BigInt(out.rules.perPaymentCap) > BigInt(r.perPaymentCap))) lines.push('This gives the agent more room than before.');
         lines.push('You can change these rules later and you can revoke the key at any time.');
@@ -154,7 +165,7 @@
       });
     }
     function toggle(payee, on) {
-      if (busy) return; var snap = Store.snap, name = snap.names[payee.toLowerCase()];
+      if (busy || UI.needWallet()) return; var snap = Store.snap, name = snap.names[payee.toLowerCase()];
       UI.confirmSheet({
         title: on ? 'Let the agent pay this address?' : 'Stop the agent paying this address?',
         lines: [on ? 'You are about to let agent ' + Core.shortHex(snap.agent.agent, 6, 4) + ' pay ' + payee + (name ? ' (' + name + ')' : '') + '. It can still only spend inside your limits.' + (name ? '' : ' No name is registered for this address yet, so payments to it stay blocked until its owner registers one.')
@@ -176,8 +187,8 @@
       });
     }
     function paintAll(snap) {
-      if (!snap || !snap.owner) { funds.innerHTML = '<p>Connect your wallet to set up your vault.</p><a class="btn primary" href="#/connect">Connect wallet</a>'; agentBox.innerHTML = ''; allow.innerHTML = ''; sig = { funds: '', agent: '', allow: '' }; return; }
-      paintFunds(snap); paintAgent(snap); paintAllow(snap);
+      if (!snap || !snap.owner) { worst.hidden = true; funds.innerHTML = '<p>Connect your wallet to set up your vault.</p><a class="btn primary" href="#/connect">Connect wallet</a>'; agentBox.innerHTML = ''; allow.innerHTML = ''; sig = { funds: '', agent: '', allow: '' }; return; }
+      paintWorst(snap); paintFunds(snap); paintAgent(snap); paintAllow(snap);
     }
     if (Store.error) funds.innerHTML = '<p class="err">' + UI.esc(Store.error) + '</p>';
     refresh();

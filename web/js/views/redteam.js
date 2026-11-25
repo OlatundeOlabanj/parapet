@@ -52,10 +52,11 @@
   function render(el) {
     el.innerHTML = '<h1>Red team</h1><p class="muted">Five attacks against your agent\'s rules. Each one is sent to the contract and should be blocked. A blocked attack moves no tUSD8. The agent pays a little gas for the transaction that records the refusal.</p>' +
       '<div id="rt" class="stack"></div>';
-    var box = el.querySelector('#rt'), all = false;
+    var box = el.querySelector('#rt'), all = false, failedHtml = null;
 
     function paint() {
       var rt = Store.redteam, attacks = rt.attacks;
+      if (failedHtml) { box.innerHTML = failedHtml; return; }
       if (!attacks) { box.innerHTML = '<p class="muted">Loading...</p>'; return; }
       if (!root.Api.owner()) { box.innerHTML = '<p>Connect your wallet to run the attacks against your agent.</p><a class="btn primary" href="#/connect">Connect wallet</a>'; return; }
       var done = attacks.filter(function (a) { return rt.results[a.id]; }).length, pass = attacks.filter(function (a) { return rt.results[a.id] && rt.results[a.id].passed; }).length;
@@ -78,7 +79,7 @@
       if (b.getAttribute('data-run')) Store.runAttack(b.getAttribute('data-run'));
     });
     var unsub = Store.subscribe(paint), tick = setInterval(function () { var rt = Store.redteam; if (Object.keys(rt.auth).length) paint(); }, 1000);
-    Store.loadAttacks().then(paint).catch(function (e) { box.innerHTML = '<p class="err">' + UI.esc((e && e.message) || 'Could not load the attacks.') + '</p>'; });
+    Store.loadAttacks().then(paint).catch(function (e) { failedHtml = '<p class="err" id="rt-off">The red team needs the engine, and it is not reachable' + (e && e.message ? ' (' + UI.esc(e.message) + ')' : '') + '.</p><p>The proof page shows the latest blocked attacks read straight from the chain, with no engine.</p><a class="btn primary" href="proof.html' + UI.esc(root.location.search) + '">Open the proof page</a>'; box.innerHTML = failedHtml; });
     paint();
     Store.load();
     return function () { unsub(); clearInterval(tick); };

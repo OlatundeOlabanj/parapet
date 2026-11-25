@@ -18,7 +18,7 @@ async function chain() {
   for (let i = 0; i < 6; i++) await c.M.submitPayment({ owner: OWNER, payee: BAD, amount: '10000', payeeName: 'Spam ' + i, reason: 'noise' });
   return c;
 }
-const url = (c, extra = '') => `${base}proof.html?vault=${c.A.vault}&registry=${c.A.registry}&vaultBlock=999000&registryBlock=999000&rpc=${encodeURIComponent(c.url)}${extra}`;
+const url = (c, extra = '') => `${base}proof.html?vault=${c.A.vault}&registry=${c.A.registry}&vaultBlock=999000&registryBlock=999000&rpc=${encodeURIComponent(c.url)}&explorerApi=off${extra}`;
 async function open(c, { width = 360, scheme = 'light', u } = {}) {
   const r = await newPage(browser, { width, scheme });
   await r.page.addInitScript(() => { window.__eth = []; window.ethereum = new Proxy({}, { get: (_, k) => { window.__eth.push(String(k)); return () => { throw new Error('the proof page must not use a wallet'); }; } }); });
@@ -87,7 +87,7 @@ async function open(c, { width = 360, scheme = 'light', u } = {}) {
   check('no addresses: says Not deployed yet and points to demo data, no errors', (await r.page.textContent('#p')).includes('Not deployed yet') && (await r.page.locator('a[href="proof.html?demo=1"]').count()) === 1 && r.errors.length === 0, r.errors.join());
   await r.ctx.close();
   const c = await chain();
-  r = await newPage(browser, { width: 360 }); await r.page.goto(`${base}proof.html?vault=${c.A.vault}&registry=${c.A.registry}&vaultBlock=999000&rpc=${encodeURIComponent('http://127.0.0.1:1')}`);
+  r = await newPage(browser, { width: 360 }); await r.page.goto(`${base}proof.html?vault=${c.A.vault}&registry=${c.A.registry}&vaultBlock=999000&explorerApi=off&rpc=${encodeURIComponent('http://127.0.0.1:1')}`);
   await r.page.waitForSelector('#s-prog [role=alert]');
   check('RPC down: a plain message, the page still stands', (await r.page.textContent('#s-prog')).includes('The chain RPC did not answer') && (await r.page.locator('#vf').count()) === 1);
   await r.ctx.close(); await c.close();
@@ -97,5 +97,31 @@ async function open(c, { width = 360, scheme = 'light', u } = {}) {
   check('demo data: verify works on it', (await r.page.textContent('#vout')).includes('DuplicateKey') && r.errors.length === 0, r.errors.join());
   await r.page.screenshot({ path: '../screens/proof-demo-360-light.png', fullPage: true });
   await r.ctx.close();
+}
+
+{ // explorer first: the whole history of a busy chain in a few calls
+  const c = await createFakeChain();
+  for (let i = 0; i < 1250; i++) await c.M.submitPayment({ owner: OWNER, payee: BAD, amount: '10000', payeeName: 'Spam', reason: 'noise' });
+  for (const id of Object.keys(REASON)) await c.M.runAttack(id, OWNER);
+  const x = await c.explorer({ lag: 3 });
+  const r = await newPage(browser, { width: 360 });
+  await r.page.goto(`${base}proof.html?vault=${c.A.vault}&registry=${c.A.registry}&vaultBlock=999000&registryBlock=999000&rpc=${encodeURIComponent(c.url)}&explorerApi=${encodeURIComponent(x.url)}`);
+  await r.page.waitForFunction(() => document.querySelectorAll('#att article .st.stop').length === 5 && document.getElementById('via'), null, { timeout: 20000 });
+  const vaultCalls = c.stats.logCalls.filter(k => k.address === c.A.vault.toLowerCase()).length;
+  check('EXPLORER FIRST: the whole history of 1,250+ events in a few calls, and the page says how', (await r.page.textContent('#via')).includes('Read the whole history from the explorer in 2 calls') && x.calls.filter(u => u.includes(c.A.vault.toLowerCase())).length === 2 && vaultCalls <= 3, (await r.page.textContent('#via')) + ' explorer=' + x.calls.length + ' rpc=' + vaultCalls);
+  check('with the whole history in hand there is no "Read further back" button, and every RPC call stayed within 1,000 blocks', (await r.page.locator('#older').count()) === 0 && c.stats.logRanges.every(([a, b]) => b - a + 1 <= 1000) && c.stats.rejectedRanges === 0);
+  check('the newest blocks the explorer had not indexed (lag 3) are there: all five attacks found', (await r.page.locator('#att article .st.stop').count()) === 5);
+  const pend = Object.entries(c.S.receipts).find(([, q]) => q.status === 'Pending' && q.amount === '750000')[0], before = c.stats.logCalls.length;
+  await r.page.fill('#vin', pend); await r.page.click('#vf button'); await r.page.waitForFunction(() => document.querySelector('#vout').textContent.includes('Receipt found on chain'));
+  check('verifying a very old receipt needs no more log reads', c.stats.logCalls.length === before && (await r.page.textContent('#vout')).includes('0.75 tUSD8'));
+  check('no console errors', r.errors.length === 0, r.errors.join(' | '));
+  await r.page.screenshot({ path: '../screens/proof-explorer-360-light.png', fullPage: true }); await r.ctx.close();
+  // explorer down: falls back to RPC and the page still works
+  const dead = await newPage(browser, { width: 360 });
+  await dead.page.goto(`${base}proof.html?vault=${c.A.vault}&registry=${c.A.registry}&vaultBlock=999000&registryBlock=999000&rpc=${encodeURIComponent(c.url)}&explorerApi=${encodeURIComponent('http://127.0.0.1:1')}`);
+  await dead.page.waitForFunction(() => document.querySelectorAll('#att article .st.stop').length === 5, null, { timeout: 20000 });
+  check('EXPLORER DOWN: the page falls back to RPC paging and still shows all five attacks', (await dead.page.textContent('#s-prog')).includes('pages of at most 1,000 blocks') || (await dead.page.textContent('#s-prog')).includes('page of at most 1,000 blocks'));
+  check('explorer down: the only errors are the failed explorer requests', dead.errors.every(e => e.includes('127.0.0.1:1') || /Failed to load resource|ERR_CONNECTION/.test(e)), dead.errors.join(' | '));
+  await dead.ctx.close(); await x.close(); await c.close();
 }
 await browser.close(); srv.close(); done();

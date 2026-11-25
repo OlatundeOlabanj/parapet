@@ -41,9 +41,13 @@ This document is long on purpose. It is the technical record of the project and 
 | Owner app, mock mode | Complete and tested. Every screen. Labelled "Demo data". | `cd web/tests && npm run browser` |
 | Owner app, live mode | Built. Only run against a fake node and a fake wallet, **not a real chain**. | `web/tests/results/t3-10-live.txt` |
 | Wallet connect | Tested with a fake wallet that records every call. No real wallet app tried. | `web/tests/results/t3-4-connect.txt` |
+| Log reader (explorer first, RPC fallback) | Built. Tested against a fake explorer: 1,250+ events in 2 explorer calls, the newest blocks filled over RPC, fallback when the explorer is down, empty, broken or off. The real explorer's response shape and CORS are **assumed, not verified**. | `web/tests/results/t3-17-explorer.txt` |
 | Proof page | Built. Tested against a fake node. It shows "Not deployed yet" on the real chain until the deploy. | `web/tests/results/t3-13-proof.txt` |
+| Guided tour | Built: `web/tour.html`, six steps, no wallet, ends with the feedback questions. The feedback link is empty until the owner sets `feedbackUrl` in `web/config.js`. | `web/tests/results/t3-14-tour.txt` |
+| Payee Shield (`web/`, screen "Shield") | Built. The pure logic (flags lookalike, zero_value_poison, unknown, registry_match, verdict safe, caution or block) is tested with fixtures. Live mode asks the engine's Shield (T2.19, **not on main yet**, so its answer shape is assumed) and falls back to the in-page check, which says transfer history was **not checked**. The zero value transfer history shown on the mock is demo data. | `web/tests/results/t3-18-shield.txt` |
+| Gasless payments (relayer) | **Simulated.** A toggle on the mock Home screen shows a labelled "Simulated" relayer step. Nothing gasless runs on the chain, and live mode hides the toggle. | `web/tests/results/t3-3-home.txt` |
+| Hosted demo | Built as a recipe, **not deployed anywhere**: `web/` is plain files for any static host, with no secrets (a lint test enforces it). If the engine is unreachable the app switches to a labelled **Read only** mode that still shows the vault from the chain, and `?owner=0x...` shows one vault without a wallet. I could not reach Netlify or GitHub Pages. | `web/HOSTING.md`, `web/tests/results/t3-15-hosted.txt` |
 | Explorer source verification | **Works** (QDay's starter kit says it does not). Proven on the smoke contract; to be repeated for the two real contracts after the deploy. A bytecode match script is the backup. | `docs/DEPLOYMENTS.md`, `docs/QDAY_FEEDBACK.md` |
-| Guided tour, hosted demo | Not built yet. | `docs/TASKS.md` |
 | Language model step of the agent | Never run (tested with a fake `fetch`). Without a key the agent uses a fixed rule. | `agent/README.md` |
 | Payee Shield, hash lock approvals, notifications, MCP server, invoice and batch checks, three settlement states | **Decided, specified and queued, not built.** Each is described under "Decided and queued features". | `docs/INTERFACES.md` sections 1.5 to 1.12, `docs/TASKS.md` |
 | ERC-4337, x402, ERC-8004, post-quantum signatures | **Not integrated.** Roadmap only. | |
@@ -102,11 +106,12 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Tested.**
 - The checks, their order and the ten plain messages: `docs/INTERFACES.md` sections 3 and 9. See them on the Red team screen or `web/messages.html`.
+- **Payee Shield** checks an address, not a name: lookalike addresses (same first 4 and last 4 digits), zero value transfer poisoning, unknown addresses and registry matches, with a plain verdict. Fixtures: `web/tests/unit/shield.test.mjs`. Screen: `web/tests/results/t3-18-shield.txt`.
 - Lookalike defence: names are lowercased, NFKC folded and trimmed before hashing, so a Cyrillic "А" gives a different hash. The five frozen vectors reproduce with `cd web/tests && npm test` (`core.test.mjs`, "all five name vectors reproduce exactly").
 - Hostile merchant: a poisoned invoice memo tries to redirect the agent and the vault refuses it. Home, "Hostile merchant" ticked. Result: `web/tests/results/t3-3-home.txt`.
 - Exactly once payment when a connection drops: `engine/test/exactly-once.test.js`, `engine/test/chaos.test.js`.
 
-**Simulated.** The "dropped connection" and "timeout" cases are simulations inside our own engine and are labelled "Simulated" wherever they appear. On the mock, the vault is a JavaScript model that is checked against the `.sol` files, not the real contract.
+**Simulated.** The "dropped connection" and "timeout" cases are simulations inside our own engine and are labelled "Simulated" wherever they appear. The gasless relayer step on the Home screen is a labelled simulation, no relayer exists yet. On the mock, the vault is a JavaScript model that is checked against the `.sol` files, not the real contract.
 
 **Not done.** No on-chain evidence yet, because nothing is deployed. We have not measured how this compares with other entries, and we do not claim to be first.
 
@@ -122,7 +127,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Simulated.** Every screen runs on "Demo data" until the contracts are deployed, and says so at the top. Live mode has only been shown against a fake node.
 
-**Not done.** No test on a real phone, Safari, Firefox or a screen reader. No usability test with real people. The guided tour and the hosted demo are not built yet (T3.14, T3.15).
+**Not done.** No test on a real phone, Safari, Firefox or a screen reader. No usability test with real people. The hosted demo is a recipe in `web/HOSTING.md` and has not been deployed or opened on a real phone.
 
 ## Technical quality and platform integration
 
@@ -130,7 +135,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Tested.**
 - Frozen interface and parity: the browser ABI is compared with the two `.sol` files, every selector, event topic and indexed field (`web/tests/unit/abi.test.mjs`); the mock is compared with the enums, structs and events in the `.sol` files (`mock.test.mjs`).
-- Totals: **228** contract test functions (**226** in the Foundry 1.9.0 summary, which counts the three invariant functions as one; re-run on 25 Nov 2026, `contracts/TEST_INDEX.md`), **227** engine, agent and merchant tests (the controller's run), **38** web unit tests, the document checks and **357** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
+- Totals: **228** contract test functions (**226** in the Foundry 1.9.0 summary, which counts the three invariant functions as one; re-run on 25 Nov 2026, `contracts/TEST_INDEX.md`), **227** engine, agent and merchant tests (the controller's run), **57** web unit tests, the document checks and **472** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
 - Chain facts: log paging against a node that rejects ranges above 1,000 blocks (`unit/live.test.mjs`); a lint test fails if `WebSocket`, `ws://` or `eth_subscribe` appears in `web/` (`unit/lint.test.mjs`); owner transactions are legacy type 0 sent after a dry run (`unit/live.test.mjs`, "owner writes").
 - Shanghai: `foundry.toml` sets `evm_version = "shanghai"`; `node tools/check-opcodes.mjs contracts/out` (after `forge build`) looks for Cancun opcodes. Results so far are in `docs/SECURITY.md`.
 
@@ -148,7 +153,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Simulated.** The merchant is our own test merchant, with a hostile mode. The flow is a simple invoice and receipt, not a real marketplace.
 
-**Not done.** **No market size or demand is claimed**, we have no data. No integration guide yet (T1.10). No real users. The guided tour (T3.14) is meant to collect five answers from testers, the questions are in `docs/TESTER_QUESTIONS.md`.
+**Not done.** **No market size or demand is claimed**, we have no data. No integration guide yet (T1.10). No real users. The guided tour (`web/tour.html`) collects five answers from testers through the owner's feedback form, the questions are in `docs/TESTER_QUESTIONS.md`. Nobody has answered them yet.
 
 ## Safety, trust and controls
 
@@ -160,6 +165,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 - Owner controls: Revoke is permanent and one tap away on Home and Queue. Every approval, rejection, deposit, withdrawal, rules change, payee change and revoke opens a sheet that states the effect in tUSD8 first (`t3-5-queue.txt`, `t3-7-rules.txt`).
 - Connecting a wallet never signs anything: the test records every wallet call and fails on any call not on the allowed list (`t3-4-connect.txt`).
 - Hostile text (payee names, memos, reasons) is shown as plain text (`t3-6-receipts.txt`, "hostile payee name").
+- **Worst case if the agent key is stolen.** The Rules screen shows one sentence computed from the live rules. With the demo rules (1.00 tUSD8 a day, 1.00 tUSD8 in the vault, nothing spent yet) it reads: "If this agent key is stolen, the most it can move today is 1.00 tUSD8, only to approved payees, and you can revoke it in one tap." A test plays a thief with the stolen key against the mock vault and checks that the most he can move equals the number shown (`web/tests/unit/blast.test.mjs`). What it does not cover, including a stolen owner key, is in `docs/DEMO_KEY_COMPROMISE.md`.
 - Contract side: `docs/SECURITY.md` lists Foundry, fuzz and invariant tests, a reentrancy mock, Slither with default detectors and the opcode scan, and a "Not covered" list.
 
 **Simulated.** Red team results on the mock are labelled "Simulated results" and "Demo data". They show the page works, not that the deployed contract blocks.
@@ -186,6 +192,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 - This README, followed line by line in a fresh clone: `web/tests/results/t3-9-clean-clone.txt`.
 - `cd web/tests && npm run docs` runs the document checks: every file the README points to exists, the README's test counts equal the committed test output, and the judging headings are present in this order.
 - The specification (`docs/INTERFACES.md`), twenty diagrams of the architecture (`docs/ARCHITECTURE.md`), the design (`docs/DESIGN.md`), the engine API (`engine/API.md`), contract notes (`contracts/README.md`, `contracts/DEPLOY.md`), security evidence (`docs/SECURITY.md`) and the deployment record (`docs/DEPLOYMENTS.md`).
+- Hosting the demo on a free static host, and what the page does when the engine is down: `web/HOSTING.md`.
 - Each builder's log with real test output: `acc1-LOG.md`, `acc2-LOG.md`, `acc3-LOG.md`. Every pull request lists what was run and what was not tested.
 
 **Simulated.** Nothing.
@@ -219,7 +226,8 @@ Things to try, in this order:
 3. **Queue**: approve or reject a payment that was over your approval amount. Each button first tells you, in tUSD8, what will happen.
 4. **Rules**: change the daily budget or the most per payment and see the rules restated as a sentence. A rule the contract would reject is refused on the page with the reason.
 5. **Payee check**: use the "Lookalike" sample. Two names that look the same on screen are stacked and the one different letter is marked.
-6. **Red team**: press **Run all five attacks**. Prompt injection, overspend, wrong payee, expired key and replay are each blocked, with the plain reason.
+6. **Shield**: use the "A lookalike address" sample. Two addresses that start and end the same are stacked and the 32 middle digits that differ are marked. Nothing is sent.
+7. **Red team**: press **Run all five attacks**. Prompt injection, overspend, wrong payee, expired key and replay are each blocked, with the plain reason.
 
 ## What stops an agent from overspending
 
@@ -622,11 +630,11 @@ Every receipt in the engine, the proof feed and the web will carry the order or 
 Each command below was run from a clean copy. The numbers are what it printed; the web counts are the committed results and the contract, engine and SDK counts were re-run on 23 November 2026.
 
 ```bash
-# the owner app: unit tests (38 tests), the document checks, and the browser suites in a real Chromium (357 checks)
+# the owner app: unit tests (57 tests), the document checks, and the browser suites in a real Chromium (472 checks)
 cd web/tests && npm install
 npx playwright install chromium     # once, downloads a browser
-npm test                            # expect: # pass 38, # fail 0, then # fail 0 for the document checks
-npm run browser                     # expect: ALL 11 SUITES PASSED (357 checks)
+npm test                            # expect: # pass 57, # fail 0, then # fail 0 for the document checks
+npm run browser                     # expect: ALL 14 SUITES PASSED (472 checks)
 
 # engine, agent runner and merchant (227 tests)
 cd ../../engine && npm ci && npm test      # expect: ℹ pass 227, ℹ fail 0
@@ -781,7 +789,8 @@ Said plainly, so nobody is surprised:
 - **The contracts are not deployed to chain 44005**, so nothing here has run against the real testnet contracts. The build sandboxes cannot reach `https://rpc-test.qday.info`; the owner's machine can (the smoke deploy and the probe ran from it).
 - **Live mode of the owner app has only run against a fake node and a fake wallet** (`web/tests/helpers/fakechain.mjs`). Those speak real JSON-RPC and EIP-1193 through the real ethers library and refuse log ranges above 1,000 blocks, so encoding, decoding, paging, error mapping and the order of wallet calls are tested. They do not prove how the deployed contracts, the real RPC or a real wallet behave. Owner transactions are sent as legacy type 0 and that is untested on a real wallet.
 - **The mock** follows `docs/INTERFACES.md` and is tested against the interface files, but a mock is only as faithful as the document.
-- **No wallet app has been tried.** Real wallets, `nativeCurrency.decimals: 18` for the gas token and the add chain prompt are untested.
+- **No wallet app has been tried.** The wallet connection is tested against a fake wallet that records every call (it never signs or sends during connect). Real wallets, `nativeCurrency.decimals: 18` for the gas token and the add chain prompt are untested.
+- **The explorer log reader has never met the real explorer.** It assumes the Blockscout style `module=logs&action=getLogs` answer and that the explorer allows browser requests (CORS). If either is wrong the page falls back to RPC paging, which is slower on a long chain but correct.
 - **The ethers script comes from a CDN.** Its integrity hash was computed from the npm package. The sandbox cannot reach the CDN, so the match with the CDN file is unverified.
 - **The language model step has never run.** The Groq call is tested with a fake `fetch`. Without a key the agent uses a fixed rule.
 - **The Docker packaging has never been run.** The engine starts with `npm start`; `Dockerfile`, `docker-compose.yml` and `deploy/` exist but are unproven.

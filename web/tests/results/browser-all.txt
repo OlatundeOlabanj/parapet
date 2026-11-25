@@ -4,13 +4,21 @@
 
 PASS sentry   46 checks, ALL PASSED
 PASS shell    50 checks, ALL PASSED (50 checks)
-PASS home     43 checks, ALL PASSED (43 checks)
+PASS home     49 checks, ALL PASSED (49 checks)
 PASS connect  24 checks, ALL PASSED (24 checks)
 PASS queue    25 checks, ALL PASSED (25 checks)
 PASS receipts 22 checks, ALL PASSED (22 checks)
-PASS rules    45 checks, ALL PASSED (45 checks)
+PASS rules    51 checks, ALL PASSED (51 checks)
 PASS payee    20 checks, ALL PASSED (20 checks)
 PASS redteam  24 checks, ALL PASSED (24 checks)
-PASS live     30 checks, ALL PASSED (30 checks)
-PASS proof    28 checks, ALL PASSED (28 checks)
-ALL 11 SUITES PASSED (357 checks)
+PASS live     36 checks, ALL PASSED (36 checks)
+PASS proof    35 checks, ALL PASSED (35 checks)
+PASS tour     37 checks, ALL PASSED (37 checks)
+PASS shield   18 checks, ALL PASSED (18 checks)
+PASS hosted   35 checks, ALL PASSED (35 checks)
+ALL 14 SUITES PASSED (472 checks)
+npm notice
+npm notice New major version of npm available! 10.9.9 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice

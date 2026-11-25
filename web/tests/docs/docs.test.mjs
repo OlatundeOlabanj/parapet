@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../../..');
@@ -86,4 +88,39 @@ test('the script prices equal the merchant catalog in source', () => {
   const items = [...src.matchAll(/resource: '([\w-]+)', price: '(\d+)', title: '([^']+)'/g)].map(m => ({ title: m[3], price: (Number(m[2]) / 1e6).toFixed(2) }));
   assert.ok(items.length >= 3);
   for (const it of items) assert.ok(new RegExp('\\| ' + it.title + ' \\| ' + it.price.replace('.', '\\.') + ' tUSD8 \\|').test(md), it.title + ' costs ' + it.price + ' in the script table');
+});
+
+test('the guided tour asks the five questions in docs/TESTER_QUESTIONS.md, word for word, and takes feedback from config.js', () => {
+  const doc = read('docs/TESTER_QUESTIONS.md').split('\n').map(l => l.match(/^\d\. (.+)$/)).filter(Boolean).map(m => m[1]);
+  const js = read('web/js/tour.js'), block = js.slice(js.indexOf('var QUESTIONS = ['), js.indexOf('];', js.indexOf('var QUESTIONS = [')));
+  const inTour = [...block.matchAll(/'((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'"));
+  assert.equal(doc.length, 5);
+  assert.deepEqual(inTour, doc);
+  assert.ok(/feedbackUrl:/.test(read('web/config.js')), 'config.js has a feedbackUrl for the owner to fill in');
+  assert.ok(js.includes('cfg.feedbackUrl'), 'the tour reads it');
+});
+
+test('the README worst case sentence is what the code computes for the demo rules, and the key compromise note exists', () => {
+  const Core = require('../../js/core.js');
+  const res = Core.blastRadius({ rules: { dailyBudget: '1000000', perPaymentCap: '500000', approvalThreshold: '200000', expiry: '9999999999' }, spentToday: '0', balance: '1000000', now: 1795000000, revoked: false, allowedPayees: 1 });
+  assert.equal(res.max, '1000000');
+  assert.ok(readme.includes('"' + Core.blastSentence(res) + '"'), 'the README quotes the sentence the code produces');
+  const kc = read('docs/DEMO_KEY_COMPROMISE.md');
+  assert.ok(/owner key is stolen, nothing here helps/.test(kc) && /does not cover/i.test(kc) && /no claim about quantum/i.test(kc));
+});
+
+test('the README headline is Confirmation of Payee, and the explorer reader is described with its assumption', () => {
+  assert.ok(readme.split('\n').slice(0, 5).some(l => l.startsWith('**Confirmation of Payee for stablecoin payments: check who you are paying before the money moves, then cap how much.**')));
+  assert.ok(/assumed, not verified/.test(readme) && /never met the real explorer/.test(readme));
+});
+
+test('the README says the Shield engine is assumed, the zero value history is demo data, and gasless is Simulated', () => {
+  assert.ok(/Payee Shield/.test(readme) && /not on main yet/.test(readme) && /transfer history was \*\*not checked\*\*/.test(readme));
+  assert.ok(/Gasless payments \(relayer\) \| \*\*Simulated\.\*\*/.test(readme) && /live mode hides the toggle/.test(readme));
+});
+
+test('the README hosted demo row and web/HOSTING.md are honest about what was and was not done', () => {
+  assert.ok(/Hosted demo \| Built as a recipe, \*\*not deployed anywhere\*\*/.test(readme) && /could not reach Netlify or GitHub Pages/.test(readme));
+  const h = read('web/HOSTING.md');
+  assert.ok(/no build step, no server code, no environment variable and no secret/.test(h) && /I have not deployed this to Netlify or GitHub Pages/.test(h) && /Read only/.test(h) && /&owner=0xOWNER/.test(h));
 });

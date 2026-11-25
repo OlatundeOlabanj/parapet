@@ -1,0 +1,33 @@
+PASS demo data is labelled, step 1 of 5 with about a minute each
+PASS five steps at one minute each is five minutes
+PASS step 1 shows the real rules as one sentence, from the vault record
+PASS Back is off on step 1
+PASS step 2: an allowed payment, Paid, amount, payee name, transaction (demo hash not linked)  12345Step 2 of 5, about 1 minute2. Watch an allowed paymentThe agent asked to pay. The contract checked twelve things, in order, and said yes.PaidAmount0.05 tUS
+PASS step 3: a blocked payment, plain reason, nothing moved, sentry blocked
+PASS step 4: two samples for the payee check
+PASS step 4 exact name: Match
+PASS step 4 lookalike: Close, mixed alphabets, the differing letter marked
+PASS step 5: links to the proof page, in a new tab, with the blocked payment to verify
+PASS the five questions are word for word docs/TESTER_QUESTIONS.md
+PASS no feedback link set: the button is off and says why, in words
+PASS THE TOUR NEVER TOUCHED A WALLET
+PASS no console errors
+PASS Back to the steps works from the end
+PASS step 2 link: the proof page opens already verifying that payment
+PASS step 3 link: the proof page opens already verifying that refusal
+PASS a deep link opens at that step
+PASS feedbackUrl from config: a link that opens in a new tab safely
+PASS live: no Demo data label, step 1 shows the rules read from the chain
+PASS live step 2: the newest paid payment with a link to its real transaction
+PASS live step 3: the newest blocked payment with a link to its real transaction
+PASS live step 4: the check runs through the engine (Match)
+PASS live step 4: lookalike is Close
+PASS LIVE: finished all five steps and reached the feedback questions with no wallet, no calls to one
+PASS engine down: the payee step says so in plain words and the tour can still be finished
+PASS no addresses: says Not deployed yet and offers the tour on demo data
+PASS [360px light step 1] one h1, no sideways scroll, buttons and inputs at least 44 px  {"sw":true,"h1":1,"small":[]}
+PASS [360px dark step 3] one h1, no sideways scroll, buttons and inputs at least 44 px  {"sw":true,"h1":1,"small":[]}
+PASS [768px light step 4] one h1, no sideways scroll, buttons and inputs at least 44 px  {"sw":true,"h1":1,"small":[]}
+PASS [1100px light step 2] one h1, no sideways scroll, buttons and inputs at least 44 px  {"sw":true,"h1":1,"small":[]}
+PASS [1100px dark step 5] one h1, no sideways scroll, buttons and inputs at least 44 px  {"sw":true,"h1":1,"small":[]}
+ALL PASSED (32 checks)

@@ -128,5 +128,25 @@ export async function createFakeChain(opts = {}) {
       try { return await rpc(method, params); } catch (e) { if (e.name === 'VaultRevert') throw revertError(e); throw e; }
     }
   };
-  return { M, S, A, url, wallet: W, ethereum, stats, close: () => new Promise(r => srv.close(r)) };
+  /* A fake explorer in the Blockscout etherscan style: getLogs with no block range cap, pages of at most 1,000, optional lag.
+     mode: ok | empty | garbage | error | down. */
+  async function explorer(opts = {}) {
+    const o = { mode: 'ok', lag: 0, max: 1000, ...opts }, calls = [];
+    const xs = http.createServer((req, res) => {
+      res.setHeader('access-control-allow-origin', '*'); if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+      const u = new URL(req.url, 'http://x'); calls.push(req.url);
+      const send = (st, body, raw) => { res.writeHead(st, { 'content-type': 'application/json' }); res.end(raw ? body : JSON.stringify(body)); };
+      if (o.mode === 'error') return send(500, { message: 'boom' });
+      if (o.mode === 'garbage') return send(200, 'this is not json', true);
+      if (o.mode === 'empty') return send(200, { status: '0', message: 'No logs found', result: [] });
+      const addr = u.searchParams.get('address').toLowerCase(), from = Number(u.searchParams.get('fromBlock')), top = S.block - o.lag;
+      const evs = S.events.filter(e => e.blockNumber >= from && e.blockNumber <= top).sort((a, b) => a.blockNumber - b.blockNumber || a.logIndex - b.logIndex);
+      const rows = (addr === A.vault.toLowerCase() ? evs.filter(e => vaultI.getEvent(e.name)).map(e => ({ e, l: logFor(e, vaultI, A.vault) })) : addr === A.registry.toLowerCase() ? evs.filter(e => e.name === 'PayeeRegistered').map(e => ({ e, l: logFor(e, regI, A.registry) })) : []).slice(0, o.max)
+        .map(({ e, l }) => ({ address: l.address, topics: l.topics, data: l.data, blockNumber: l.blockNumber, timeStamp: hex(e.time), transactionHash: l.transactionHash, logIndex: l.logIndex, transactionIndex: '0x0' }));
+      send(200, rows.length ? { status: '1', message: 'OK', result: rows } : { status: '0', message: 'No logs found', result: [] });
+    });
+    if (o.mode !== 'down') await new Promise(r => xs.listen(0, '127.0.0.1', r));
+    return { url: o.mode === 'down' ? 'http://127.0.0.1:1' : 'http://127.0.0.1:' + xs.address().port, calls, opts: o, close: () => new Promise(r => (o.mode === 'down' ? r() : xs.close(r))) };
+  }
+  return { M, S, A, url, wallet: W, ethereum, stats, explorer, close: () => new Promise(r => srv.close(r)) };
 }

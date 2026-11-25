@@ -23,24 +23,6 @@
   function who(a) { var n = S.names[String(a).toLowerCase()]; return (n ? UI.esc(n) + '<br>' : '') + '<span class="num addr">' + UI.esc(a) + '</span>'; }
 
   /* ------------------------------------------------------------ data sources */
-  function makeDemo() {
-    var M = root.MockBackend.create({ latency: 0, stepDelay: 0 }), o = M.info.demoOwner;
-    return ATTACKS.reduce(function (p, a) { return p.then(function () { return M.runAttack(a.id, o); }); }, Promise.resolve()).then(function () {
-      return M.getEvents(o).then(function (ev) {
-        var all = ev.slice().sort(function (a, b) { return b.blockNumber - a.blockNumber || b.logIndex - a.logIndex; }), given = false;
-        return { kind: 'demo', info: M.info, tip: M._state().block, deploy: 0,
-          scanner: function () { return { next: function () { var d = given; given = true; return Promise.resolve(d ? { events: [], done: true } : { events: all, done: true, tip: M._state().block, deploy: 0, from: 0, to: M._state().block }); } }; },
-          getReceipt: function (id) { return M.getReceipt(id); }, names: function () { return M.getPayeeNames(); } };
-      });
-    });
-  }
-  function makeLive() {
-    if (root.__ethersFailed || !root.ethers) return Promise.reject(new Error('The library that reads the chain did not load. Check your connection and reload the page.'));
-    var c = JSON.parse(JSON.stringify(cfg)); c.registry.deployBlock = c.registry.deployBlock || c.vault.deployBlock;
-    var live = root.LiveBackend.create(c);
-    return Promise.resolve({ kind: 'live', info: live.info, scanner: live.recentScanner, getReceipt: live.getReceipt, names: live.getPayeeNames });
-  }
-
   /* ------------------------------------------------------------ scanning, newest first */
   function latestBlocked(reason) { return S.events.filter(function (e) { return e.name === 'PaymentBlocked' && e.args.reason === reason; })[0] || null; }
   function enough() {
@@ -52,7 +34,7 @@
     if (S.done || S.busy) return Promise.resolve();
     S.busy = true; paint();
     return scanner.next().then(function (r) {
-      S.events = S.events.concat(r.events); S.done = r.done; S.tip = r.tip != null ? r.tip : S.tip; S.deploy = r.deploy != null ? r.deploy : S.deploy; if (r.from != null) S.from = r.from; S.pages++;
+      S.events = S.events.concat(r.events); S.done = r.done; if (r.via === 'explorer') { S.via = 'explorer'; S.xc = r.explorerCalls; S.rc = r.rpcCalls; } S.tip = r.tip != null ? r.tip : S.tip; S.deploy = r.deploy != null ? r.deploy : S.deploy; if (r.from != null) S.from = r.from; S.pages++;
       S.busy = false; paint();
     }, function (e) { S.busy = false; S.err = 'The chain RPC did not answer: ' + ((e && (e.shortMessage || e.message)) || String(e)); paint(); });
   }
@@ -93,6 +75,7 @@
     if (!box.querySelector('#att')) return;
     var p = box.querySelector('#s-prog');
     p.innerHTML = S.err ? '<p class="err" role="alert">' + UI.esc(S.err) + '</p>' : S.busy ? '<p class="muted">Reading blocks' + (S.from != null ? ' ' + UI.esc(S.from) + ' and up' : '') + '...</p>'
+      : S.via === 'explorer' && S.done ? '<p class="muted" id="via">Read the whole history from the explorer in ' + S.xc + (S.xc === 1 ? ' call' : ' calls') + ', then filled the newest blocks over RPC in ' + S.rc + (S.rc === 1 ? ' call' : ' calls') + '. Blocks ' + UI.esc(S.deploy) + ' to ' + UI.esc(S.tip) + '.</p>'
       : '<p class="muted">Read ' + S.pages + (S.pages === 1 ? ' page' : ' pages') + ' of at most 1,000 blocks, newest first' + (S.tip != null ? ', down to block ' + UI.esc(S.from) + ' of ' + UI.esc(S.tip) : '') + (S.done ? '. That is the whole history from the deploy block.' : '.') + '</p>' + (!S.done ? '<button class="btn" type="button" id="older">Read further back</button>' : '');
     box.querySelector('#att').innerHTML = ATTACKS.map(attackCard).join('');
     box.querySelector('#rec').innerHTML = receiptRows();
@@ -157,9 +140,10 @@
       return;
     }
     box.innerHTML = '<p class="muted" id="boot">Starting...</p>';
-    (demo ? makeDemo() : makeLive()).then(function (s) {
+    root.ChainView.open(cfg, demo).then(function (s) {
       src = s; scanner = s.scanner(); shell(); paint();
       s.names().then(function (n) { S.names = n; paint(); }).catch(function () { /* names are optional */ });
+      var v = q.get('verify'); if (v) { box.querySelector('#vin').value = v; verify(v); return; }
       return untilEnough();
     }).catch(function (e) { box.innerHTML = '<p class="err" role="alert">' + UI.esc((e && e.message) || 'The page could not start.') + '</p>'; });
   }

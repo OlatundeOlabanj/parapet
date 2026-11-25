@@ -9,7 +9,8 @@
     queue: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v7H2v-7z"/>',
     receipts: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>',
     rules: '<path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M21 18h-1"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
-    redteam: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+    redteam: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+    shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
     moon: '<path d="M21 13A9 9 0 1111 3a7 7 0 0010 10z"/>',
     external: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
@@ -69,7 +70,13 @@
     return '<span class="st ' + kind + '"><span class="dot"></span>' + esc(word) + '</span>';
   }
 
-  var api = { icon: icon, esc: esc, toast: toast, confirmSheet: confirmSheet, status: status, ICON_PATHS: ICON_PATHS };
+  /* Owner actions need the owner's wallet. In the read only view they say so instead of opening a sheet that cannot finish. */
+  function needWallet() {
+    if (root.Api && !root.Api.canAct()) { toast('You are viewing this vault read only. Connect the owner\'s wallet to do this.', 6000); return true; }
+    return false;
+  }
+
+  var api = { needWallet: needWallet, icon: icon, esc: esc, toast: toast, confirmSheet: confirmSheet, status: status, ICON_PATHS: ICON_PATHS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.UI = api;
 })(typeof window !== 'undefined' ? window : globalThis);

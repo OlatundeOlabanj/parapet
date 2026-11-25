@@ -58,7 +58,7 @@ small,.small{font-size:14px}
 .bar>i{display:block;height:100%;background:var(--fg);width:0;transition:width .4s cubic-bezier(.2,.7,.2,1)}
 
 /* controls */
-.btn{font:inherit;font-size:16px;font-weight:600;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--fg);
+.btn{text-align:center;font:inherit;font-size:16px;font-weight:600;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--fg);
   background:transparent;color:var(--fg);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
 .btn:active{transform:scale(.98)}
 .btn.primary{background:var(--amber);border-color:var(--amber);color:var(--ink)}
@@ -167,3 +167,16 @@ input[aria-invalid=true],select[aria-invalid=true]{border:2px solid var(--stop)}
 .code{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;overflow-x:auto;white-space:pre;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px}
 h4{font-size:16px;margin:12px 0 4px}
+
+/* tour */
+.qs{padding-left:20px;margin:12px 0}
+.qs li{margin:0 0 8px}
+
+/* shield */
+.addrnm{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:15px;letter-spacing:0;overflow-wrap:anywhere}
+.tagline{font-size:16px;color:var(--muted);margin:0 0 16px}
+
+/* read only banner */
+.banner{border-bottom:1px solid var(--line);background:var(--bg)}
+.banner p{max-width:960px;margin:0 auto;padding:12px 16px;font-size:14px}
+.banner .btn{min-height:44px;font-size:14px;margin-right:8px}

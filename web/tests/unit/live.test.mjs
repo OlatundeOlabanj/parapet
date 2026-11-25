@@ -131,7 +131,7 @@ test('wallet problems are plain: closed request, wrong network, wrong account, n
 });
 
 test('engine calls use the exact paths and bodies of engine/API.md, and failures are plain', async () => {
-  const seen = [], http = await import('node:http');
+  const seen = [], http = await import('node:http'), http2 = http;
   const srv = http.createServer((req, res) => { let b = ''; req.on('data', d => b += d); req.on('end', () => {
     seen.push([req.method, req.url, b ? JSON.parse(b) : null]);
     const send = (s, o) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
@@ -159,6 +159,11 @@ test('engine calls use the exact paths and bodies of engine/API.md, and failures
     const down = Live.create(cfgFor(c, { engineUrl: 'http://127.0.0.1:1' }), { ethers });
     const u = await rejects(down.health(), 'unreachable'); assert.match(u.message, /not reachable\. Start it, or check the address in web\/config\.js/);
     assert.equal(await down.getNote('0xrid'), null, 'a missing engine means no reason sentence, not a crash');
+    const odd = http2.createServer((q, r) => { r.writeHead(200, { 'content-type': 'application/json' }); r.end('{"status":"ok"}'); }); await new Promise(r => odd.listen(0, '127.0.0.1', r));
+    const weird = Live.create(cfgFor(c, { engineUrl: 'http://127.0.0.1:' + odd.address().port }), { ethers });
+    assert.equal(await weird.getNote('0xrid'), null, 'an answer that is not a list means no notes, not a crash');
+    assert.equal(await weird.getNote('0xrid'), null, 'and the next call still works, nothing is left stuck');
+    await new Promise(r => odd.close(r));
   } finally { delete globalThis.Api; await c.close(); await new Promise(r => srv.close(r)); }
 });
 
@@ -180,4 +185,58 @@ test('recentScanner reads newest first, at most 1,000 blocks per call, resumes, 
     assert.equal(all.length, want.length);
     assert.deepEqual((await sc.next()), { events: [], done: true, tip: pages[0].tip, deploy: 999000 }, 'asking again after the end is harmless');
   } finally { await c.close(); }
+});
+
+async function bigChain(n = 1250) {
+  const c = await createFakeChain(); globalThis.ethereum = c.ethereum;
+  for (let i = 0; i < n; i++) await c.M.submitPayment({ owner: c.A.owner, payee: '0x' + '9'.repeat(40), amount: '10000', payeeName: 'Spam', reason: 'noise' + i });
+  return c;
+}
+const liveWith = (c, x, extra = {}) => Live.create({ ...cfgFor(c, extra), chain: { ...cfgFor(c).chain, explorerApi: x.url } }, { ethers });
+const names = evs => evs.map(e => e.name + ':' + e.txHash + ':' + e.logIndex).sort();
+
+test('explorer first: the whole history of 1,250+ events in a few calls, the newest blocks filled over RPC despite explorer lag', async () => {
+  const c = await bigChain(), x = await c.explorer({ lag: 3 });
+  try {
+    const live = liveWith(c, x), sc = live.recentScanner(), r = await sc.next();
+    const want = (await c.M.getEvents(c.A.owner)).filter(e => e.name !== 'PayeeRegistered');
+    assert.ok(want.length > 1250);
+    assert.equal(r.via, 'explorer'); assert.ok(r.done, 'one call returned the whole history');
+    assert.deepEqual(names(r.events), names(want), 'every event, including the ones the explorer had not indexed yet');
+    assert.ok(r.explorerCalls >= 2 && r.explorerCalls <= 3, 'explorer calls: ' + r.explorerCalls);
+    assert.ok(r.rpcCalls >= 1 && r.rpcCalls <= 2, 'rpc calls: ' + r.rpcCalls);
+    assert.ok(c.stats.logRanges.every(([a, b]) => b - a + 1 <= 1000) && c.stats.rejectedRanges === 0, 'every RPC call stayed within 1,000 blocks');
+    assert.ok(r.events.every((e, i) => i === 0 || r.events[i - 1].blockNumber >= e.blockNumber), 'newest first');
+    assert.ok(r.events.every(e => Number.isInteger(e.time) && e.time > 1.7e9), 'block times come from the explorer');
+    const rpcOnly = Live.create(cfgFor(c), { ethers }); const full = []; const s2 = rpcOnly.recentScanner(); let n = 0; while (n++ < 30) { const p = await s2.next(); full.push(...p.events); if (p.done) break; }
+    assert.deepEqual(names(full), names(want), 'RPC paging alone reaches the same events, in many more calls');
+    assert.ok(c.stats.logCalls.length > 3);
+  } finally { await x.close(); await c.close(); }
+});
+
+test('the explorer being down, empty, broken or off falls back to RPC paging and still gets the right events', async () => {
+  const c = await createFakeChain(); globalThis.ethereum = c.ethereum; c.S.block += 1500;
+  await c.M.submitPayment({ owner: c.A.owner, payee: '0x' + '9'.repeat(40), amount: '10000', payeeName: 'x', reason: 'late' });
+  const want = (await c.M.getEvents(c.A.owner)).filter(e => e.name !== 'PayeeRegistered');
+  try {
+    for (const mode of ['down', 'empty', 'garbage', 'error']) {
+      const x = await c.explorer({ mode }), live = liveWith(c, x), sc = live.recentScanner(), got = []; let r, via;
+      for (let i = 0; i < 20; i++) { r = await sc.next(); via = via || r.via; got.push(...r.events); if (r.done) break; }
+      assert.equal(via, 'rpc', mode + ' falls back to RPC'); assert.deepEqual(names(got), names(want), mode);
+      await x.close();
+    }
+    const off = Live.create({ ...cfgFor(c), chain: { ...cfgFor(c).chain, explorerApi: 'off' } }, { ethers }); const p = await off.recentScanner().next();
+    assert.equal(p.via, 'rpc'); assert.equal(off.readerStats().explorerCalls, 0, 'off means no explorer call at all');
+    assert.ok(c.stats.rejectedRanges === 0);
+  } finally { await c.close(); }
+});
+
+test('forward reads (owner events, registry names) use the explorer first too', async () => {
+  const c = await bigChain(1100), x = await c.explorer({ lag: 2 });
+  try {
+    const live = liveWith(c, x), ev = await live.getEvents(c.A.owner), want = (await c.M.getEvents(c.A.owner)).filter(e => e.name !== 'PayeeRegistered');
+    assert.deepEqual(names(ev), names(want));
+    assert.deepEqual(await live.getPayeeNames(), await c.M.getPayeeNames());
+    const s = live.readerStats(); assert.ok(s.explorerCalls >= 3 && s.explorerCalls <= 4 && s.rpcLogCalls <= 4, JSON.stringify(s));
+  } finally { await x.close(); await c.close(); }
 });

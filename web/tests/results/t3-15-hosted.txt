@@ -1,0 +1,36 @@
+PASS index.html: the only outside host it loads is the pinned CDN  https://cdn.jsdelivr.net
+PASS messages.html: the only outside host it loads is the pinned CDN
+PASS proof.html: the only outside host it loads is the pinned CDN  https://cdn.jsdelivr.net
+PASS sentry.html: the only outside host it loads is the pinned CDN
+PASS tour.html: the only outside host it loads is the pinned CDN  https://cdn.jsdelivr.net
+PASS NO WALLET, ENGINE OFF: the page shows the vault from the chain: balance 4.05, spent 0.85 of 3.00, rules, 2 waiting, 5 recent rows  Vault balance4.05 tUSD8Spent today0.85 of 3.00 tUSD8Agent 0x7777...7777ActiveMay pay up to 1.00 tUSD8 per payment and 3.
+PASS after the red team ran, Home still shows the real agent (0x7777), not the short lived test key
+PASS the header says Read only, and the Demo data label is not shown on live data
+PASS the banner says what is off and what still works
+PASS the run panel is off and the page says why
+PASS the banner has a Check again button of at least 44 px and a link to the proof page that keeps the chain settings
+PASS receipts: 8+ rows with a real explorer link in the detail
+PASS rules: the worst case line is computed from the chain
+PASS deposit without the owner wallet: a plain message and no sheet
+PASS approve without the owner wallet: the same plain message, no sheet, nothing sent
+PASS revoke without the owner wallet: the same, no sheet
+PASS red team: says the engine is needed and points to the proof page  The red team needs the engine, and it is not reachable (The engine at http://127.0.0.1:1 is not reachable. Start it, or  ["proof.html?mode=live&vault=0x1"]
+PASS payee name check: says the engine is needed and points to the Shield
+PASS the Payee Shield still works with the engine off (it reads the registry from the chain)
+PASS the page only talked to the static host, the fake node, the pinned CDN and the (dead) engine  http://127.0.0.1:41079 https://cdn.jsdelivr.net http://127.0.0.1:1 http://127.0.0.1:34475
+PASS no console errors except the engine being unreachable
+PASS the proof page shows the five blocked attacks straight from the chain with the engine off
+PASS engine answering 503 counts as down
+PASS after Check again: the Read only label and the engine message are gone and the run panel is back
+PASS mock data on #/home: the Demo data label is visible
+PASS mock data on #/queue: the Demo data label is visible
+PASS mock data on #/receipts: the Demo data label is visible
+PASS mock data on #/rules: the Demo data label is visible
+PASS mock data on #/shield: the Demo data label is visible
+PASS mock data on #/redteam: the Demo data label is visible
+PASS mock data on #/connect: the Demo data label is visible
+PASS mock data on #/payee: the Demo data label is visible
+PASS proof.html?demo=1: labelled
+PASS tour.html?demo=1: labelled
+PASS and the demo needs no setup: no console errors on any of them
+ALL PASSED (35 checks)

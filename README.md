@@ -143,7 +143,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Simulated.** Live mode was exercised against a fake JSON-RPC node and a fake wallet (`web/tests/helpers/fakechain.mjs`) that speak real JSON-RPC and EIP-1193 through the real ethers library. They take their behaviour from the mock vault.
 
-**Partly done.** The engine, the merchant and the contracts ran together on the real RPC on 25 Nov 2026 (12 of 12 cases pass, `integration/last-live-run.md`), and the bytecode match against the deployed code passed. **Not done:** a real wallet app, the web app in live mode, `payBySig` and the Payee Shield on the real chain. Per call gas is measured on a local chain only (see "Gas"), not on 44005.
+**Not done.** Only part of this has run on the real chain: the engine, the merchant and the contracts ran together on the real RPC on 25 Nov 2026 (12 of 12 cases pass, `integration/last-live-run.md`), and the bytecode match against the deployed code passed. Not yet run on the real chain: a real wallet app, the web app in live mode, `payBySig` and the Payee Shield on the real chain. Per call gas is measured on a local chain only (see "Gas"), not on 44005.
 
 ## Real-world utility and market potential
 

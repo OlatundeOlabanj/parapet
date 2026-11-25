@@ -6,6 +6,12 @@
   var Core = root.Core, subs = [];
   var Store = { snap: null, loading: false, error: null, sentry: { state: 'idle', note: null }, run: null };
 
+  /* The 24 hour approval window: when each waiting payment can no longer be approved. */
+  Store.approvalWindow = Core.APPROVAL_WINDOW;
+  Store.now = function () { var b = root.Api && root.Api.backend; return b && b.now ? b.now() : Math.floor(Date.now() / 1000); };
+  Store.deadline = function (row) { return Number(row.queuedAt || row.time) + Store.approvalWindow; };
+  Store.timeLeft = function (row) { return Store.deadline(row) - Store.now(); };
+
   Store.subscribe = function (fn) { subs.push(fn); return function () { subs = subs.filter(function (f) { return f !== fn; }); }; };
   function notify() { subs.slice().forEach(function (f) { try { f(Store.snap); } catch (e) { /* a screen went away */ } }); }
 
@@ -61,7 +67,8 @@
     var b = api.backend, owner = api.owner();
     if (!owner) { Store.snap = { owner: null }; notify(); return Promise.resolve(Store.snap); }
     Store.loading = true; Store.error = null;
-    return Promise.all([b.balanceOf(owner), b.getAgents(owner), b.getEvents(owner), b.getPayeeNames()]).then(function (r) {
+    return Promise.all([b.balanceOf(owner), b.getAgents(owner), b.getEvents(owner), b.getPayeeNames(), b.approvalWindow ? b.approvalWindow() : Core.APPROVAL_WINDOW]).then(function (r) {
+      Store.approvalWindow = r[4] || Core.APPROVAL_WINDOW;
       var balance = r[0], agents = r[1], events = r[2], names = r[3];
       var keys = {};
       events.forEach(function (e) { if (/^Payment(Executed|Queued)$/.test(e.name)) keys[e.args.receiptId] = 1; if (e.name === 'PaymentBlocked') keys[e.args.idempotencyKey] = 1; });
@@ -142,6 +149,7 @@
     var UI = root.UI, code = e && e.code, args = (e && e.args) || {};
     if (code === 4001 || code === 'ACTION_REJECTED') return 'You closed the wallet request. Nothing was sent.';
     if (code === 'ApprovalBlocked') return Core.messageFor(args.reason) + ' The payment stays waiting. You can reject it.';
+    if (Core.errorMessage(code)) return Core.errorMessage(code);
     if (code === 'NotPending') return 'This payment was already handled.';
     if (code === 'UnknownReceipt') return 'The contract does not know this payment.';
     if (code === 'AgentAlreadyRevoked') return 'This agent key is already switched off for good.';

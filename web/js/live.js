@@ -74,6 +74,9 @@
     /* ---------------------------------------------------------------- reads */
     function str(v) { return v.toString(); }
     function rulesOut(r) { return { dailyBudget: str(r.dailyBudget), perPaymentCap: str(r.perPaymentCap), approvalThreshold: str(r.approvalThreshold), expiry: str(r.expiry) }; }
+    /* The window is a public constant in the vault. If it cannot be read, the documented 24 hours is used. */
+    var windowSec = null;
+    B.approvalWindow = function () { if (windowSec != null) return Promise.resolve(windowSec); return vaultR.APPROVAL_WINDOW().then(function (v) { windowSec = Number(v); return windowSec; }, function () { return Core.APPROVAL_WINDOW; }); };
     B.balanceOf = function (owner) { return vaultR.balanceOf(owner).then(str); };
     B.walletToken = function (owner) { return Promise.all([tokenR.balanceOf(owner), tokenR.allowance(owner, cfg.vault.address)]).then(function (r) { return { balance: str(r[0]), allowance: str(r[1]) }; }); };
     B.getAgent = function (owner, agent) { return vaultR.getAgent(owner, agent).then(function (r) { return { rules: rulesOut(r[0]), exists: r[1], revoked: r[2] }; }); };

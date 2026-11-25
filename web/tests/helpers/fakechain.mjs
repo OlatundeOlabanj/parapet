@@ -24,7 +24,7 @@ export async function createFakeChain(opts = {}) {
   const txs = {}, W = { chain: opts.walletChain || '0xabe5', account: opts.account || A.owner, rejectNext: false };
 
   function revertError(e) {
-    const data = ['InvalidRules', 'UnknownAgent', 'AgentAlreadyRevoked', 'InsufficientVaultBalance', 'UnknownReceipt', 'NotPending'].includes(e.code) ? vaultI.encodeErrorResult(e.code, [])
+    const data = ['InvalidRules', 'UnknownAgent', 'AgentAlreadyRevoked', 'InsufficientVaultBalance', 'UnknownReceipt', 'NotPending', 'ApprovalExpired', 'SignatureExpired', 'BadSignature'].includes(e.code) ? vaultI.encodeErrorResult(e.code, [])
       : e.code === 'ApprovalBlocked' ? vaultI.encodeErrorResult('ApprovalBlocked', [REASONS.indexOf(e.args.reason)]) : '0x';
     return { code: 3, message: 'execution reverted', data };
   }
@@ -73,6 +73,7 @@ export async function createFakeChain(opts = {}) {
     const o = (fn, v) => iface.encodeFunctionResult(fn, v);
     if (isToken) { const w = await M.walletToken(a[0]); return o(p.name, [BigInt(p.name === 'balanceOf' ? w.balance : w.allowance)]); }
     switch (p.name) {
+      case 'APPROVAL_WINDOW': return o('APPROVAL_WINDOW', [86400n]);
       case 'balanceOf': return o('balanceOf', [BigInt(await M.balanceOf(a[0]))]);
       case 'getAgent': { const g = await M.getAgent(a[0], a[1]), r = g.rules; return o('getAgent', [[BigInt(r.dailyBudget), BigInt(r.perPaymentCap), BigInt(r.approvalThreshold), BigInt(r.expiry)], g.exists, g.revoked]); }
       case 'spentToday': return o('spentToday', [BigInt(await M.spentToday(a[0], a[1]))]);

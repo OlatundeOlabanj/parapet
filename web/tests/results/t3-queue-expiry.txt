@@ -1,0 +1,32 @@
+PASS [360px] two pending cards, big revoke button (56 px), no sideways scroll, tap targets ok  [2,56,true,[]]
+PASS card shows payee name, amount, address, the agent's reason in quotes and that it is not checked on chain
+PASS card says the contract already checked payee, limits and balance
+PASS [360px] no console errors
+PASS [768px] two pending cards, big revoke button (56 px), no sideways scroll, tap targets ok  [2,56,true,[]]
+PASS [768px] no console errors
+PASS [1100px] two pending cards, big revoke button (56 px), no sideways scroll, tap targets ok  [2,56,true,[]]
+PASS [1100px] no console errors
+PASS approve sheet states the effect in tUSD8  Approve this payment?You are about to send 0.75 tUSD8 to Acme Data Ltd.Your vault balance goes from 4.10 tUSD8 to 3.35 tUSD8.It counts toward today's budget: 0.80 of 3.00 tUSD8 becomes 1.55. This cannot be undone.Not nowApprove and send
+PASS sheet has no sentry (money decision)
+PASS focus starts on the safe button
+PASS cancel changes nothing
+PASS Escape closes the sheet and changes nothing
+PASS confirm: balance 3.35, one left, sentry approved, nav badge 1  {"bal":"3350000","pend":1,"sentry":"approved","badge":"Queue, 1 waiting","rows":["Paid:750000","Waiting:900000","Blocked:500000","Paid:400000","Paid:300000","Paid:100000","Blocked:3500000","Paid:100000"]}
+PASS confirm: the card is gone and the receipt shows as Paid
+PASS reject sheet states that nothing is sent  Reject this payment?You are about to reject 0.90 tUSD8 to Pixel Fonts LLC.Nothing is sent and your balance stays 3.35 tUSD8. The agent can make a new request.Not nowReject payment
+PASS reject: balance unchanged, empty state with sentry, rejected receipt  {"bal":"3350000","pend":0,"sentry":"blocked","badge":"Queue","rows":["Rejected:900000","Paid:750000","Blocked:500000","Paid:400000","Paid:300000","Paid:100000","Blocked:3500000","Paid:100000"]}
+PASS empty state says nothing is waiting
+PASS blocked approval: plain message, payment stays waiting
+PASS revoke sheet: permanent, never spends again, waiting payments and total, balance stays yours  Revoke this agent for good?Revoking is permanent. This agent key can never spend again, even if you set new rules for it. To give an agent an allowance again you must use a new key.2 waiting payments totalling 1.65 tUSD8 can no longer be approved.Your vault balance of 4.10 tUSD8 stays yours. You can withdraw it.Keep agentRevoke for good
+PASS revoke sheet: cancel button says Keep agent
+PASS Keep agent changes nothing
+PASS revoked: sentry revoked, button disabled, cards say they cannot be approved  {"bal":"4100000","pend":2,"sentry":"revoked","badge":"Queue, 2 waiting","rows":["Waiting:900000","Waiting:750000","Blocked:500000","Paid:400000","Paid:300000","Paid:100000","Blocked:3500000","Paid:100000"]}
+PASS Home after revoke: agent Revoked, sentry revoked, no revoke button  {"st":"Vault balance4.10 tUSD8Spent today0.80 of 3.00 tUSD8Agent 0x7777...7777RevokedMay pay up to 1.00 tUSD8 per payment and 3.00 tUSD8 per day. Payments over 0.50 tUSD8 wait for you. Time limit: 25 Dec 2026, 22:31 UTC.Check an address before you pay itPayee ShieldWaiting for you: 2Review","hero":"revoked","btn":false}
+PASS Home revoke opens the same permanent sheet
+PASS each waiting payment shows the time left to approve  Time left to approve 23 h 50 min. After the 24 hour window it can only be rejected. | Time left to approve 23 h 40 min. After the 24 hour window it can only be rejected.
+PASS inside the window Approve is on
+PASS a window that closes while the sheet is open: the plain ApprovalExpired sentence, nothing sent
+PASS both cards now say Expired, with the sentence, and Approve is off on both while Reject stays on
+PASS Reject after expiry opens the usual sheet
+PASS rejected after expiry: the balance is unchanged and the receipt shows Rejected
+ALL PASSED (31 checks)

@@ -270,3 +270,15 @@ test('catalog amounts are decimal strings in tUSD8 units, and no default amount 
   const rules = (await M.getAgent(C.OWNER, C.AGENT)).rules;
   assert.ok(BigInt(rules.perPaymentCap) <= 1000000n);
 });
+
+test('approval window: approve reverts ApprovalExpired after 24 hours, reject still works, and the window is measured from creation', async () => {
+  const M = fresh(), pend = async () => (await M.getEvents(C.OWNER)).filter(e => e.name === 'PaymentQueued').map(e => e.args.receiptId);
+  const [p1, p2] = await pend();
+  assert.equal(await M.approvalWindow(), 86400);
+  M.clockJump(86400 - 1300); // the seeded payments were queued 10 and 20 minutes ago, so this is still inside the window
+  await M.approvePayment(C.OWNER, p1); assert.equal((await M.getReceipt(p1)).status, 'Executed');
+  M.clockJump(1200);        // now the second one is past 24 hours
+  const e = await rejects(M.approvePayment(C.OWNER, p2), 'ApprovalExpired'); assert.equal(e.code, 'ApprovalExpired');
+  assert.equal((await M.getReceipt(p2)).status, 'Pending', 'an expired payment stays pending');
+  await M.rejectPayment(C.OWNER, p2); assert.equal((await M.getReceipt(p2)).status, 'Rejected', 'rejecting is never blocked');
+});

@@ -81,6 +81,31 @@ const state = page => page.evaluate(() => ({ bal: Store.snap.balance, pend: Stor
   await page.click('#hrevoke'); check('Home revoke opens the same permanent sheet', (await sheet(page).textContent()).includes('Revoking is permanent.'));
   await ctx.close();
 }
+
+{ // the 24 hour approval window
+  const { ctx, page } = await open();
+  const cds = () => page.locator('[data-countdown]').allTextContents();
+  const t0 = await cds();
+  check('each waiting payment shows the time left to approve', t0.length === 2 && t0.every(t => /Time left to approve\s*23 h \d\d min\. After the 24 hour window it can only be rejected\./.test(t)), t0.join(' | '));
+  check('inside the window Approve is on', (await page.locator('[data-act=approve][disabled]').count()) === 0);
+  const acme = page.locator('article', { hasText: 'Acme Data Ltd' });
+  await acme.locator('[data-act=approve]').click();
+  await page.evaluate(() => Api.backend.clockJump(86400));   // the window closes while the sheet is open
+  await sheet(page).locator('[data-a=yes]').click(); await page.waitForSelector('.toast');
+  const toast = await page.textContent('.toast');
+  check('a window that closes while the sheet is open: the plain ApprovalExpired sentence, nothing sent', toast.includes('The 24 hour window to approve this payment has passed. It can no longer be approved. You can reject it.') && (await state(page)).bal === '4100000');
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-countdown]')].every(e => e.textContent.includes('Expired')));
+  const cd = await cds();
+  check('both cards now say Expired, with the sentence, and Approve is off on both while Reject stays on', cd.every(t => t.includes('Expired') && t.includes('It can no longer be approved. You can reject it.')) && (await page.locator('[data-act=approve][disabled]').count()) === 2 && (await page.locator('[data-act=reject]:not([disabled])').count()) === 2);
+  await acme.locator('[data-act=reject]').click();
+  check('Reject after expiry opens the usual sheet', (await sheet(page).textContent()).includes('Nothing is sent'));
+  await sheet(page).locator('[data-a=yes]').click(); await page.waitForFunction(() => Store.snap.pending.length === 1);
+  const s = await state(page);
+  check('rejected after expiry: the balance is unchanged and the receipt shows Rejected', s.bal === '4100000' && s.rows.includes('Rejected:750000'));
+  await page.screenshot({ path: '../screens/queue-expired-360-light.png', fullPage: true });
+  await ctx.close();
+}
+
 for (const [w, scheme] of [[360, 'light'], [360, 'dark'], [1100, 'light']]) {
   const { ctx, page } = await open({ width: w, scheme });
   await page.screenshot({ path: `../screens/queue-${w}-${scheme}.png`, fullPage: true });

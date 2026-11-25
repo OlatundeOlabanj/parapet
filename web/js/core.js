@@ -232,6 +232,23 @@
   /* ---------------------------------------------------------------- enums and the ten plain messages (INTERFACES section 9) */
   var BLOCK_REASONS = ['None', 'AgentRevoked', 'AgentExpired', 'AmountZero', 'DuplicateKey', 'PayeeNotAllowed', 'PayeeNotRegistered', 'PayeeNameMismatch', 'ExceedsPerPaymentCap', 'ExceedsDailyBudget', 'InsufficientBalance'];
   var PAYMENT_STATUS = ['None', 'Executed', 'Pending', 'Rejected'];
+  /* Approval window (INTERFACES 1.6): approvePayment reverts ApprovalExpired when now is later than createdAt plus the window.
+     The contract exposes APPROVAL_WINDOW (24 hours). Rejecting is never blocked. */
+  var APPROVAL_WINDOW = 86400;
+  /* Plain sentences for the three errors added with payBySig and the approval window. These are not block reasons, so they are not
+     part of the ten messages in section 9. The wording is Account 3's, INTERFACES 1.15 does not spell it out. */
+  var ERROR_MESSAGES = {
+    ApprovalExpired: 'The 24 hour window to approve this payment has passed. It can no longer be approved. You can reject it.',
+    SignatureExpired: 'The agent signed this payment, but its deadline has passed. It was not sent. The agent has to sign a new one.',
+    BadSignature: 'The signature on this payment is not valid, so it was not sent. Nothing was spent.'
+  };
+  function errorMessage(name) { return ERROR_MESSAGES[name] || null; }
+  /* "23 h 41 min", "41 min", "less than a minute" */
+  function formatLeft(sec) {
+    sec = Math.max(0, Math.floor(sec)); var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+    return h > 0 ? h + ' h ' + String(m).padStart(2, '0') + ' min' : m > 0 ? m + ' min' : 'less than a minute';
+  }
+
   var MESSAGES = {
     AgentRevoked: 'You turned this agent off. It can no longer spend.',
     AgentExpired: "This agent's time limit has passed.",
@@ -289,7 +306,7 @@
     isCloseName: isCloseName, scriptsIn: scriptsIn, scriptOf: scriptOf, hasMixedScripts: hasMixedScripts, diffMarks: diffMarks, codepoints: codepoints,
     formatAmount: formatAmount, tusd: tusd, parseAmount: parseAmount, UINT128_MAX: UINT128_MAX.toString(),
     shield: shield, digitDiff: digitDiff, sameEnds: sameEnds, shortAddr: shortAddr, validateRules: validateRules, blastRadius: blastRadius, blastSentence: blastSentence, BLOCK_REASONS: BLOCK_REASONS, PAYMENT_STATUS: PAYMENT_STATUS,
-    MESSAGES: MESSAGES, messageFor: messageFor,
+    MESSAGES: MESSAGES, messageFor: messageFor, APPROVAL_WINDOW: APPROVAL_WINDOW, ERROR_MESSAGES: ERROR_MESSAGES, errorMessage: errorMessage, formatLeft: formatLeft,
     formatTime: formatTime, shortHex: shortHex, explorerTx: explorerTx, explorerAddr: explorerAddr, isAddress: isAddress, toChecksum: toChecksum, utcDay: utcDay
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

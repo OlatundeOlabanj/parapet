@@ -25,8 +25,8 @@ export class EngineApi {
    * @param {object} o.config {chainId, explorer, vault, registry, token, backend, merchantUrl, merchantPayee, merchantName, agent, corsOrigin}
    * @param {{agent?: object, redteam?: object}} [o.services] agent runner (T2.9) and red team (T2.10)
    */
-  constructor({ engine, rpc, chaos, vaultEvents = null, registry = null, proof = null, config, services = {} }) {
-    Object.assign(this, { engine, rpc, chaos, vaultEvents, registry, proof, config, services });
+  constructor({ engine, rpc, chaos, vaultEvents = null, registry = null, proof = null, shield = null, config, services = {} }) {
+    Object.assign(this, { engine, rpc, chaos, vaultEvents, registry, proof, shield, config, services });
   }
 
   // ------------------------------------------------------------------ handlers
@@ -71,6 +71,7 @@ export class EngineApi {
         txType: this.engine.opts.txType,
         rpc: { ...this.rpc.stats(), secondary: this.rpc.describe().secondary },
         logs: c.logs ?? { mode: 'rpc' },
+        ...(c.shield ? { shield: c.shield } : {}),
         finality: this.engine.finalityInfo(),
       },
     };
@@ -187,6 +188,12 @@ export class EngineApi {
         return await only(method, 'GET', async () => {
           if (!this.proof) throw new AppError('not_available', 'The proof feed is not available in this build.', { status: 501 });
           return { status: 200, body: await this.proof.build() };
+        });
+      }
+      if (pathname === '/api/shield/check') {
+        return await only(method, 'GET', async () => {
+          if (!this.shield) throw new AppError('not_available', 'The payee shield is not available in this build.', { status: 501 });
+          return { status: 200, body: await this.shield.check({ address: query.get('address'), owner: query.get('owner'), name: query.get('name') }) };
         });
       }
       if (pathname === '/api/chaos') return await only(method, 'POST', async () => ({ status: 200, body: this.setChaos(body) }));

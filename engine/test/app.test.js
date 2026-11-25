@@ -78,6 +78,17 @@ test('mock stack: boots with no addresses, is labelled mock everywhere, and a wh
     assert.equal(proof.redTeam.find((a) => a.attack === 'overspend').status, 'simulated');
     assert.ok(proof.receipts.length >= 1);
     assert.ok(readFileSync(join(proofDir, 'redteam-latest.mock.json'), 'utf8').includes('"simulated": true'));
+    // the Shield demo world in mock mode: the examples in /api/config really give safe, block and caution
+    const ex = cfg.json.defaults.shield;
+    assert.equal(ex.simulated, true);
+    const q = (address, name) => http(base, 'GET', `/api/shield/check?${new URLSearchParams({ address, owner: ex.examples.owner, ...(name ? { name } : {}) })}`);
+    const safe = (await q(ex.examples.registered.address, ex.examples.registered.name)).json;
+    assert.equal(safe.verdict, 'safe');
+    assert.deepEqual(safe.coverage, { registry: true, allowlist: true, history: true });
+    const poisoned = (await q(ex.examples.poison.address)).json;
+    assert.equal(poisoned.verdict, 'block');
+    assert.equal(poisoned.messageKey, 'poison');
+    assert.equal((await q(ex.examples.unknown.address)).json.verdict, 'caution');
     // chaos still gives exactly one payment
     await http(base, 'POST', '/api/chaos', { enabled: true, mode: 'timeout_before_broadcast' });
     const before = app.mock.vault.payCalls;

@@ -128,6 +128,9 @@ export function loadConfig(env = process.env, { addressesPath = DEFAULT_ADDRESSE
     rpcRetryAttempts: int('RPC_RETRY_ATTEMPTS', env.RPC_RETRY_ATTEMPTS, 4, { min: 1 }),
     rpcRetryBaseMs: int('RPC_RETRY_BASE_MS', env.RPC_RETRY_BASE_MS, 250, { min: 1 }),
     // Long log histories are read from the explorer first (no block range cap), the newest blocks over RPC, with RPC as the fallback.
+    // How far back the Payee Shield looks for zero value transfers. 500000 blocks is a guess at a few weeks, set it from the real block time.
+    shieldHistoryBlocks: int('SHIELD_HISTORY_BLOCKS', env.SHIELD_HISTORY_BLOCKS, 500_000, { min: 1 }),
+    tokenDeployBlock: int('TOKEN_DEPLOY_BLOCK', pick(env.TOKEN_DEPLOY_BLOCK, ct.tUSD8?.deployBlock), null),
     explorerLogs: oneOf('EXPLORER_LOGS', env.EXPLORER_LOGS, ['on', 'off'], 'on'),
     explorerFillBlocks: int('EXPLORER_FILL_BLOCKS', env.EXPLORER_FILL_BLOCKS, 50, { min: 0 }),
     maxPerPurchase,

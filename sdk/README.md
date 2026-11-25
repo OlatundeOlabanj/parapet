@@ -67,6 +67,10 @@ All amounts are whole base units as strings or bigints (tUSD8 has 6 decimals, `"
 - `retryingProvider(provider)` wraps any ethers provider so every read retries and sends pass through untouched. `retry(fn, opts)` and `isTransientError(e)` are exported.
 - `new LogReader({rpc, explorerUrl})` reads long log histories from the explorer first, the newest blocks over RPC, and falls back to RPC in chunks of at most 1,000 blocks. See `engine/API.md` for the exact rules.
 
+## Payee Shield
+
+`shieldCheck(address, context)` is a pure, synchronous check of an address before money moves. Give it what you know (`registry`, `allowlist`, `known`, `history`, `owner`, `name`) and it returns `{verdict, flags, sentence, lookalikeOf, poison, coverage, notes}`. Flags: `registry_match`, `lookalike`, `zero_value_poison`, `unknown` (plus `name_mismatch`, `zero_address`). A source you leave out is reported in `coverage` and `notes`, never assumed. `explainShield(key)` and `SHIELD_MESSAGES` hold the ten plain sentences, `diffDigits` and `isLookalike` are exported for showing two addresses side by side, and `parapet-sdk/mock` has `lookalikeAddress` and `transferLog` fixtures. The engine serves it at `GET /api/shield/check` (see `engine/API.md`).
+
 ## One key per logical payment
 
 The idempotency key is how the vault refuses to pay twice. Keep the key from `buildPayment` and reuse it if you retry. If you build a payment again without a key you have made a **new** payment. For crash safety, gas replacement and "exactly once" across restarts, use the Parapet engine (`engine/`), which is built on this package.

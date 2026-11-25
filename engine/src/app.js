@@ -11,6 +11,8 @@ import { TxEngine } from './tx-engine.js';
 import { EngineApi } from './http.js';
 import { RedTeam } from './redteam.js';
 import { ProofFeed } from './proof.js';
+import { ShieldService } from './shield.js';
+import { lookalikeAddress, transferLog } from 'parapet-sdk/mock';
 import { hostOf } from './config.js';
 import { nameHash } from './names.js';
 import { MockProvider } from './mock/mock-provider.js';
@@ -110,6 +112,18 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
     merchantServer = merchant.server();
   }
 
+  const shield = new ShieldService({ registry, vault, vaultEvents, logReader, rpc, token: tokenAddress, config: { historyBlocks: config.shieldHistoryBlocks, tokenDeployBlock: config.tokenDeployBlock, vaultDeployBlock: live ? config.vaultDeployBlock : 0 }, clock });
+  let shieldExamples = null;
+  if (!live) {
+    // Simulated world for the Shield demo: the owner's allowlist event, one real payment, and a zero value poison transfer from an imitation of the merchant.
+    const poison = lookalikeAddress(merchantPayee);
+    mock.emitDirect(mock.vault.address, mock.vault.setPayeeAllowed(MOCK_OWNER, wallet.address, merchantPayee, true));
+    mock.blockNumber += 1;
+    mock.logs.push(transferLog({ token: tokenAddress, from: MOCK_OWNER, to: merchantPayee, amount: 250_000n, blockNumber: mock.blockNumber, txHash: `0x${'5a'.repeat(32)}` }));
+    mock.blockNumber += 1;
+    mock.logs.push(transferLog({ token: tokenAddress, from: poison, to: MOCK_OWNER, amount: 0n, blockNumber: mock.blockNumber, txHash: `0x${'5b'.repeat(32)}` }));
+    shieldExamples = { owner: MOCK_OWNER, registered: { address: merchantPayee, name: config.merchantName }, poison: { address: poison, note: 'A simulated imitation of the merchant that sent the owner a zero value transfer' }, unknown: { address: getAddress('0x91c4e0b7d2a35f68c1e9047ab3d5f2860c4e19ab') } };
+  }
   const apiConfig = {
     chainId: config.chainId,
     explorer: config.explorer,
@@ -124,16 +138,17 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
     mockOwner: live ? undefined : MOCK_OWNER,
     rpcHosts: { primary: live ? hostOf(config.rpc) : 'mock (simulated)', secondary: config.rpcSecondary ? hostOf(config.rpcSecondary) : undefined },
     corsOrigin: config.corsOrigin,
+    ...(shieldExamples ? { shield: { simulated: true, historyBlocks: config.shieldHistoryBlocks, examples: shieldExamples } } : { shield: { simulated: false, historyBlocks: config.shieldHistoryBlocks } }),
     logs: { mode: logReader.explorerUrl ? 'explorer-first' : 'rpc', fillBlocks: config.explorerFillBlocks, explorerHost: logReader.explorerUrl ? hostOf(logReader.explorerUrl) : null },
   };
   const services = { agent: runner, ...(redteam ? { redteam } : {}) };
-  const api = new EngineApi({ engine, rpc, chaos, vaultEvents, registry, proof, config: apiConfig, services });
+  const api = new EngineApi({ engine, rpc, chaos, vaultEvents, registry, proof, shield, config: apiConfig, services });
   const engineServer = api.server();
   let miner = null;
 
   const listen = (srv, port) => new Promise((res, rej) => { srv.once('error', rej); srv.listen(port, config.host, () => res(srv.address().port)); });
   return {
-    config, engine, runner, redteam, proof, api, logReader, registry, vaultEvents, store, rpc, provider, mock, merchant, wallet,
+    config, engine, runner, redteam, proof, api, logReader, shield, registry, vaultEvents, store, rpc, provider, mock, merchant, wallet,
     async start() {
       if (live) {
         const n = await engine.recover();

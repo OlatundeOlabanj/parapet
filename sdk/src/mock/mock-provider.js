@@ -86,6 +86,15 @@ export class MockProvider {
     return this._emit(this.registry.address, events, `0x${'00'.repeat(31)}${this.blockNumber.toString(16).padStart(2, '0').slice(-2)}`, 0);
   }
 
+  /** Emits already computed events (for example from vault.setPayeeAllowed) as logs in a fresh block. Test and demo convenience, no transaction. */
+  emitDirect(contractAddress, events) {
+    this.blockNumber += 1;
+    this.time += this.blockTime;
+    this.blockTimes.set(this.blockNumber, this.time);
+    this._directSeq = (this._directSeq ?? 0) + 1;
+    return this._emit(getAddress(contractAddress), events, `0x${(0xd1ec70000 + this._directSeq).toString(16).padStart(64, '0')}`, 0);
+  }
+
   transferDirect(sender, nameHash, newPayee) {
     const events = this.registry.transferName(sender, nameHash, newPayee);
     this.blockNumber += 1;

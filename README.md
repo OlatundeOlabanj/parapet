@@ -32,7 +32,7 @@ This document is long on purpose. It is the technical record of the project and 
 
 | Piece | State today | Evidence |
 |---|---|---|
-| `AllowanceVault`, `PayeeRegistry` | Built, tested locally on the Shanghai EVM. **Not deployed to chain 44005.** | 159 test functions, 157 in the Foundry 1.9.0 summary, 0 failed (controller's run, 23 Nov 2026, `contracts/TEST_INDEX.md`, `docs/SECURITY.md`); `docs/DEPLOYMENTS.md` says "NOT DEPLOYED YET" |
+| `AllowanceVault` (with gasless `payBySig` and the 24 hour approval window), `PayeeRegistry` | Built, tested locally on the Shanghai EVM. **Not deployed to chain 44005.** The engine, SDK and app do not call `payBySig` yet. | 228 test functions, 226 in the Foundry 1.9.0 summary, 0 failed (controller's re-run on Foundry 1.9.0, 25 Nov 2026, `contracts/TEST_INDEX.md`, `docs/SECURITY.md`); `docs/DEPLOYMENTS.md` says "NOT DEPLOYED YET" |
 | A smoke contract (`SmokePing`) on chain 44005 | **Deployed and source verified** on 22 Nov 2026, by the owner, with the Blockscout verifier. Not a Parapet contract. | `docs/DEPLOYMENTS.md` (addresses, transactions, gas) |
 | Chain measurements (finality, gas, block time) | **Measured on the real chain** on 22 Nov 2026 with a read only probe. | `docs/QDAY_FEEDBACK.md`, `docs/INTERFACES.md` section 1.12 |
 | Engine, agent runner, merchant | Built, 227 tests pass against a fake chain. **Never run against the real RPC with the real contracts.** | `cd engine && npm ci && npm test` |
@@ -45,7 +45,7 @@ This document is long on purpose. It is the technical record of the project and 
 | Explorer source verification | **Works** (QDay's starter kit says it does not). Proven on the smoke contract; to be repeated for the two real contracts after the deploy. A bytecode match script is the backup. | `docs/DEPLOYMENTS.md`, `docs/QDAY_FEEDBACK.md` |
 | Guided tour, hosted demo | Not built yet. | `docs/TASKS.md` |
 | Language model step of the agent | Never run (tested with a fake `fetch`). Without a key the agent uses a fixed rule. | `agent/README.md` |
-| Payee Shield, gasless payments (`payBySig`), hash lock approvals, notifications, MCP server, invoice and batch checks, three settlement states | **Decided, specified and queued, not built.** Each is described under "Decided and queued features". | `docs/INTERFACES.md` sections 1.5 to 1.12, `docs/TASKS.md` |
+| Payee Shield, hash lock approvals, notifications, MCP server, invoice and batch checks, three settlement states | **Decided, specified and queued, not built.** Each is described under "Decided and queued features". | `docs/INTERFACES.md` sections 1.5 to 1.12, `docs/TASKS.md` |
 | ERC-4337, x402, ERC-8004, post-quantum signatures | **Not integrated.** Roadmap only. | |
 
 ## The problem and the idea
@@ -130,7 +130,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Tested.**
 - Frozen interface and parity: the browser ABI is compared with the two `.sol` files, every selector, event topic and indexed field (`web/tests/unit/abi.test.mjs`); the mock is compared with the enums, structs and events in the `.sol` files (`mock.test.mjs`).
-- Totals: **159** contract test functions (**157** in the Foundry 1.9.0 summary, which counts the three invariant functions as one; re-run on 23 Nov 2026, `contracts/TEST_INDEX.md`), **227** engine, agent and merchant tests (the controller's run), **38** web unit tests, the document checks and **357** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
+- Totals: **228** contract test functions (**226** in the Foundry 1.9.0 summary, which counts the three invariant functions as one; re-run on 25 Nov 2026, `contracts/TEST_INDEX.md`), **227** engine, agent and merchant tests (the controller's run), **38** web unit tests, the document checks and **357** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
 - Chain facts: log paging against a node that rejects ranges above 1,000 blocks (`unit/live.test.mjs`); a lint test fails if `WebSocket`, `ws://` or `eth_subscribe` appears in `web/` (`unit/lint.test.mjs`); owner transactions are legacy type 0 sent after a dry run (`unit/live.test.mjs`, "owner writes").
 - Shanghai: `foundry.toml` sets `evm_version = "shanghai"`; `node tools/check-opcodes.mjs contracts/out` (after `forge build`) looks for Cancun opcodes. Results so far are in `docs/SECURITY.md`.
 
@@ -354,10 +354,11 @@ One singleton for many owners. The constructor takes `(token, registry)`, both i
 | `revokeAgent(agent)` | owner | Permanent. A revoked key stays revoked; setting it again reverts `AgentAlreadyRevoked`. Pending payments from it can no longer be approved. Emits `AgentRevoked` |
 | `setPayeeAllowed(agent, payee, allowed)` | owner | Adds or removes a payee on one agent's list. Emits `PayeeAllowed` |
 | `pay(req)` | agent | Attempts a payment. Returns `(receiptId, status, reason)`. See the checks below. Reentrancy guarded |
-| `approvePayment(receiptId)` | owner | Executes a Pending payment. Re-checks revoked, daily budget and balance now; reverts `ApprovalBlocked(reason)` if one fails. Emits `PaymentApproved` then `PaymentExecuted`, so a reader that follows only `PaymentExecuted` sees every payment that moved tokens |
+| `approvePayment(receiptId)` | owner | Executes a Pending payment. Reverts `ApprovalExpired` once more than 24 hours (`APPROVAL_WINDOW`) have passed since it was queued, then re-checks, in the order of `pay`, that the agent is not revoked, the payee is still on the allowlist, the registry record still matches the payee address, the daily budget and the balance; each failure reverts `ApprovalBlocked(reason)` with the matching reason (1, 5, 6, 7, 9 or 10). The agent's own expiry and the per-payment cap are not re-checked, the owner is deciding now. Emits `PaymentApproved` then `PaymentExecuted`, so a reader that follows only `PaymentExecuted` sees every payment that moved tokens |
 | `rejectPayment(receiptId)` | owner | Marks a Pending payment Rejected. Emits `PaymentRejected` |
+| `payBySig(req, deadline, signature)` | anyone (a relayer) | Gasless agent payment. The agent signs an EIP-712 `PaymentIntent` and any relayer submits it and pays the gas. The signer is recovered with OpenZeppelin `ECDSA` (low s only, 65 bytes or EIP-2098 compact), must be a configured agent of `req.owner` (else `UnknownAgent`), and then the **same internal function as `pay()`** runs with `agent = signer`: same twelve checks, events and receipts. The relayer (`msg.sender`) has no rights and is not recorded. Reverts `SignatureExpired` (`block.timestamp > deadline`, checked first) and `BadSignature` (bad length, bad `v`, high `s`, zero signer). A rule violation does not revert: it emits `PaymentBlocked`, and the intent is **not consumed**, so it can be submitted again until its deadline (an already executed intent comes back as `DuplicateKey`). Reentrancy guarded |
 | `previewPay(agent, req)` | anyone (view) | A dry run of `pay` with the same check order and no state change |
-| `balanceOf`, `getAgent`, `spentToday`, `isPayeeAllowed`, `getReceipt`, `receiptIdFor`, `token`, `registry` | views | |
+| `balanceOf`, `getAgent`, `spentToday`, `isPayeeAllowed`, `getReceipt`, `receiptIdFor`, `token`, `registry`, `APPROVAL_WINDOW` (24 hours), `DOMAIN_SEPARATOR` (name "Parapet", version "1", chain id, the vault; rebuilt if the chain id ever changes) | views | |
 
 **The twelve ordered checks (frozen).** `pay` and `previewPay` run these in this order and stop at the first failure. The order is part of the interface; the diagram is "The twelve ordered checks inside pay()" above.
 
@@ -384,7 +385,7 @@ One singleton for many owners. The constructor takes `(token, registry)`, both i
 
 **Receipt id.** `receiptId = keccak256(abi.encode(block.chainid, address(this), owner, idempotencyKey))`. It is computable before sending, so the engine, the merchant and a judge can look a payment up without parsing logs, and a receipt cannot collide across chains, vaults or owners. `docs/test-vectors.json` has a worked example that the contract, the SDK and the web app each reproduce.
 
-**Errors.** `UnknownAgent`, `AgentAlreadyRevoked`, `InvalidRules`, `InsufficientVaultBalance`, `UnknownReceipt`, `NotPending`, `ApprovalBlocked(BlockReason)`, and the constructor's `ZeroAddress`.
+**Errors.** `UnknownAgent`, `AgentAlreadyRevoked`, `InvalidRules`, `InsufficientVaultBalance`, `UnknownReceipt`, `NotPending`, `ApprovalBlocked(BlockReason)`, `ApprovalExpired`, `SignatureExpired`, `BadSignature`, and the constructor's `ZeroAddress`.
 
 **Events.** `Deposited`, `Withdrawn`, `AgentSet`, `AgentRevoked`, `PayeeAllowed`, `PaymentExecuted`, `PaymentQueued`, `PaymentApproved`, `PaymentRejected`, `PaymentBlocked`; in the registry `PayeeRegistered` and `PayeeTransferred`.
 
@@ -392,13 +393,14 @@ One singleton for many owners. The constructor takes `(token, registry)`, both i
 
 - *Fixed UTC day.* The budget window is a calendar day, not a rolling 24 hours. An agent can therefore spend up to its budget just before midnight UTC and again just after, **up to twice the daily budget across the boundary**. This is a documented choice, not a bug; a rolling window costs more gas and storage.
 - *Pending payments do not reserve budget or funds.* Several can queue; each is re-checked against what is left when the owner approves.
-- *Approve does not re-check expiry or the per-payment cap.* The owner is deciding now.
+- *Approve does not re-check the agent's expiry or the per-payment cap.* The owner is deciding now. It does re-check the allowlist and the registry record, and it expires after 24 hours (rejecting always works).
+- *A signed `payBySig` intent is a bearer ticket until its deadline.* Whoever holds the signature can submit it, but only exactly what the agent signed, so the worst a relayer can do is submit it early or late. The engine default deadline is 120 seconds.
 - *No cap on the number of pending receipts per agent.* Listed under "Not covered" in `docs/SECURITY.md`.
 - *The owner can always withdraw their balance.* There is no lock.
 
 ### Contract tests
 
-159 test functions in eight suites (157 in the Foundry 1.9.0 summary, which counts the three invariant functions as one); 149 unit, 7 fuzz at 1,000 runs, 3 invariant at 256 runs and depth 64. Run on 23 November 2026 with Foundry 1.9.0 and solc 0.8.26: 157 passed, 0 failed. The full list of test names is `contracts/TEST_INDEX.md` (generated by `contracts/script/count-tests.sh`). They cover every block reason in order, the approval queue, receipt ids against the test vector, a reentrancy mock, deployer powers (there are none), odd tokens, three invariants (the daily budget is never exceeded, the vault holds exactly what it owes, the payee's total matches the tracked payments) and the pinned findings of the first audit pass in `contracts/AUDIT_NOTES.md`.
+228 test functions in ten suites (226 in the Foundry 1.9.0 summary, which counts the three invariant functions as one); 214 unit, 11 fuzz at 1,000 runs, 3 invariant at 256 runs and depth 64. Run on 25 November 2026 with Foundry 1.9.0 and solc 0.8.26: 226 passed, 0 failed (the builder also ran Foundry 1.5.1: 228). The full list of test names is `contracts/TEST_INDEX.md` (generated by `contracts/script/count-tests.sh`). They cover every block reason in order, the approval queue, receipt ids against the test vector, a reentrancy mock, deployer powers (there are none), odd tokens, three invariants (the daily budget is never exceeded, the vault holds exactly what it owes, the payee's total matches the tracked payments) and the pinned findings of the first audit pass in `contracts/AUDIT_NOTES.md`.
 
 ## Names, hashes and lookalikes
 
@@ -556,13 +558,9 @@ Plain HTML, CSS and JavaScript in `web/`, no build step, works from a file or an
 
 Each item below is specified in `docs/INTERFACES.md` (the section is named) and queued in `docs/TASKS.md`. **None of it exists in the code today.** The contract changes ship together in one contract round so there is one audit and one deploy.
 
-### Gasless agent payments, `payBySig` (section 1.5)
+### Gasless agent payments and approval hardening: contract side built (sections 1.5 and 1.6)
 
-The agent signs an EIP-712 payment intent and any relayer submits it and pays the gas. The vault gains one function, `payBySig(PaymentRequest req, uint256 deadline, bytes signature)`, with the domain name "Parapet", version "1", the chain id and the vault as verifying contract, and the typed data `PaymentIntent(owner, payee, amount, payeeNameHash, invoiceId, reasonHash, idempotencyKey, deadline)`. The signer is recovered and must be a configured agent of `req.owner`; then the **same internal checks, order, events and receipts as `pay()`** run with `agent = signer`. The relayer is not recorded and has no rights. Bad or expired signatures revert (`BadSignature`, `SignatureExpired`) because nothing identifies an agent yet; rule violations still do not revert. ECDSA only, high-s rejected. `pay()` stays byte for byte the same. The relayer service calls only the configured vault, runs `eth_call` first and drops failures, has an hourly send limit, reads its key from an environment name and never holds tUSD8.
-
-### Approval hardening (section 1.6)
-
-`approvePayment` will revert `ApprovalExpired` after a 24 hour `APPROVAL_WINDOW` (rejecting stays possible), and will re-check at approval time that the payee is still on the allowlist and the registry record still matches.
+`payBySig` and the approval window with the payee re-check are **built, tested and merged** in the contract (see "The contracts" above), with 69 new tests, a mutation check of 15 deliberate breaks and a matching committed ABI in `contracts/abi/`. Gas for the same payment: `pay()` 288,067 and `payBySig()` 295,139 (about 7,000 more, paid by the relayer). **Still queued:** the relayer service (T2.18: it calls only the configured vault, runs `eth_call` first, has an hourly send limit and never holds tUSD8), the SDK signing helper and the agent runner `--gasless` flag, and the app showing the 24 hour countdown. Nothing off chain calls `payBySig` yet, and nothing is deployed.
 
 ### Hash lock approvals, the post-quantum second factor (section 1.8)
 
@@ -609,7 +607,7 @@ Every receipt in the engine, the proof feed and the web will carry the order or 
 | Fee-on-transfer or odd token | `deposit` credits what was received; `SafeERC20` | odd token tests | Built for tUSD8 only |
 | Deployer rug | No admin, owner, sweep or upgrade in either contract | deployer power tests | |
 | Revoked or expired agent still pays | Steps 2, 3; approval re-checks revoked | contract suites | |
-| Approval after the situation changed | `approvePayment` re-checks revoked, budget and balance | contract suites | Expiry and cap are not re-checked by design; payee and registry re-check queued |
+| Approval after the situation changed | `approvePayment` expires after 24 hours and re-checks revoked, allowlist, registry match, budget and balance | `contracts/test/ApprovalHardening.t.sol` | The agent's expiry and the per-payment cap are not re-checked, by design |
 | Owner key stolen | Not stopped today | | **Everything the owner can do, an attacker can do.** The queued hash lock protects large approvals only |
 | Mined but not paid mistaken for paid | Status and events are the truth; the engine cross checks `getReceipt` | `engine/test/failure-paths.test.js` | Integrators must read the status, not the mined flag |
 | Hostile text shown in the owner app | Everything is rendered as plain text | `web/tests/results/t3-6-receipts.txt` | |
@@ -637,7 +635,7 @@ cd ../../engine && npm ci && npm test      # expect: ℹ pass 227, ℹ fail 0
 cd ../sdk && npm ci && npm test            # expect: ℹ pass 25, ℹ fail 0
 
 # contracts (needs Foundry 1.9.0 or newer)
-cd .. && bash contracts/install-deps.sh && forge test     # expect: 157 tests passed, 0 failed (Foundry 1.9.0)
+cd .. && bash contracts/install-deps.sh && forge test     # expect: 226 tests passed, 0 failed (Foundry 1.9.0)
 
 # the opcode scan, before any deploy
 make -C contracts check-opcodes                            # expect: OK, 0 Cancun opcodes
@@ -645,7 +643,7 @@ make -C contracts check-opcodes                            # expect: OK, 0 Cancu
 
 | Group | Tests | What it covers |
 |---|---|---|
-| Contracts | 159 functions (157 in the Foundry 1.9.0 summary) | Every block reason, approval queue, receipt id vectors, reentrancy, deployer powers, odd tokens, 7 fuzz tests, 3 invariants, audit findings |
+| Contracts | 228 functions (226 in the Foundry 1.9.0 summary) | Every block reason, approval queue and window, `payBySig` (signatures, tampering, replay, reentrancy), receipt id vectors, deployer powers, odd tokens, 11 fuzz tests, 3 invariants, audit findings |
 | Engine, agent, merchant | 227 | State machine paths, exactly once, chaos, failure paths, finality, payee check, red team, config, proof feed, merchant checks, agent runner |
 | SDK | 25 | Names against the vectors, keys, ABI parity with the `.sol` files, explain sentences, payment flow on the mock |
 | Web unit | 38 | ABI parity with the contracts, the mock against the interface, name vectors, live mode against a fake node, lint, contrast |
@@ -798,7 +796,7 @@ Said plainly, so nobody is surprised:
 
 These are plans, not features. None of them is in the code today. Items with a section number are specified in `docs/INTERFACES.md`.
 
-**Queued for the build window (decided, not built):** the contract round (`payBySig`, approval window with payee re-check, hash lock approvals; sections 1.5, 1.6, 1.8); Payee Shield and the zero value poison rule; the relayer; the notifier (webhook, email, Web Push); the MCP server; invoice and batch checks; the sixth red team attack and the Quantum safety panel; the three-state settlement engine (Seen, Confirmed, Finalized); the Node network fix; receipt fields for every receipt; the Ledger room re-skin, favicon and brand mark; a hosted demo with a read only red team page; a guided tour.
+**Queued for the build window (decided, not built):** the rest of the contract round (hash lock approvals, and the gated ML-DSA stretch; sections 1.8, 1.9) and the off chain parts of `payBySig` (relayer, SDK signing, agent `--gasless`); Payee Shield and the zero value poison rule; the relayer; the notifier (webhook, email, Web Push); the MCP server; invoice and batch checks; the sixth red team attack and the Quantum safety panel; the three-state settlement engine (Seen, Confirmed, Finalized); the Node network fix; receipt fields for every receipt; the Ledger room re-skin, favicon and brand mark; a hosted demo with a read only red team page; a guided tour.
 
 **Later, only if the chain supports it:**
 
@@ -827,6 +825,7 @@ Decisions are recorded in `docs/INTERFACES.md` section 13 and its numbered block
 | 22 Nov | Sixth red team attack, Quantum safety panel, Node network fix (1.11) | Show the second factor as an attack that fails |
 | 22 Nov | Explorer verification found to work; finality measured at about 95 minutes; three settlement states; time based "final" removed; tUSD8 no longer called an EIP-1967 proxy (1.12) | Measurements on the real chain replaced assumptions |
 | 23 Nov | Contract test count re-run: 159 functions, 157 in the Foundry 1.9.0 summary | The 155 and 153 figures predated four audit tests |
+| 25 Nov | T1.14 merged: `payBySig` and the approval hardening are in the contract; approval payee errors use `ApprovalBlocked(reason)` (1.15). Tests now 228 functions, 226 in the Foundry 1.9.0 summary | Gasless agents and a safer approval queue, built, not deployed |
 
 ## Frequently asked questions
 

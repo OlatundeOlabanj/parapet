@@ -558,3 +558,12 @@ Consequences, all binding:
 - **Deploy trigger:** competitors already show contracts live on chain 44005. If Builder 1's contract round is not reported by Wed 25 Nov, the owner deploys the current audited vault and registry that day as early on-chain evidence, then redeploys after the round.
 - **Qore Developer Fest (QoreChain, deadline 2 Dec 23:59 UTC):** parked until 27 Nov by the owner. Rules in the controller notes; any port would use a fresh public repository.
 - **Before the repository is made public**, also remove `docs/FINALS_PLAYBOOK.md`.
+
+### 1.15 T1.14 accepted (25 Nov 2026)
+
+- PR 54 was reviewed independently and merged (a685228): 226 passed in the Foundry 1.9.0 summary (228 test functions), opcode scan clean, `contracts/abi` current.
+- Approval re-checks revert as `ApprovalBlocked(reason)` with reason 2 (AgentRevoked), 5 (PayeeNotAllowed), 6 (PayeeNotRegistered), 7 (PayeeNameMismatch), or the budget and balance reasons. No separate errors. Expiry of the 24 hour window reverts as `ApprovalExpired`. Reject is never blocked.
+- ABI lines for `payBySig`, `DOMAIN_SEPARATOR`, `APPROVAL_WINDOW`, `SignatureExpired`, `BadSignature`, `ApprovalExpired` were added to `sdk/src/abi.js` and `web/js/abi.js` by the controller so the parity tests pass. Still to do: Account 2 plain sentences in the SDK explain table; Account 3 a 24 hour countdown on the Queue and plain messages for the three new errors.
+- T1.15 (hash lock) is next for Account 1, then T1.16 only if gates pass. T2.18 (relayer) is unblocked.
+- Account 3 report of 25 Nov (T3.13 to T3.18, T3.15): seven PRs, merge order T3.13, T3.14, T3.16, T3.17, T3.18, T3.15. T3.20 and T3.19 colour work stay on hold until the palette is published.
+

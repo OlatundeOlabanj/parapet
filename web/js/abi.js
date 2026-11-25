@@ -14,6 +14,9 @@
     'function revokeAgent(address agent)',
     'function setPayeeAllowed(address agent, address payee, bool allowed)',
     'function approvePayment(bytes32 receiptId)',
+    'function payBySig(' + REQ + ' req, uint256 deadline, bytes signature) returns (bytes32 receiptId, uint8 status, uint8 reason)',
+    'function DOMAIN_SEPARATOR() view returns (bytes32)',
+    'function APPROVAL_WINDOW() view returns (uint256)',
     'function rejectPayment(bytes32 receiptId)',
     'function pay(' + REQ + ' req) returns (bytes32 receiptId, uint8 status, uint8 reason)',
     'function previewPay(address agent, ' + REQ + ' req) view returns (uint8 status, uint8 reason)',
@@ -41,7 +44,10 @@
     'error InsufficientVaultBalance()',
     'error UnknownReceipt()',
     'error NotPending()',
-    'error ApprovalBlocked(uint8 reason)'
+    'error ApprovalBlocked(uint8 reason)',
+    'error SignatureExpired()',
+    'error BadSignature()',
+    'error ApprovalExpired()'
   ];
   var REGISTRY = [
     'function register(bytes32 nameHash, string displayName)',

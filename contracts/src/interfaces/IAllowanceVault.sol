@@ -165,9 +165,8 @@ interface IAllowanceVault {
     /// @notice Adds or removes a payee on one agent's allowlist.
     function setPayeeAllowed(address agent, address payee, bool allowed) external;
 
-    /// @notice Executes a Pending payment. Re-checks revoked, daily budget and balance.
-    ///         Reverts ApprovalBlocked(reason) if any fails. Counts against the daily budget now.
-    /// @notice Pays a pending payment. Reverts ApprovalExpired after APPROVAL_WINDOW, then re-checks that the agent is not
+    /// @notice Executes a Pending payment. Counts against the daily budget now.
+    ///         Pays a pending payment. Reverts ApprovalExpired after APPROVAL_WINDOW, then re-checks that the agent is not
     ///         revoked, the payee is still on the allowlist, the registry record still matches the payee address,
     ///         the daily budget and the balance (ApprovalBlocked with the matching reason).
     function approvePayment(bytes32 receiptId) external;

@@ -69,6 +69,8 @@ export class EngineApi {
         merchantPayee: c.merchantPayee,
         ...(c.mockOwner ? { mockOwner: c.mockOwner } : {}), // mock backend only: the simulated owner to use in the UI
         txType: this.engine.opts.txType,
+        rpc: { ...this.rpc.stats(), secondary: this.rpc.describe().secondary },
+        logs: c.logs ?? { mode: 'rpc' },
         finality: this.engine.finalityInfo(),
       },
     };

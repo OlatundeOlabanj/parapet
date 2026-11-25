@@ -1,5 +1,6 @@
 // Wires a config into a running engine: live (real RPC) or mock (a simulated chain, loudly labelled).
 import { JsonRpcProvider, Wallet, getAddress } from 'ethers';
+import { LogReader } from 'parapet-sdk';
 import { Rpc } from './rpc.js';
 import { VaultClient } from './vault.js';
 import { RegistryClient } from './registry.js';
@@ -29,7 +30,7 @@ export const defaultProviderFactory = (url, chainId) => new JsonRpcProvider(url,
 /**
  * @param {{config: ReturnType<import('./config.js').loadConfig>, providerFactory?: Function, log?: Function, realTimers?: boolean}} o
  */
-export async function buildApp({ config, providerFactory = defaultProviderFactory, log = () => {}, mockMineMs = 150 }) {
+export async function buildApp({ config, providerFactory = defaultProviderFactory, log = () => {}, mockMineMs = 150, explorerFetch = globalThis.fetch }) {
   const live = config.mode === 'live';
   const clock = { now: () => Date.now() };
   let provider;
@@ -50,13 +51,15 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
     provider = mock;
     wallet = config.secrets.agentPrivateKey ? new Wallet(config.secrets.agentPrivateKey) : Wallet.createRandom();
   }
-  const rpc = new Rpc({ primary: provider, secondary });
+  const rpc = new Rpc({ primary: provider, secondary, retry: live ? { attempts: config.rpcRetryAttempts, baseMs: config.rpcRetryBaseMs } : { attempts: 1 } });
+  // Explorer first for long histories, RPC for the newest blocks and as the fallback. Mock mode has no explorer.
+  const logReader = new LogReader({ rpc, explorerUrl: live && config.explorerLogs === 'on' ? config.explorer : null, fillBlocks: config.explorerFillBlocks, retry: { attempts: 3 }, fetch: explorerFetch, log });
   const vaultAddress = live ? config.vault : mock.vault.address;
   const registryAddress = live ? config.registry : mock.registry.address;
   const tokenAddress = live ? config.token : mock.vault.tokenAddress;
   const vault = new VaultClient({ address: vaultAddress, chainId: config.chainId, rpc });
-  const registry = new RegistryClient({ address: registryAddress, rpc, fromBlock: live ? config.registryDeployBlock : 0 });
-  const vaultEvents = new VaultEvents({ vault, rpc, fromBlock: live ? config.vaultDeployBlock : 0 });
+  const registry = new RegistryClient({ address: registryAddress, rpc, fromBlock: live ? config.registryDeployBlock : 0, logReader });
+  const vaultEvents = new VaultEvents({ vault, rpc, fromBlock: live ? config.vaultDeployBlock : 0, logReader });
   const store = new Store({ file: config.engineStateFile });
   const chaos = new Chaos();
   const engineOptions = live
@@ -121,6 +124,7 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
     mockOwner: live ? undefined : MOCK_OWNER,
     rpcHosts: { primary: live ? hostOf(config.rpc) : 'mock (simulated)', secondary: config.rpcSecondary ? hostOf(config.rpcSecondary) : undefined },
     corsOrigin: config.corsOrigin,
+    logs: { mode: logReader.explorerUrl ? 'explorer-first' : 'rpc', fillBlocks: config.explorerFillBlocks, explorerHost: logReader.explorerUrl ? hostOf(logReader.explorerUrl) : null },
   };
   const services = { agent: runner, ...(redteam ? { redteam } : {}) };
   const api = new EngineApi({ engine, rpc, chaos, vaultEvents, registry, proof, config: apiConfig, services });
@@ -129,7 +133,7 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
 
   const listen = (srv, port) => new Promise((res, rej) => { srv.once('error', rej); srv.listen(port, config.host, () => res(srv.address().port)); });
   return {
-    config, engine, runner, redteam, proof, api, registry, vaultEvents, store, rpc, provider, mock, merchant, wallet,
+    config, engine, runner, redteam, proof, api, logReader, registry, vaultEvents, store, rpc, provider, mock, merchant, wallet,
     async start() {
       if (live) {
         const n = await engine.recover();

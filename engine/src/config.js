@@ -124,6 +124,12 @@ export function loadConfig(env = process.env, { addressesPath = DEFAULT_ADDRESSE
     // on QDay with `npm run probe` (INTERFACES 1.4). 0 means never wait for the tag.
     finalityFallbackMs: int('FINALITY_FALLBACK_MS', env.FINALITY_FALLBACK_MS, 120_000, { min: 0 }),
     pollMs: int('ENGINE_POLL_MS', env.ENGINE_POLL_MS, 2000, { min: 10 }),
+    // Connection resets on reads are retried with backoff. 1 means no retry. The probe showed retries under ~100 ms do not recover.
+    rpcRetryAttempts: int('RPC_RETRY_ATTEMPTS', env.RPC_RETRY_ATTEMPTS, 4, { min: 1 }),
+    rpcRetryBaseMs: int('RPC_RETRY_BASE_MS', env.RPC_RETRY_BASE_MS, 250, { min: 1 }),
+    // Long log histories are read from the explorer first (no block range cap), the newest blocks over RPC, with RPC as the fallback.
+    explorerLogs: oneOf('EXPLORER_LOGS', env.EXPLORER_LOGS, ['on', 'off'], 'on'),
+    explorerFillBlocks: int('EXPLORER_FILL_BLOCKS', env.EXPLORER_FILL_BLOCKS, 50, { min: 0 }),
     maxPerPurchase,
     approvalWaitMs: int('AGENT_APPROVAL_WAIT_MS', env.AGENT_APPROVAL_WAIT_MS, 60_000),
     proofDir: pick(env.PROOF_DIR, fileURLToPath(new URL('../../proof', import.meta.url))),

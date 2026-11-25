@@ -116,3 +116,19 @@ test('FINALITY_FALLBACK_MS defaults to 120000, is configurable, 0 is allowed, ju
     assert.throws(() => loadConfig({ FINALITY_FALLBACK_MS: bad }, { addressesPath: f }), (e) => e instanceof ConfigError && e.names.includes('FINALITY_FALLBACK_MS'), bad);
   }
 });
+
+test('RPC retry and explorer-first log settings: defaults, overrides, and junk refused by name', () => {
+  const f = addrFile(deployed);
+  const d = loadConfig({}, { addressesPath: f });
+  assert.equal(d.rpcRetryAttempts, 4);
+  assert.equal(d.rpcRetryBaseMs, 250);
+  assert.equal(d.explorerLogs, 'on');
+  assert.equal(d.explorerFillBlocks, 50);
+  const c = loadConfig({ RPC_RETRY_ATTEMPTS: '1', RPC_RETRY_BASE_MS: '500', EXPLORER_LOGS: 'off', EXPLORER_FILL_BLOCKS: '120' }, { addressesPath: f });
+  assert.deepEqual([c.rpcRetryAttempts, c.rpcRetryBaseMs, c.explorerLogs, c.explorerFillBlocks], [1, 500, 'off', 120]);
+  const bad = (env, name) => assert.throws(() => loadConfig(env, { addressesPath: f }), (e) => e instanceof ConfigError && e.names.includes(name), name);
+  bad({ RPC_RETRY_ATTEMPTS: '0' }, 'RPC_RETRY_ATTEMPTS');
+  bad({ RPC_RETRY_BASE_MS: 'x' }, 'RPC_RETRY_BASE_MS');
+  bad({ EXPLORER_LOGS: 'maybe' }, 'EXPLORER_LOGS');
+  bad({ EXPLORER_FILL_BLOCKS: '-5' }, 'EXPLORER_FILL_BLOCKS');
+});

@@ -78,3 +78,15 @@ A payment's `finality` field is `seen` once its transaction is mined and the vau
 
 Status: **not measured yet.** The build sandbox cannot reach `rpc-test.qday.info`, so the 120 s default is the documented default, not a measured one.
 
+## RPC retries and the explorer first log reader
+
+**Connection resets.** `rpc-test.qday.info` sometimes resets a connection and a retry works. Every RPC **read** the engine makes (including the probe) is retried on a connection error: up to `RPC_RETRY_ATTEMPTS` tries in total (default 4, so 3 retries), waiting about 250, 500, 1000 ms (`RPC_RETRY_BASE_MS`, doubling, capped at 4 s, plus or minus 20 percent jitter), and only then does the engine try a second endpoint if one is configured. `RPC_RETRY_ATTEMPTS=1` turns retrying off. Reverts and bad requests are never retried. **Sends are never retried by the wrapper**: if a send is cut off after the node took it, a blind second send is a second transaction. Sends are resolved by the idempotency key and a receipt lookup (see `STATE_MACHINE.md`).
+Measured while building this, with a real ethers provider and a server that resets connections: retries after 10 ms or 50 ms did **not** recover (Node's pooled socket is still dead), 250 ms did. That is why the default base is 250 ms. `GET /api/config` shows `defaults.rpc {retries, exhausted, readFallbacks, attempts, secondary}`.
+
+**Explorer first logs.** `eth_getLogs` is capped at 1,000 blocks per call, so a long history needs many calls. With `EXPLORER_LOGS=on` (default in live mode) `/api/payments`, `/api/proof` and the payee registry read like this:
+1. Up to (latest minus `EXPLORER_FILL_BLOCKS`, default 50) from the explorer: `GET {EXPLORER_URL}/api?module=logs&action=getLogs&fromBlock=..&toBlock=..&address=..&topic0=..` in pages of 1,000 logs, paged by block.
+2. The newest `EXPLORER_FILL_BLOCKS` blocks over RPC, because the explorer can lag a few blocks behind the chain.
+3. If the explorer is down, answers badly, or fails half way, the rest is read over RPC in chunks of at most 1,000 blocks. Nothing is lost and nothing is read twice (results are de-duplicated).
+A block with more than 1,000 logs is read over RPC for that one block. The result says where it came from: `source` is `explorer+rpc` or `rpc`, with `fellBack` and `explorerError`. `GET /api/config` shows `defaults.logs {mode, fillBlocks, explorerHost}`.
+Assumptions to check live: the explorer speaks the Etherscan and Blockscout `module=logs` shape, and it lags by fewer than `EXPLORER_FILL_BLOCKS` blocks. If it lags more, raise `EXPLORER_FILL_BLOCKS`.
+

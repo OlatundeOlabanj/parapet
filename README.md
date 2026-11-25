@@ -8,7 +8,7 @@ Test network and test tokens only. Built for the QDay Aevum Builder Challenge. M
 
 **Proof page: [`web/proof.html`](web/proof.html)** reads the vault straight from the chain over HTTPS, no wallet needed, and lets anyone verify a blocked attack or a receipt. Open `web/proof.html?demo=1` to see it on labelled demo data.
 
-**Status in one line: the vault and registry are deployed and source verified on chain 44005 (25 November 2026), and nothing has yet run end to end against them.** The vault is `0x2123A93083f6c7bb351296d0aBa33A18caEFC3BE` and the registry is `0xF756983908E96f4EcAb19DB22338290FaFCE83bF` (deployed from commit `e7f7477`). The engine, the app in live mode and the integration run have not yet been pointed at them. This README says what is proven today and what is still waiting. Nothing is claimed that cannot be checked with a link or a command.
+**Status in one line: the vault and registry are deployed and source verified on chain 44005 (25 November 2026), and the live integration run passed 12 of 12 cases against them (25 November 2026, `integration/last-live-run.md`).** The vault is `0x2123A93083f6c7bb351296d0aBa33A18caEFC3BE` and the registry is `0xF756983908E96f4EcAb19DB22338290FaFCE83bF` (deployed from commit `e7f7477`). The engine and the merchant were pointed at them by that run; the owner app in live mode and the red team page have not been. This README says what is proven today and what is still waiting. Nothing is claimed that cannot be checked with a link or a command.
 
 This document is long on purpose. It is the technical record of the project and grows as the work does. Every number in it was measured or counted, and every feature is marked built, tested, simulated or planned. See "How this README is kept" at the end.
 
@@ -32,11 +32,11 @@ This document is long on purpose. It is the technical record of the project and 
 
 | Piece | State today | Evidence |
 |---|---|---|
-| `AllowanceVault` (with gasless `payBySig` and the 24 hour approval window), `PayeeRegistry` | Built, tested locally on the Shanghai EVM, then **deployed to chain 44005 on 25 Nov 2026 and source verified on the explorer** (block 4107944, `docs/DEPLOYMENTS.md`). The chain only holds the deploy and two read calls (`token()`, `registry()`); no payment has been made yet. The engine, SDK and app do not call `payBySig` yet. | 228 test functions, 226 in the Foundry 1.9.0 summary, 0 failed (controller's re-run on Foundry 1.9.0, 25 Nov 2026, `contracts/TEST_INDEX.md`, `docs/SECURITY.md`); addresses, transactions and the verification result in `docs/DEPLOYMENTS.md` |
+| `AllowanceVault` (with gasless `payBySig` and the 24 hour approval window), `PayeeRegistry` | Built, tested locally on the Shanghai EVM, then **deployed to chain 44005 on 25 Nov 2026 and source verified on the explorer** (block 4107944, `docs/DEPLOYMENTS.md`). The live run made real payments and recorded real blocked attacks on it (see the next rows). The engine, SDK and app do not call `payBySig` yet. | 228 test functions, 226 in the Foundry 1.9.0 summary, 0 failed (controller's re-run on Foundry 1.9.0, 25 Nov 2026, `contracts/TEST_INDEX.md`, `docs/SECURITY.md`); addresses, transactions and the verification result in `docs/DEPLOYMENTS.md` |
 | A smoke contract (`SmokePing`) on chain 44005 | **Deployed and source verified** on 22 Nov 2026, by the owner, with the Blockscout verifier. Not a Parapet contract. | `docs/DEPLOYMENTS.md` (addresses, transactions, gas) |
 | Chain measurements (finality, gas, block time) | **Measured on the real chain** on 22 Nov 2026 with a read only probe. | `docs/QDAY_FEEDBACK.md`, `docs/INTERFACES.md` section 1.12 |
-| Engine, agent runner, merchant | Built, 251 tests pass against a fake chain. **Never run against the real RPC with the real contracts.** | `cd engine && npm ci && npm test` |
-| Integration tester (real contracts and real engine on a local Shanghai chain) | Built. Live mode against the testnet is built and refuses to run until the contracts are deployed. | `integration/README.md` |
+| Engine, agent runner, merchant | Built, 251 tests pass against a fake chain, **and the engine and merchant passed 12 of 12 live cases against the deployed contracts on chain 44005 (25 Nov 2026, tiny amounts, 0.07 tUSD8 moved, all swept back).** The run did not use `payBySig`, the Payee Shield or the web app. | `cd engine && npm ci && npm test` |
+| Integration tester (real contracts and real engine on a local Shanghai chain) | Built. **Live mode ran on 25 Nov 2026: 12 PASS, 0 FAIL, with explorer links for every transaction.** Finality in that run came from the 30 second confirmation fallback, not from the chain's `finalized` tag (which trails by about 95 minutes). | `integration/last-live-run.md`, `integration/README.md` |
 | SDK (`sdk/`) | Built, 77 tests pass. Not used against a real chain. | `cd sdk && npm ci && npm test` |
 | Owner app, mock mode | Complete and tested. Every screen. Labelled "Demo data". | `cd web/tests && npm run browser` |
 | Owner app, live mode | Built. Only run against a fake node and a fake wallet, **not a real chain**. | `web/tests/results/t3-10-live.txt` |
@@ -143,7 +143,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Simulated.** Live mode was exercised against a fake JSON-RPC node and a fake wallet (`web/tests/helpers/fakechain.mjs`) that speak real JSON-RPC and EIP-1193 through the real ethers library. They take their behaviour from the mock vault.
 
-**Not done.** Nothing has run on the real RPC, the deployed contracts, a real wallet app or the real engine over HTTP. Per call gas is measured on a local chain only (see "Gas"), not on 44005. The deployed bytecode match is not run, because nothing is deployed.
+**Partly done.** The engine, the merchant and the contracts ran together on the real RPC on 25 Nov 2026 (12 of 12 cases pass, `integration/last-live-run.md`), and the bytecode match against the deployed code passed. **Not done:** a real wallet app, the web app in live mode, `payBySig` and the Payee Shield on the real chain. Per call gas is measured on a local chain only (see "Gas"), not on 44005.
 
 ## Real-world utility and market potential
 
@@ -663,7 +663,7 @@ make -C contracts check-opcodes                            # expect: OK, 0 Cancu
 
 The browser suites check real behaviour, not only that a page loads. Screenshots from the runs are in `web/screens/`.
 
-**Verification status, plainly.** The contract suite, the engine, the SDK and the web unit and browser suites are green. **Nothing has yet run against the deployed contracts.** They are deployed and verified, but the live integration run and the live owner app checks are the next step.
+**Verification status, plainly.** The contract suite, the engine, the SDK and the web unit and browser suites are green. **The deployed contracts have run once, through the integration tester**: 12 PASS, 0 FAIL on 25 Nov 2026 (`integration/last-live-run.md`). The live owner app checks, a real wallet and the red team page on the real chain are the next steps.
 
 ## Using the real contracts
 
@@ -788,7 +788,7 @@ At 1 gwei these actions cost a fraction of a tQDAY each (the smoke deploy cost 0
 
 Said plainly, so nobody is surprised:
 
-- **The contracts are deployed to chain 44005 but untested there**: nothing here has run against the real testnet contracts yet. The build sandboxes cannot reach `https://rpc-test.qday.info`; the owner's machine can (the smoke deploy and the probe ran from it).
+- **The contracts are deployed to chain 44005 and passed one live integration run** (12 of 12 cases, 25 Nov 2026). The owner app, a real wallet, `payBySig`, the Shield and the red team page have not run against them. The build sandboxes cannot reach `https://rpc-test.qday.info`; the owner's machine can (the smoke deploy and the probe ran from it).
 - **Live mode of the owner app has only run against a fake node and a fake wallet** (`web/tests/helpers/fakechain.mjs`). Those speak real JSON-RPC and EIP-1193 through the real ethers library and refuse log ranges above 1,000 blocks, so encoding, decoding, paging, error mapping and the order of wallet calls are tested. They do not prove how the deployed contracts, the real RPC or a real wallet behave. Owner transactions are sent as legacy type 0 and that is untested on a real wallet.
 - **The mock** follows `docs/INTERFACES.md` and is tested against the interface files, but a mock is only as faithful as the document.
 - **No wallet app has been tried.** The wallet connection is tested against a fake wallet that records every call (it never signs or sends during connect). Real wallets, `nativeCurrency.decimals: 18` for the gas token and the add chain prompt are untested.
@@ -837,7 +837,8 @@ Decisions are recorded in `docs/INTERFACES.md` section 13 and its numbered block
 | 22 Nov | Explorer verification found to work; finality measured at about 95 minutes; three settlement states; time based "final" removed; tUSD8 no longer called an EIP-1967 proxy (1.12) | Measurements on the real chain replaced assumptions |
 | 23 Nov | Contract test count re-run: 159 functions, 157 in the Foundry 1.9.0 summary | The 155 and 153 figures predated four audit tests |
 | 25 Nov | T1.14 merged: `payBySig` and the approval hardening are in the contract; approval payee errors use `ApprovalBlocked(reason)` (1.15). Tests now 228 functions, 226 in the Foundry 1.9.0 summary | Gasless agents and a safer approval queue, built |
-| 25 Nov | Vault and registry deployed to chain 44005 (block 4107944) and source verified with the Blockscout verifier; tUSD8 confirmed as a legacy proxy | First real addresses; no payment run yet |
+| 25 Nov | Vault and registry deployed to chain 44005 (block 4107944) and source verified with the Blockscout verifier; tUSD8 confirmed as a legacy proxy | First real addresses |
+| 25 Nov | Live integration run on chain 44005: 12 PASS, 0 FAIL; the bytecode match needed the chain id and domain separator allowed as immutables | The first evidence from the real chain; payments, refusals, replay, lost response and restart all behaved |
 
 ## Frequently asked questions
 

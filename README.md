@@ -6,9 +6,9 @@ Parapet is a vault contract, a payee registry and the software around them (an e
 
 Test network and test tokens only. Built for the QDay Aevum Builder Challenge. Made by TJS Code.
 
-**Proof page: [`web/proof.html`](web/proof.html)** reads the vault straight from the chain over HTTPS, no wallet needed, and lets anyone verify a blocked attack or a receipt. It says "Not deployed yet" until the contracts are on chain 44005. Open `web/proof.html?demo=1` to see it on labelled demo data.
+**Proof page: [`web/proof.html`](web/proof.html)** reads the vault straight from the chain over HTTPS, no wallet needed, and lets anyone verify a blocked attack or a receipt. Open `web/proof.html?demo=1` to see it on labelled demo data.
 
-**Status in one line: the real contracts are not deployed to the testnet yet.** A smoke contract was deployed and verified on chain 44005 on 22 November, and the chain was probed (finality, gas, block time), but the vault and registry are still local only. This README says what is proven today and what is waiting for the deploy. Nothing is claimed that cannot be checked with a link or a command.
+**Status in one line: the vault and registry are deployed and source verified on chain 44005 (25 November 2026), and nothing has yet run end to end against them.** The vault is `0x2123A93083f6c7bb351296d0aBa33A18caEFC3BE` and the registry is `0xF756983908E96f4EcAb19DB22338290FaFCE83bF` (deployed from commit `e7f7477`). The engine, the app in live mode and the integration run have not yet been pointed at them. This README says what is proven today and what is still waiting. Nothing is claimed that cannot be checked with a link or a command.
 
 This document is long on purpose. It is the technical record of the project and grows as the work does. Every number in it was measured or counted, and every feature is marked built, tested, simulated or planned. See "How this README is kept" at the end.
 
@@ -32,7 +32,7 @@ This document is long on purpose. It is the technical record of the project and 
 
 | Piece | State today | Evidence |
 |---|---|---|
-| `AllowanceVault` (with gasless `payBySig` and the 24 hour approval window), `PayeeRegistry` | Built, tested locally on the Shanghai EVM. **Not deployed to chain 44005.** The engine, SDK and app do not call `payBySig` yet. | 228 test functions, 226 in the Foundry 1.9.0 summary, 0 failed (controller's re-run on Foundry 1.9.0, 25 Nov 2026, `contracts/TEST_INDEX.md`, `docs/SECURITY.md`); `docs/DEPLOYMENTS.md` says "NOT DEPLOYED YET" |
+| `AllowanceVault` (with gasless `payBySig` and the 24 hour approval window), `PayeeRegistry` | Built, tested locally on the Shanghai EVM, then **deployed to chain 44005 on 25 Nov 2026 and source verified on the explorer** (block 4107944, `docs/DEPLOYMENTS.md`). The chain only holds the deploy and two read calls (`token()`, `registry()`); no payment has been made yet. The engine, SDK and app do not call `payBySig` yet. | 228 test functions, 226 in the Foundry 1.9.0 summary, 0 failed (controller's re-run on Foundry 1.9.0, 25 Nov 2026, `contracts/TEST_INDEX.md`, `docs/SECURITY.md`); addresses, transactions and the verification result in `docs/DEPLOYMENTS.md` |
 | A smoke contract (`SmokePing`) on chain 44005 | **Deployed and source verified** on 22 Nov 2026, by the owner, with the Blockscout verifier. Not a Parapet contract. | `docs/DEPLOYMENTS.md` (addresses, transactions, gas) |
 | Chain measurements (finality, gas, block time) | **Measured on the real chain** on 22 Nov 2026 with a read only probe. | `docs/QDAY_FEEDBACK.md`, `docs/INTERFACES.md` section 1.12 |
 | Engine, agent runner, merchant | Built, 251 tests pass against a fake chain. **Never run against the real RPC with the real contracts.** | `cd engine && npm ci && npm test` |
@@ -42,7 +42,7 @@ This document is long on purpose. It is the technical record of the project and 
 | Owner app, live mode | Built. Only run against a fake node and a fake wallet, **not a real chain**. | `web/tests/results/t3-10-live.txt` |
 | Wallet connect | Tested with a fake wallet that records every call. No real wallet app tried. | `web/tests/results/t3-4-connect.txt` |
 | Log reader (explorer first, RPC fallback) | Built. Tested against a fake explorer: 1,250+ events in 2 explorer calls, the newest blocks filled over RPC, fallback when the explorer is down, empty, broken or off. The real explorer's response shape and CORS are **assumed, not verified**. | `web/tests/results/t3-17-explorer.txt` |
-| Proof page | Built. Tested against a fake node. It shows "Not deployed yet" on the real chain until the deploy. | `web/tests/results/t3-13-proof.txt` |
+| Proof page | Built. Tested against a fake node. It is now configured with the deployed addresses but has not been opened against them yet. | `web/tests/results/t3-13-proof.txt` |
 | Guided tour | Built: `web/tour.html`, six steps, no wallet, ends with the feedback questions. The feedback link is empty until the owner sets `feedbackUrl` in `web/config.js`. | `web/tests/results/t3-14-tour.txt` |
 | Payee Shield (`web/`, screen "Shield") | Built. The pure logic (flags lookalike, zero_value_poison, unknown, registry_match, verdict safe, caution or block) is tested with fixtures. Live mode asks the engine's Shield (T2.19, **not on main yet**, so its answer shape is assumed) and falls back to the in-page check, which says transfer history was **not checked**. The zero value transfer history shown on the mock is demo data. | `web/tests/results/t3-18-shield.txt` |
 | Gasless payments (relayer) | **Simulated.** A toggle on the mock Home screen shows a labelled "Simulated" relayer step. Nothing gasless runs on the chain, and live mode hides the toggle. | `web/tests/results/t3-3-home.txt` |
@@ -94,7 +94,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 | QDay stablecoin payments guide point | Where it is in Parapet | Status |
 |---|---|---|
-| Check the payee before sending (Confirmation of Payee) | Registry check in the vault (steps 6 to 8), `GET /api/payee/check`, the Payee screen | Built, not deployed |
+| Check the payee before sending (Confirmation of Payee) | Registry check in the vault (steps 6 to 8), `GET /api/payee/check`, the Payee screen | Built, deployed (no payment yet) |
 | Receipts that can be verified | `receiptId` computed before sending, `getReceipt`, receipts on the proof page with transaction links | Built, not deployed |
 | Handle retries, idempotency and async failures | Idempotency keys, one nonce manager, same-nonce replacement, adoption of a payment already on chain, restart recovery | Built, tested on a fake chain and on a local real chain |
 | Finality | Seen, Confirmed (blocks on top) and Finalized (chain tag), with the measured 95 minute lag | Measured; three-state engine decided, not built |
@@ -115,7 +115,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Simulated.** The "dropped connection" and "timeout" cases are simulations inside our own engine and are labelled "Simulated" wherever they appear. The gasless relayer step on the Home screen is a labelled simulation, no relayer exists yet. On the mock, the vault is a JavaScript model that is checked against the `.sol` files, not the real contract.
 
-**Not done.** No on-chain evidence yet, because nothing is deployed. We have not measured how this compares with other entries, and we do not claim to be first.
+**Not done.** The contracts are deployed but no payment or blocked attack has been run on chain yet, so there is no on-chain evidence beyond the deploy. We have not measured how this compares with other entries, and we do not claim to be first.
 
 ## UX and presentation
 
@@ -127,7 +127,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 - Contrast measured on the real tokens (`web/tests/results/t3-1-contrast.txt`): body text 15.10:1, secondary text 6.86:1, Paid word 4.81:1, Blocked word 4.61:1, text on amber 9.92:1 in the light theme. The amber focus ring alone is 1.52:1 on stone, so it carries a 1 px ink outer edge (15.10:1).
 - Every confirmation says the effect in tUSD8 before the button. No emoji, one icon set, no gradients (lint test `unit/lint.test.mjs`).
 
-**Simulated.** Every screen runs on "Demo data" until the contracts are deployed, and says so at the top. Live mode has only been shown against a fake node.
+**Simulated.** Every screen runs on "Demo data" until live mode is pointed at the deployed contracts, and says so at the top. Live mode has only been shown against a fake node.
 
 **Not done.** No test on a real phone, Safari, Firefox or a screen reader. No usability test with real people. The hosted demo is a recipe in `web/HOSTING.md` and has not been deployed or opened on a real phone.
 
@@ -312,7 +312,7 @@ Everything here was read from chain 44005 by the owner on 22 November 2026 unles
 | Transport | HTTPS only. No WebSocket, so no `eth_subscribe`; everything polls | QDay docs, enforced by a lint test |
 | `eth_getLogs` | At most **1,000 blocks** per call on the RPC. The explorer API (`?module=logs&action=getLogs`) has no such cap | QDay docs, probe |
 | `finalized` and `safe` tags | Both exist and both move. Both trail `latest` by about **5,447 blocks, roughly 95 minutes** | probe |
-| tUSD8 | `0x456569838f1d43009A91ebA4263147Afd7233483`, 6 decimals, 1,496 bytes of runtime code, no value in the EIP-1967 implementation slot (so we do not call it an EIP-1967 proxy), source not verified, supports EIP-2612 and EIP-3009 per QDay | probe, `cast code` |
+| tUSD8 | `0x456569838f1d43009A91ebA4263147Afd7233483`, 6 decimals, 1,496 bytes of runtime code, a legacy (zos style) proxy: no EIP-1967 value, but the older implementation slot `0x7050c9e0...f8c3` holds `0xd6be708f41b07b2f4a7b48889b8e16626e317597` (read 25 Nov 2026), so the organisers can change its logic; source not verified, supports EIP-2612 and EIP-3009 per QDay | probe, `cast code` |
 | Multicall3 | Present at `0xcA11bde05977b3631167028862bE2a173976CA11` | probe |
 | ERC-8004 identity registry | No code at the canonical addresses | `eth_getCode` returned `0x` |
 | Explorer source verification | **Works** with `forge verify-contract --verifier blockscout --verifier-url https://explorer-test.qday.info/api/` | `Pass - Verified` for the smoke contract |
@@ -663,11 +663,11 @@ make -C contracts check-opcodes                            # expect: OK, 0 Cancu
 
 The browser suites check real behaviour, not only that a page loads. Screenshots from the runs are in `web/screens/`.
 
-**Verification status, plainly.** The contract suite, the engine, the SDK and the web unit and browser suites are green. **Nothing has run against the deployed contracts**, because they are not deployed, and the live integration run is waiting for that.
+**Verification status, plainly.** The contract suite, the engine, the SDK and the web unit and browser suites are green. **Nothing has yet run against the deployed contracts.** They are deployed and verified, but the live integration run and the live owner app checks are the next step.
 
 ## Using the real contracts
 
-The contracts are not deployed to the testnet yet. When they are:
+The contracts are deployed (25 Nov 2026, addresses in `config/addresses.json` and `docs/DEPLOYMENTS.md`). To repeat the deploy or deploy your own copy:
 
 1. The owner deploys with `contracts/DEPLOY.md`, then `python3 contracts/script/update-addresses.py`. That fills `config/addresses.json` and `docs/DEPLOYMENTS.md`.
 2. Open the app with the addresses. Replace the values:
@@ -788,7 +788,7 @@ At 1 gwei these actions cost a fraction of a tQDAY each (the smoke deploy cost 0
 
 Said plainly, so nobody is surprised:
 
-- **The contracts are not deployed to chain 44005**, so nothing here has run against the real testnet contracts. The build sandboxes cannot reach `https://rpc-test.qday.info`; the owner's machine can (the smoke deploy and the probe ran from it).
+- **The contracts are deployed to chain 44005 but untested there**: nothing here has run against the real testnet contracts yet. The build sandboxes cannot reach `https://rpc-test.qday.info`; the owner's machine can (the smoke deploy and the probe ran from it).
 - **Live mode of the owner app has only run against a fake node and a fake wallet** (`web/tests/helpers/fakechain.mjs`). Those speak real JSON-RPC and EIP-1193 through the real ethers library and refuse log ranges above 1,000 blocks, so encoding, decoding, paging, error mapping and the order of wallet calls are tested. They do not prove how the deployed contracts, the real RPC or a real wallet behave. Owner transactions are sent as legacy type 0 and that is untested on a real wallet.
 - **The mock** follows `docs/INTERFACES.md` and is tested against the interface files, but a mock is only as faithful as the document.
 - **No wallet app has been tried.** The wallet connection is tested against a fake wallet that records every call (it never signs or sends during connect). Real wallets, `nativeCurrency.decimals: 18` for the gas token and the add chain prompt are untested.
@@ -836,7 +836,8 @@ Decisions are recorded in `docs/INTERFACES.md` section 13 and its numbered block
 | 22 Nov | Sixth red team attack, Quantum safety panel, Node network fix (1.11) | Show the second factor as an attack that fails |
 | 22 Nov | Explorer verification found to work; finality measured at about 95 minutes; three settlement states; time based "final" removed; tUSD8 no longer called an EIP-1967 proxy (1.12) | Measurements on the real chain replaced assumptions |
 | 23 Nov | Contract test count re-run: 159 functions, 157 in the Foundry 1.9.0 summary | The 155 and 153 figures predated four audit tests |
-| 25 Nov | T1.14 merged: `payBySig` and the approval hardening are in the contract; approval payee errors use `ApprovalBlocked(reason)` (1.15). Tests now 228 functions, 226 in the Foundry 1.9.0 summary | Gasless agents and a safer approval queue, built, not deployed |
+| 25 Nov | T1.14 merged: `payBySig` and the approval hardening are in the contract; approval payee errors use `ApprovalBlocked(reason)` (1.15). Tests now 228 functions, 226 in the Foundry 1.9.0 summary | Gasless agents and a safer approval queue, built |
+| 25 Nov | Vault and registry deployed to chain 44005 (block 4107944) and source verified with the Blockscout verifier; tUSD8 confirmed as a legacy proxy | First real addresses; no payment run yet |
 
 ## Frequently asked questions
 

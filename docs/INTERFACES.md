@@ -567,3 +567,10 @@ Consequences, all binding:
 - T1.15 (hash lock) is next for Account 1, then T1.16 only if gates pass. T2.18 (relayer) is unblocked.
 - Account 3 report of 25 Nov (T3.13 to T3.18, T3.15): seven PRs, merge order T3.13, T3.14, T3.16, T3.17, T3.18, T3.15. T3.20 and T3.19 colour work stay on hold until the palette is published.
 
+### 1.16 Deployed to chain 44005 (25 Nov 2026)
+
+- The owner deployed from commit `e7f7477`: PayeeRegistry `0xF756983908E96f4EcAb19DB22338290FaFCE83bF`, AllowanceVault `0x2123A93083f6c7bb351296d0aBa33A18caEFC3BE`, both in block 4107944, 2,534,007 gas total at 1 gwei. `vault.token()` is tUSD8 and `vault.registry()` is the registry (read back with `cast call`). Both are source verified on the explorer with the Blockscout verifier (`Pass - Verified`).
+- This is the audited version with `payBySig` and the 24 hour approval window. T1.15 (hash lock) is not in it. If T1.15 lands, it is deployed as a second vault and `config/addresses.json` is updated once; the registry can be reused.
+- tUSD8 is a legacy (zos style) proxy: slot `0x7050c9e0...f8c3` holds `0xd6be708f41b07b2f4a7b48889b8e16626e317597`. The organisers can change its logic. Not yet checked: whether the implementation can blacklist or pause.
+- Builders 2 and 3 use the addresses from `config/addresses.json`. Nothing has run on the deployed contracts yet; the first live run is `bash integration/run.sh --live`.
+

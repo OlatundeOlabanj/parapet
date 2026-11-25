@@ -59,7 +59,7 @@ QDay Aevum Testnet, chain id {net['chainId']}. Test tokens only. Explorer: {ex}
 {row('PayeeRegistry', reg)}
 {row('AllowanceVault', vault)}
 
-Token the vault holds: tUSD8 [`{tok['address']}`]({ex}/address/{tok['address']}), organiser token (no EIP-1967 implementation slot value was found, so we do not call it a standard proxy), not ours, source not verified on the explorer.
+Token the vault holds: tUSD8 [`{tok['address']}`]({ex}/address/{tok['address']}), organiser token, not ours. It is a legacy (zos style) proxy: the implementation slot `0x7050c9e0...f8c3` held `0xd6be708f41b07b2f4a7b48889b8e16626e317597` when read on 25 Nov 2026, so the organisers can change its logic, and it may be able to blacklist or pause (not confirmed).
 {"" if deployed else chr(10) + "Explorer links above are built from the Blockscout path pattern (`/address/<address>`, `/tx/<hash>`). Open one after the deploy to confirm the pattern holds." + chr(10)}
 ## Exact code that was deployed
 
@@ -91,9 +91,9 @@ Checked on a local chain (anvil, shanghai, legacy transactions) during T1.9: MAT
 
 ## Explorer source verification
 
-QDay's guide says this does not work yet. `forge verify-contract` was tried once from the builder sandbox (T1.9): it failed before reaching the explorer because the sandbox cannot resolve `binaries.soliditylang.org` or `explorer-test.qday.info`. That says nothing about Blockscout. The owner's attempt, run with `bash contracts/script/verify.sh`, is recorded here when done:
+QDay's guide says this does not work yet; with the Blockscout verifier it does. `forge verify-contract` was tried once from the builder sandbox (T1.9): it failed before reaching the explorer because the sandbox cannot resolve `binaries.soliditylang.org` or `explorer-test.qday.info`. That says nothing about Blockscout. The owner's attempt, run with `bash contracts/script/verify.sh`, is recorded here when done:
 
-- Owner attempt: not yet run.
+- Owner attempt, 25 Nov 2026, with `forge verify-contract ... --verifier blockscout --verifier-url https://explorer-test.qday.info/api/ --compiler-version 0.8.26`: **`Pass - Verified` for both PayeeRegistry and AllowanceVault** (the vault with `--constructor-args $(cast abi-encode "constructor(address,address)" $TOKEN_ADDRESS $REGISTRY)`). The bytecode match script stays as the backup proof.
 - Fallback if it fails: `contracts/verify/standard-input.json` (made by `contracts/script/make-standard-input.py`, compiles to the same bytecode as `forge build`) can be uploaded in the explorer's Standard JSON form.
 
 Made by TJS Code

@@ -84,7 +84,7 @@ Say only what is on the screen. The words are suggestions. Items marked (if buil
 9. **Why not x402, ERC-4337 or ERC-8004?** Not live on the testnet when we measured. The canonical ERC-8004 registry address has no code. We built our own registry with the same idea and say so.
 10. **Who audited it?** Nobody external. Foundry tests, fuzz and invariants, Slither, a self audit with its findings, all listed in `docs/SECURITY.md`.
 11. **What did you write and what did AI write?** Say it plainly: the project was built with AI coding assistants under my direction, the specification and decisions are in the repo, and every pull request lists what was tested. (Owner decides the exact words.)
-12. **What is tUSD8 and can it block you?** A Circle style stablecoin clone on the testnet. If it blacklists a payee the payment reverts as a whole and the engine reports it as failed. (Confirm the clone claim first, see QDAY_FEEDBACK.md.)
+12. **What is tUSD8 and can it block you?** A Circle style stablecoin clone on the testnet. If it blacklists a payee the payment reverts as a whole and the engine reports it as failed. (Confirmed 25 Nov: tUSD8 is a legacy proxy, so the organisers could change it. Whether it can blacklist is not yet checked.)
 13. **Does it scale, what is the gas?** One storage write per payment; `pay` is about 211k gas on a local chain, to be remeasured on 44005. At 1 gwei it is a fraction of a tQDAY.
 14. **Business model and next steps?** Owner decides. Suggested honest frame: a checked payee layer that wallets, payroll tools and agent frameworks can call, starting with the SDK and MCP server.
 15. **Show me the worst case.** Rules page: "If this agent key is stolen, the most it can move today is X, only to approved payees."

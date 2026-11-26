@@ -638,7 +638,7 @@ Each command below was run from a clean copy. The numbers are what it printed; t
 # the owner app: unit tests (68 tests), the document checks, and the browser suites in a real Chromium (494 checks)
 cd web/tests && npm install
 npx playwright install chromium     # once, downloads a browser
-npm test                            # expect: # pass 60, # fail 0, then # fail 0 for the document checks
+npm test                            # expect: # pass 68, # fail 0, then # fail 0 for the document checks
 npm run browser                     # expect: ALL 15 SUITES PASSED (494 checks)
 
 # engine, agent runner and merchant (251 tests)

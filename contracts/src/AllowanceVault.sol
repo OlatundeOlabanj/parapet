@@ -59,6 +59,17 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
     mapping(address owner => mapping(address agent => mapping(address payee => bool))) private _allowed;
     mapping(bytes32 receiptId => Receipt) private _receipts;
 
+    /// @dev One hash lock per owner. head 0 = no lock. remaining 0 with a head = exhausted (the lock no longer applies).
+    struct HashLock {
+        bytes32 head;
+        uint32 remaining;
+        uint128 threshold;
+    }
+
+    mapping(address owner => HashLock) private _locks;
+
+    uint32 private constant _MAX_LOCK_LENGTH = 1000;
+
     constructor(address token_, address registry_) {
         if (token_ == address(0) || registry_ == address(0)) revert ZeroAddress();
         _token = IERC20(token_);
@@ -80,7 +91,27 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
     }
 
     /// @inheritdoc IAllowanceVault
+    /// @dev With an active hash lock, an amount at or above the lock threshold reverts HashLockRequired. Use withdrawWithCode.
     function withdraw(uint256 amount) external nonReentrant {
+        HashLock storage lock = _locks[msg.sender];
+        if (lock.head != bytes32(0) && lock.remaining > 0 && amount >= lock.threshold) revert HashLockRequired();
+        _withdraw(amount);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    /// @dev Checks and consumes the code the same way approvePaymentWithCode does. A revert later rolls the code back.
+    function withdrawWithCode(uint256 amount, bytes32 code) external nonReentrant {
+        HashLock storage lock = _locks[msg.sender];
+        if (lock.head == bytes32(0) || lock.remaining == 0) revert NoActiveHashLock();
+        if (_hashStep(msg.sender, code) != lock.head) revert BadHashCode();
+        uint32 left = lock.remaining - 1;
+        lock.head = code;
+        lock.remaining = left;
+        emit HashLockUsed(msg.sender, bytes32(0), left);
+        _withdraw(amount);
+    }
+
+    function _withdraw(uint256 amount) private {
         uint256 bal = _balances[msg.sender];
         if (amount > bal) revert InsufficientVaultBalance();
         unchecked {
@@ -214,26 +245,73 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
         Receipt storage r = _receipts[receiptId];
         if (r.status == PaymentStatus.None || r.owner != msg.sender) revert UnknownReceipt();
         if (r.status != PaymentStatus.Pending) revert NotPending();
+        HashLock storage lock = _locks[msg.sender];
+        if (lock.head != bytes32(0) && lock.remaining > 0 && r.amount >= lock.threshold) revert HashLockRequired();
+        _approve(receiptId, r);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    /// @dev Same checks and effects as approvePayment. The code is checked and consumed first. A revert anywhere after
+    ///      that rolls the whole call back, so a failed approval never burns a code. Works below the threshold too.
+    function approvePaymentWithCode(bytes32 receiptId, bytes32 code) external nonReentrant {
+        Receipt storage r = _receipts[receiptId];
+        if (r.status == PaymentStatus.None || r.owner != msg.sender) revert UnknownReceipt();
+        if (r.status != PaymentStatus.Pending) revert NotPending();
+        HashLock storage lock = _locks[msg.sender];
+        if (lock.head == bytes32(0) || lock.remaining == 0) revert NoActiveHashLock();
+        if (_hashStep(msg.sender, code) != lock.head) revert BadHashCode();
+        uint32 left = lock.remaining - 1;
+        lock.head = code;
+        lock.remaining = left;
+        emit HashLockUsed(msg.sender, receiptId, left);
+        _approve(receiptId, r);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    /// @dev Opt in. A live lock (head set, codes left) can only be replaced or disabled with the next valid code, so an
+    ///      attacker with only the ECDSA key cannot swap it out. The code is not consumed by a replacement, the lock it
+    ///      belonged to is gone. anchor 0 disables.
+    function setHashLock(bytes32 anchor, uint32 length, uint128 threshold, bytes32 code) external {
+        HashLock storage lock = _locks[msg.sender];
+        if (lock.head != bytes32(0) && lock.remaining > 0 && _hashStep(msg.sender, code) != lock.head) {
+            revert BadHashCode();
+        }
+        if (anchor == bytes32(0)) {
+            delete _locks[msg.sender];
+            emit HashLockSet(msg.sender, bytes32(0), 0, 0);
+            return;
+        }
+        if (length == 0 || length > _MAX_LOCK_LENGTH) revert InvalidHashLock();
+        lock.head = anchor;
+        lock.remaining = length;
+        lock.threshold = threshold;
+        emit HashLockSet(msg.sender, anchor, length, threshold);
+    }
+
+    /// @dev The shared body of both approval functions. The caller has already checked ownership and the lock.
+    function _approve(bytes32 receiptId, Receipt storage r) private {
+        if (r.status != PaymentStatus.Pending) revert NotPending();
+        address owner_ = msg.sender;
         if (block.timestamp > uint256(r.createdAt) + APPROVAL_WINDOW) revert ApprovalExpired();
 
-        AgentData storage a = _agents[msg.sender][r.agent];
+        AgentData storage a = _agents[owner_][r.agent];
         if (a.revoked) revert ApprovalBlocked(BlockReason.AgentRevoked);
-        if (!_allowed[msg.sender][r.agent][r.payee]) revert ApprovalBlocked(BlockReason.PayeeNotAllowed);
+        if (!_allowed[owner_][r.agent][r.payee]) revert ApprovalBlocked(BlockReason.PayeeNotAllowed);
         IPayeeRegistry.PayeeStatus ps = _registry.check(r.payeeNameHash, r.payee);
         if (ps == IPayeeRegistry.PayeeStatus.NoRecord) revert ApprovalBlocked(BlockReason.PayeeNotRegistered);
         if (ps == IPayeeRegistry.PayeeStatus.Mismatch) revert ApprovalBlocked(BlockReason.PayeeNameMismatch);
         uint256 day = block.timestamp / 1 days;
-        uint256 spent = _spent[msg.sender][r.agent][day];
+        uint256 spent = _spent[owner_][r.agent][day];
         if (spent + r.amount > a.rules.dailyBudget) revert ApprovalBlocked(BlockReason.ExceedsDailyBudget);
-        if (_balances[msg.sender] < r.amount) revert ApprovalBlocked(BlockReason.InsufficientBalance);
+        if (_balances[owner_] < r.amount) revert ApprovalBlocked(BlockReason.InsufficientBalance);
 
         // Effects.
         r.status = PaymentStatus.Executed;
         r.executedAt = uint64(block.timestamp);
-        _spent[msg.sender][r.agent][day] = spent + r.amount;
-        _balances[msg.sender] -= r.amount;
-        emit PaymentApproved(receiptId, msg.sender);
-        emit PaymentExecuted(receiptId, msg.sender, r.agent, r.payee, r.amount, r.invoiceId, r.reasonHash);
+        _spent[owner_][r.agent][day] = spent + r.amount;
+        _balances[owner_] -= r.amount;
+        emit PaymentApproved(receiptId, owner_);
+        emit PaymentExecuted(receiptId, owner_, r.agent, r.payee, r.amount, r.invoiceId, r.reasonHash);
 
         // Interaction.
         _token.safeTransfer(r.payee, r.amount);
@@ -288,6 +366,12 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
     }
 
     /// @inheritdoc IAllowanceVault
+    function hashLockOf(address owner) external view returns (bytes32 head, uint32 remaining, uint128 threshold) {
+        HashLock storage l = _locks[owner];
+        return (l.head, l.remaining, l.threshold);
+    }
+
+    /// @inheritdoc IAllowanceVault
     function getReceipt(bytes32 receiptId) external view returns (Receipt memory) {
         return _receipts[receiptId];
     }
@@ -315,6 +399,11 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
     }
 
     // ------------------------------------------------------------------ internals
+
+    /// @dev H(x) for the hash lock. Bound to the chain, this vault and the owner, so a code cannot be replayed anywhere else.
+    function _hashStep(address owner, bytes32 x) private view returns (bytes32) {
+        return keccak256(abi.encodePacked("parapet-hashlock-v1", block.chainid, address(this), owner, x));
+    }
 
     function _buildDomainSeparator() private view returns (bytes32) {
         return keccak256(abi.encode(_DOMAIN_TYPEHASH, _NAME_HASH, _VERSION_HASH, block.chainid, address(this)));

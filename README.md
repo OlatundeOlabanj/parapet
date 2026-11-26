@@ -51,7 +51,8 @@ This document is long on purpose. It is the technical record of the project and 
 | Language model step of the agent | Never run (tested with a fake `fetch`). Without a key the agent uses a fixed rule. | `agent/README.md` |
 | Payee Shield, engine and SDK side (`shieldCheck`, `GET /api/shield/check`) | Built and tested on fixtures and the fake chain (T2.19, merged 25 Nov). Not run against the real chain, where the zero value transfer history will first be read. | `engine/API.md`, `sdk/test/shield.test.js` |
 | RPC retry on connection reset, explorer first log reader in the SDK and engine | Built and tested against fakes (T2.16, merged 25 Nov). Never met the real explorer. | `sdk/test/retry.test.js`, `sdk/test/log-reader.test.js` |
-| Hash lock approvals, notifications, MCP server, invoice and batch checks, three settlement states | **Decided, specified and queued, not built.** Each is described under "Decided and queued features". | `docs/INTERFACES.md` sections 1.5 to 1.12, `docs/TASKS.md` |
+| Hash lock approvals (contract part) | **Built in the contract and tested (34 tests), not deployed, not independently reviewed, Slither not re-run.** SDK, web screen and the red team attack for it are still queued (`docs/INTERFACES.md` 1.18). |  `contracts/test/HashLock.t.sol` |
+| Notifications, MCP server, invoice and batch checks, three settlement states | **Decided, specified and queued, not built.** Each is described under "Decided and queued features". | `docs/INTERFACES.md` sections 1.5 to 1.12, `docs/TASKS.md` |
 | ERC-4337, x402, ERC-8004, post-quantum signatures | **Not integrated.** Roadmap only. | |
 
 ## The problem and the idea
@@ -137,7 +138,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Tested.**
 - Frozen interface and parity: the browser ABI is compared with the two `.sol` files, every selector, event topic and indexed field (`web/tests/unit/abi.test.mjs`); the mock is compared with the enums, structs and events in the `.sol` files (`mock.test.mjs`).
-- Totals: **228** contract test functions (**226** in the Foundry 1.9.0 summary, which counts the three invariant functions as one; re-run on 25 Nov 2026, `contracts/TEST_INDEX.md`), **251** engine, agent and merchant tests (the controller's run), **57** web unit tests, the document checks and **472** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
+- Totals: **262** contract test functions (**260** in the Foundry 1.9.0 summary, which counts the three invariant functions as one; re-run on 25 Nov 2026, `contracts/TEST_INDEX.md`), **251** engine, agent and merchant tests (the controller's run), **57** web unit tests, the document checks and **472** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
 - Chain facts: log paging against a node that rejects ranges above 1,000 blocks (`unit/live.test.mjs`); a lint test fails if `WebSocket`, `ws://` or `eth_subscribe` appears in `web/` (`unit/lint.test.mjs`); owner transactions are legacy type 0 sent after a dry run (`unit/live.test.mjs`, "owner writes").
 - Shanghai: `foundry.toml` sets `evm_version = "shanghai"`; `node tools/check-opcodes.mjs contracts/out` (after `forge build`) looks for Cancun opcodes. Results so far are in `docs/SECURITY.md`.
 
@@ -645,7 +646,7 @@ cd ../../engine && npm ci && npm test      # expect: ℹ pass 251, ℹ fail 0
 cd ../sdk && npm ci && npm test            # expect: ℹ pass 77, ℹ fail 0
 
 # contracts (needs Foundry 1.9.0 or newer)
-cd .. && bash contracts/install-deps.sh && forge test     # expect: 226 tests passed, 0 failed (Foundry 1.9.0)
+cd .. && bash contracts/install-deps.sh && forge test     # expect: 260 tests passed, 0 failed (Foundry 1.9.0)
 
 # the opcode scan, before any deploy
 make -C contracts check-opcodes                            # expect: OK, 0 Cancun opcodes
@@ -839,6 +840,7 @@ Decisions are recorded in `docs/INTERFACES.md` section 13 and its numbered block
 | 25 Nov | T1.14 merged: `payBySig` and the approval hardening are in the contract; approval payee errors use `ApprovalBlocked(reason)` (1.15). Tests now 228 functions, 226 in the Foundry 1.9.0 summary | Gasless agents and a safer approval queue, built |
 | 25 Nov | Vault and registry deployed to chain 44005 (block 4107944) and source verified with the Blockscout verifier; tUSD8 confirmed as a legacy proxy | First real addresses |
 | 25 Nov | Live integration run on chain 44005: 12 PASS, 0 FAIL; the bytecode match needed the chain id and domain separator allowed as immutables | The first evidence from the real chain; payments, refusals, replay, lost response and restart all behaved |
+| 26 Nov | Hash lock (T1.15) built in the vault by the controller: large approvals and large withdrawals need a one time code. Withdrawals are gated too, otherwise a stolen owner key could empty the vault. 262 test functions, 260 in the Foundry 1.9.0 summary. Not deployed, needs a review | The one second factor that does not depend on the owner's signature, with its limits stated |
 
 ## Frequently asked questions
 

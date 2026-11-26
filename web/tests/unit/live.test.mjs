@@ -240,3 +240,17 @@ test('forward reads (owner events, registry names) use the explorer first too', 
     const s = live.readerStats(); assert.ok(s.explorerCalls >= 3 && s.explorerCalls <= 4 && s.rpcLogCalls <= 4, JSON.stringify(s));
   } finally { await x.close(); await c.close(); }
 });
+
+test('approval window on the live path: the window is read from the vault, an expired approval is refused before the wallet opens, reject still goes through', async () => {
+  const { c, live, M, O } = await setup();
+  try {
+    assert.equal(await live.approvalWindow(), 86400);
+    const [q1, q2] = (await live.getEvents(O)).filter(e => e.name === 'PaymentQueued').map(e => e.args.receiptId);
+    M.clockJump(86400);
+    const e = await rejects(live.approvePayment(O, q1), 'ApprovalExpired');
+    assert.equal(c.stats.sent.length, 0, 'the wallet was never asked to send an approval that would revert');
+    const Core2 = globalThis.Core; assert.match(Core2.errorMessage(e.code), /24 hour window/);
+    await live.rejectPayment(O, q2); assert.equal((await live.getReceipt(q2)).status, 'Rejected');
+    assert.equal(c.stats.sent.length, 1);
+  } finally { await c.close(); }
+});

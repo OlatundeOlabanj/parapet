@@ -44,6 +44,20 @@ contract HashLockTest is VaultBase {
         (, r,) = vault.hashLockOf(owner);
     }
 
+    // ------------------------------------------------------------ shared vector with the SDK (sdk/test/hashlock.test.js)
+
+    function test_vector_matchesSdk() public view {
+        address v = address(uint160(0xBEEF));
+        address o = address(uint160(0xA11CE));
+        bytes32 c0 = bytes32(uint256(1));
+        bytes32 c1 = keccak256(abi.encodePacked("parapet-hashlock-v1", uint256(31337), v, o, c0));
+        bytes32 c2 = keccak256(abi.encodePacked("parapet-hashlock-v1", uint256(31337), v, o, c1));
+        bytes32 c3 = keccak256(abi.encodePacked("parapet-hashlock-v1", uint256(31337), v, o, c2));
+        assertEq(c1, 0x98ee7c7ee5bb6709199e3ecc73372b8d336f44df4b1d7739aaf2c7a74fe06f8a);
+        assertEq(c2, 0x757be34d7aca68ffde2426ea55f7bb67efe198c8e457cb6b39777c7e65c7fb9d);
+        assertEq(c3, 0xd3191cd60422d8d5850d6762db907b23a7e0a0d89cc76bf741ffac98ea14b3f5);
+    }
+
     // ------------------------------------------------------------ setting
 
     function test_noLockByDefault() public view {

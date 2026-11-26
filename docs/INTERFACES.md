@@ -582,3 +582,6 @@ Consequences, all binding:
 - Finality in the run was the 30 second confirmation fallback, not the chain's `finalized` tag. The agent `0xe57b01D440Fc55BE030695BE96E8F875Afe182D9` stays registered with daily 0.80 tUSD8 test rules.
 - Not covered by this run: `payBySig`, the Payee Shield, the web app in live mode, a real wallet, the red team page.
 
+### 1.19 Node network fix done (26 Nov 2026)
+
+- T2.23(a) is in `main`: `sdk/src/net.js` sets IPv4 first and turns off address auto selection from code (same effect as `NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection"`). Importing the SDK applies it; the engine start, `probe-chain.mjs` and `integration/src/main.mjs` call it too. A connect timeout that survives the retries carries the plain hint. The owner no longer needs the NODE_OPTIONS line. Tested with a fake timeout; not yet run against the real RPC from the owner's machine.

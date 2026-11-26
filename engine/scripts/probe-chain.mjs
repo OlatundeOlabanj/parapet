@@ -12,7 +12,10 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AbiCoder } from 'ethers';
+import { applyNetworkFix } from 'parapet-sdk';
 import { retry } from 'parapet-sdk';
+
+applyNetworkFix(); // INTERFACES 1.11: Node's fetch to the testnet RPC can time out without it
 
 export const MULTICALL3 = '0xcA11bde05977b3631167028862bE2a173976CA11'; // same address on most chains
 export const READ_ONLY_METHODS = new Set([

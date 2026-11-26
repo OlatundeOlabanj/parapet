@@ -4,6 +4,7 @@ export { asBytes32, idempotencyKeyFor, receiptIdFor, reasonHash } from './keys.j
 export { VAULT_ABI, REGISTRY_ABI, PAYMENT_STATUS, BLOCK_REASON, PAYEE_STATUS, BLOCK_MESSAGES } from './abi.js';
 export { explainBlock } from './explain.js';
 export { ParapetError, buildPayment, toRequest, receiptIdOf, previewPay, pay, waitForReceipt, getReceipt } from './payment.js';
+export { applyNetworkFix, isConnectTimeout, withNetworkHint, NETWORK_HINT } from './net.js';
 export { retry, retryingProvider, isTransientError, DEFAULT_RETRY } from './retry.js';
 export { LogReader, rpcChunks, MAX_LOG_RANGE } from './log-reader.js';
 export { shieldCheck, explainShield, isLookalike, diffDigits, SHIELD_MESSAGES } from './shield.js';

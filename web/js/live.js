@@ -271,6 +271,10 @@
     B.shieldCheck = function (address, owner) {
       return call(engine, '/api/shield/check?address=' + encodeURIComponent(address) + (owner ? '&owner=' + encodeURIComponent(owner) : '')).then(function (r) { return r && ['safe', 'caution', 'block'].indexOf(r.verdict) >= 0 && Array.isArray(r.flags) && r.sentence ? r : null; }, function () { return null; });
     };
+    B.notifyConfig = function () { return call(engine, '/api/notify/config'); };
+    B.notifySubscribe = function (sub) { return post(engine, '/api/notify/subscribe', sub); };
+    B.notifyUnsubscribe = function () { return call(engine, '/api/notify/subscribe', { method: 'DELETE' }); };
+    B.notifyTest = function () { return post(engine, '/api/notify/test', {}); };
     B.catalog = function () { return call(cfg.merchantUrl, '/api/catalog'); };
     B.startRun = function (r) { return post(engine, '/api/agent/runs', { owner: r.owner, merchantUrl: r.merchantUrl || cfg.merchantUrl, resource: r.resource, hostile: !!r.hostile }); };
     B.getRun = function (id) { return call(engine, '/api/agent/runs/' + encodeURIComponent(id)); };

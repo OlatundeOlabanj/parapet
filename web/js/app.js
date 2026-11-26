@@ -31,7 +31,7 @@
     [].forEach.call(document.querySelectorAll('.tabs a'), function (a) {
       var r = ROUTES.filter(function (x) { return x.id === a.getAttribute('data-route'); })[0];
       var b = badges[r.id];
-      a.innerHTML = UI.icon(r.icon) + '<span>' + r.label + (b ? ' <span class="badge">' + b + '</span>' : '') + '</span>';
+      a.innerHTML = '<span class="ico-wrap">' + UI.icon(r.icon) + (r.id === 'queue' && b ? '<span class="pip" aria-hidden="true"></span>' : '') + '</span><span>' + r.label + (b ? ' <span class="badge">' + b + '</span>' : '') + '</span>';
       if (r.id === cur) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
       a.setAttribute('aria-label', r.label + (b ? ', ' + b + ' waiting' : ''));
     });

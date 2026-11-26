@@ -163,6 +163,10 @@
         var tx = newTx(); emit('PayeeAllowed', { owner: owner, agent: agent, payee: payee, allowed: !!allowed }, tx, now()); return { txHash: tx };
       });
     };
+    /* Notifications on the demo are Simulated: no engine, no channel, no push. */
+    B.notifyConfig = function () { return lat().then(function () { return { channels: { webhook: false, email: false, push: false }, vapidPublicKey: null, simulated: true }; }); };
+    B.notifyTest = function () { return lat().then(function () { return { simulated: true, results: { webhook: 'off', email: 'off', push: 'off' } }; }); };
+    B.notifySubscribe = B.notifyUnsubscribe = function () { return Promise.reject(new VaultRevert('simulated')); };
     B.now = function () { return now(); };
     B.approvalWindow = function () { return Promise.resolve(Core.APPROVAL_WINDOW); };
     function pendingReceipt(owner, id) {

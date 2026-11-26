@@ -594,3 +594,9 @@ Consequences, all binding:
 ### 1.19 Node network fix done (26 Nov 2026)
 
 - T2.23(a) is in `main`: `sdk/src/net.js` sets IPv4 first and turns off address auto selection from code (same effect as `NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection"`). Importing the SDK applies it; the engine start, `probe-chain.mjs` and `integration/src/main.mjs` call it too. A connect timeout that survives the retries carries the plain hint. The owner no longer needs the NODE_OPTIONS line. Tested with a fake timeout; not yet run against the real RPC from the owner's machine.
+
+### 1.20 Hash lock screen built (26 Nov 2026, controller)
+
+- Web: the Rules page has a Hash lock card (create with an amount and 10, 50 or 100 codes; the secret is made in the browser, the codes file downloads BEFORE the lock is sent, nothing secret goes on the network, a test checks it). The Queue and Withdraw ask for a code when the amount is at or above the lock amount. Turning the lock off needs the next code. A vault without `hashLockOf` (the one deployed on 25 Nov) shows "Not on this vault" and nothing else changes.
+- `Core.lockStep`, `lockChain`, `lockPickCode` match the contract and SDK vector. Not tested: the live path against a real chain with the lock (no such vault exists until the second deploy).
+- Still open for the web: the Quantum safety panel (T3.25), a red team page entry for the stolen owner key (T2.23b needs the engine part first).

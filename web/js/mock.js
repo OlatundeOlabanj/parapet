@@ -163,6 +163,8 @@
         var tx = newTx(); emit('PayeeAllowed', { owner: owner, agent: agent, payee: payee, allowed: !!allowed }, tx, now()); return { txHash: tx };
       });
     };
+    B.now = function () { return now(); };
+    B.approvalWindow = function () { return Promise.resolve(Core.APPROVAL_WINDOW); };
     function pendingReceipt(owner, id) {
       var r = S.receipts[id]; if (!r || low(r.owner) !== low(owner)) throw new VaultRevert('UnknownReceipt');
       if (r.status !== 'Pending') throw new VaultRevert('NotPending'); return r;
@@ -170,6 +172,7 @@
     B.approvePayment = function (owner, id) {
       return lat().then(function () {
         var r = pendingReceipt(owner, id), a = agentOf(owner, r.agent), at = now(), amt = BigInt(r.amount);
+        if (at > Number(r.createdAt) + Core.APPROVAL_WINDOW) throw new VaultRevert('ApprovalExpired');
         if (a.revoked) throw new VaultRevert('ApprovalBlocked', { reason: 'AgentRevoked' });
         if (spentOn(owner, r.agent, Core.utcDay(at)) + amt > BigInt(a.rules.dailyBudget)) throw new VaultRevert('ApprovalBlocked', { reason: 'ExceedsDailyBudget' });
         if (bal(owner) < amt) throw new VaultRevert('ApprovalBlocked', { reason: 'InsufficientBalance' });

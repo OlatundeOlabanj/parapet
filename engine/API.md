@@ -20,6 +20,10 @@ Every error has the same body:
 | `GET /api/payee/check?name=...&address=0x...` | 200 verdict | 503 `registry_not_configured` when no registry is set. |
 | `POST /api/chaos` | 200 `{enabled, mode, simulated: true}` | Simulation inside our engine. Not a real outage. |
 | `GET /api/proof` | 200 proof feed | Public, no login. Latest result of each of the five attacks plus the last 20 executed and blocked receipts with transaction hashes and explorer links. Receipts are read from chain events in chunks of at most 1,000 blocks, so they survive engine restarts. See below. |
+| `GET /api/notify/config` | 200 `{channels:{webhook,email,push}, vapidPublicKey}` | Private. Booleans and the public VAPID key only. |
+| `POST /api/notify/subscribe` | 200 `{ok:true}` | Private. Body is the browser's `PushSubscription` JSON. 503 `push_not_enabled` without VAPID settings. |
+| `DELETE /api/notify/subscribe` | 200 `{ok:true}` | Private. Body `{"endpoint":"..."}`. |
+| `POST /api/notify/test` | 200 `{sent, failed, results}` | Private. One test message on every enabled channel. |
 | `GET /api/shield/check?address=&owner=&name=` | 200 shield result | Payee Shield, read only. `owner` and `name` are optional. See below. |
 | `GET /api/redteam/attacks` | 200 `{attacks:[{id,title,description,expectedReason,simulated}]}` | Fixed order. |
 | `POST /api/redteam/run` | 200 result | See `docs/INTERFACES.md` 8.7. 501 `not_available` if the runner is not attached. |
@@ -113,4 +117,29 @@ Assumptions to check live: the explorer speaks the Etherscan and Blockscout `mod
 - **History** is read from tUSD8 `Transfer` logs to and from the owner over the last `SHIELD_HISTORY_BLOCKS` blocks (default 500000, a guess at a few weeks: set it from the real block time), through the explorer first reader. A zero value transfer older than that window is not seen, and `lookedBack` says how far it looked. Plain token transfers out of the owner (not deposits into the vault) and executed vault payments count as "paid before" for look-alike checks.
 - In mock mode `GET /api/config` returns `defaults.shield.examples` (a registered merchant, a simulated imitation that sent a zero value transfer, and an unknown address) so a page can demo all three verdicts.
 - The pure function behind it is `shieldCheck(address, context)` in `parapet-sdk`.
+
+## Notifications
+
+Five events, three channels, plain words. Off until a channel is configured. These four endpoints are **private**, like the rest of the live engine (no login, see `deploy/DEPLOY.md`).
+
+| Event | When | Sent once per |
+| --- | --- | --- |
+| `approval_needed` | a payment is waiting for the owner (above the approval threshold) | receipt |
+| `payment_blocked` | the vault blocked a payment | block event, **grouped**: at most one message per 10 minutes |
+| `key_expiring` | an agent key expires within 24 hours | agent and expiry |
+| `vault_low` | the vault balance fell under the largest active daily budget | drop (alerts again only after a refill) |
+| `tx_failed` | the engine could not send a payment | failed payment |
+
+Every message says what happened in words, with the amount and the payee's name: "Your agent wants to pay 0.25 tUSD8 to Acme Data Ltd. It waits for your approval." A title never has a hash. Blocked payments use the same plain reasons as the rest of the app (`explainBlock`). The words are `notificationText` in `parapet-sdk`.
+
+**Safety rules.** Each event is sent once (the key is kept in the state file, so a restart does not repeat it). At most `NOTIFY_RATE_PER_HOUR` (20) messages per channel per hour, the rest are dropped and counted. A failing channel never stops the others. Errors carry a status or a reason (`HTTP 500`, `timed out`), never a response body, a URL or a key. Secrets come from the environment and are never logged or returned. The first look at the chain only sets a starting point: old events are not replayed. The watcher polls (`NOTIFY_POLL_MS`, default 30 s), no WebSocket.
+
+**Channels.** Each is on only when all of its settings are present (see `.env.example`).
+- **Webhook** (`NOTIFY_WEBHOOK_URL`): Telegram (`https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<ID>`, or add `NOTIFY_TELEGRAM_CHAT_ID`), Discord (the webhook URL from channel settings) or any JSON receiver. The format is picked from the host (`NOTIFY_WEBHOOK_FORMAT` overrides: `discord`, `telegram`, `generic`). The URL contains a token, so it is treated as a secret.
+- **Email** through Resend (`RESEND_API_KEY`, `NOTIFY_EMAIL_FROM`, `NOTIFY_EMAIL_TO` up to 5 addresses). Each message carries an idempotency key, so a retry cannot send twice.
+- **Web Push** (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`). Make the pair with `npm run vapid-keys` (writes them to a 0600 `.env`, prints only the public key) and set `VAPID_SUBJECT=mailto:you@example.com`. The web app subscribes with the public key from `GET /api/notify/config` and posts the subscription to `POST /api/notify/subscribe`. A subscription whose push service answers 404 or 410 is removed. Endpoints must be public https URLs, so a subscription cannot make the engine call an internal address. At most 20 subscriptions.
+
+`link` in each message is `NOTIFY_APP_URL` plus `/` plus the screen name (`queue`, `activity`, `agents`, `vault`, `notifications`). The push payload also carries `screen` so the page can open the right view. The web app decides how those paths route.
+
+`POST /api/notify/test` has its own limit of 5 per channel per hour, so it cannot be used to flood a channel. A channel that fails shows up in `failed` with its reason.
 

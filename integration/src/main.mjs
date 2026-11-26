@@ -5,9 +5,11 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { applyNetworkFix } from 'parapet-sdk';
 import { CASES } from './cases.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+applyNetworkFix(); // INTERFACES 1.11: Node's fetch to the testnet RPC can time out without it
 const argv = process.argv.slice(2);
 const args = { live: false, only: [], config: undefined, out: undefined, preflightOnly: false, noBytecodeCheck: false };
 for (let i = 0; i < argv.length; i += 1) {

@@ -3,6 +3,11 @@
   'use strict';
   var Core = root.Core, UI = root.UI, Store = root.Store;
 
+  function leftLine(r) {
+    var left = Store.timeLeft(r);
+    return left > 0 ? '<p class="small" data-countdown>' + UI.status('wait', 'Time left to approve') + ' <span class="num">' + UI.esc(Core.formatLeft(left)) + '</span>. After the 24 hour window it can only be rejected.</p>'
+      : '<p class="small" data-countdown>' + UI.status('stop', 'Expired') + ' ' + UI.esc(Core.errorMessage('ApprovalExpired')) + '</p>';
+  }
   function card(r, revoked) {
     var who = r.payeeName ? '<h3>' + UI.esc(r.payeeName) + '</h3>' : '<h3 class="num">' + UI.esc(Core.shortHex(r.payee, 8, 6)) + '</h3>';
     var why = r.reasonText ? '<p class="small">The agent says: "' + UI.esc(r.reasonText) + '" <span class="muted">(the agent\'s own words, not checked on chain)</span></p>'
@@ -11,9 +16,9 @@
       '<div class="row">' + who + '<strong class="num">' + UI.esc(Core.tusd(r.amount)) + '</strong></div>' +
       '<div class="small muted num addr">' + UI.esc(r.payee) + '</div>' + why +
       '<p class="small">' + UI.status('wait', 'Waiting for you') + ' since ' + UI.esc(Core.formatTime(r.queuedAt || r.time)) + '. The contract already checked the payee, the limits and your balance.</p>' +
-      (revoked ? '<p class="small">This agent is revoked, so this payment can no longer be approved. You can reject it.</p>' : '') +
+      leftLine(r) + (revoked ? '<p class="small">This agent is revoked, so this payment can no longer be approved. You can reject it.</p>' : '') +
       '<div class="actions"><button class="btn" type="button" data-act="reject">Reject</button>' +
-      '<button class="btn primary" type="button" data-act="approve"' + (revoked ? ' disabled' : '') + '>Approve</button></div></article>';
+      '<button class="btn primary" type="button" data-act="approve"' + (revoked || Store.timeLeft(r) <= 0 ? ' disabled' : '') + '>Approve</button></div></article>';
   }
 
   function render(el) {
@@ -48,9 +53,9 @@
       if (b.dataset.act === 'reject') run(Store.reject(row));
     });
 
-    var unsub = Store.subscribe(paint);
+    var unsub = Store.subscribe(paint), tick = setInterval(function () { if (Store.snap) paint(Store.snap); }, 30000);
     paint(Store.snap); Store.load();
-    return unsub;
+    return function () { unsub(); clearInterval(tick); };
   }
 
   root.App.register('queue', { title: 'Waiting for you', render: render });

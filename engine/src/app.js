@@ -12,6 +12,7 @@ import { EngineApi } from './http.js';
 import { RedTeam } from './redteam.js';
 import { ProofFeed } from './proof.js';
 import { ShieldService } from './shield.js';
+import { Notifier, NotifyWatcher } from './notify.js';
 import { lookalikeAddress, transferLog } from 'parapet-sdk/mock';
 import { hostOf } from './config.js';
 import { nameHash } from './names.js';
@@ -32,7 +33,7 @@ export const defaultProviderFactory = (url, chainId) => new JsonRpcProvider(url,
 /**
  * @param {{config: ReturnType<import('./config.js').loadConfig>, providerFactory?: Function, log?: Function, realTimers?: boolean}} o
  */
-export async function buildApp({ config, providerFactory = defaultProviderFactory, log = () => {}, mockMineMs = 150, explorerFetch = globalThis.fetch }) {
+export async function buildApp({ config, providerFactory = defaultProviderFactory, log = () => {}, mockMineMs = 150, explorerFetch = globalThis.fetch, notifyFetch = globalThis.fetch, webpushOptions = {} }) {
   const live = config.mode === 'live';
   const clock = { now: () => Date.now() };
   let provider;
@@ -67,7 +68,23 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
   const engineOptions = live
     ? { txType: config.txType, finalityMode: config.finalityMode, confirmations: config.confirmations, finalityFallbackMs: config.finalityFallbackMs, pollMs: config.pollMs }
     : { txType: config.txType, finalityMode: 'confirmations', confirmations: 2, pollMs: 200, stuckAfterMs: 60_000 };
-  const mkEngine = (w) => new TxEngine({ rpc, wallet: w, vault, chainId: config.chainId, store, clock, options: engineOptions, chaos, log });
+  const nc = config.notify;
+  const notifier = new Notifier({
+    config: { webhookUrl: config.secrets.webhookUrl, webhookFormat: nc.webhookFormat, telegramChatId: nc.telegramChatId, resendKey: config.secrets.resendApiKey, resendUrl: nc.resendUrl, emailTo: nc.emailTo, emailFrom: nc.emailFrom, vapid: { publicKey: nc.vapidPublicKey, privateKey: config.secrets.vapidPrivateKey, subject: nc.vapidSubject }, appUrl: nc.appUrl, ratePerHour: nc.ratePerHour, blockGroupMs: nc.blockGroupMs, allowLocalPush: nc.allowLocalPush },
+    store,
+    clock,
+    fetch: notifyFetch,
+    webpushOptions,
+    log,
+    lookupPayee: async (a) => {
+      try {
+        return (await registry.registrations()).find((r) => r.payee === a)?.displayName ?? null;
+      } catch {
+        return null;
+      }
+    },
+  });
+  const mkEngine = (w) => new TxEngine({ rpc, wallet: w, vault, chainId: config.chainId, store, clock, options: engineOptions, chaos, log, onEvent: (e) => notifier.onEngineEvent(e) });
   const engine = mkEngine(wallet);
 
   const merchantPayee = config.merchantPayee ?? (live ? null : MOCK_PAYEE);
@@ -142,13 +159,14 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
     logs: { mode: logReader.explorerUrl ? 'explorer-first' : 'rpc', fillBlocks: config.explorerFillBlocks, explorerHost: logReader.explorerUrl ? hostOf(logReader.explorerUrl) : null },
   };
   const services = { agent: runner, ...(redteam ? { redteam } : {}) };
-  const api = new EngineApi({ engine, rpc, chaos, vaultEvents, registry, proof, shield, config: apiConfig, services });
+  const api = new EngineApi({ engine, rpc, chaos, vaultEvents, registry, proof, shield, notifier, config: apiConfig, services });
+  const notifyWatcher = new NotifyWatcher({ notifier, vaultEvents, vault, logReader, registry, engineStore: store, owners: nc.owners, keyExpiryHours: nc.keyExpiryHours, ownerCheckMs: nc.ownerCheckMs, vaultDeployBlock: live ? config.vaultDeployBlock : 0, clock, log });
   const engineServer = api.server();
   let miner = null;
 
   const listen = (srv, port) => new Promise((res, rej) => { srv.once('error', rej); srv.listen(port, config.host, () => res(srv.address().port)); });
   return {
-    config, engine, runner, redteam, proof, api, logReader, shield, registry, vaultEvents, store, rpc, provider, mock, merchant, wallet,
+    config, engine, runner, redteam, proof, api, logReader, shield, notifier, notifyWatcher, registry, vaultEvents, store, rpc, provider, mock, merchant, wallet,
     async start() {
       if (live) {
         const n = await engine.recover();
@@ -157,12 +175,14 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
         miner = setInterval(() => mock.mine(), mockMineMs);
         miner.unref?.();
       }
+      if (Object.values(notifier.enabled()).some(Boolean)) notifyWatcher.start(nc.pollMs); // only poll when someone is listening
       const enginePort = await listen(engineServer, config.enginePort);
       const merchantPort = merchantServer ? await listen(merchantServer, config.merchantPort) : null;
       return { enginePort, merchantPort };
     },
     async stop() {
       if (miner) clearInterval(miner);
+      notifyWatcher.stop();
       await Promise.race([engine.idle(), new Promise((r) => setTimeout(r, 10_000))]); // state is persisted either way
       await Promise.all([engineServer, merchantServer].filter(Boolean).map((s) => new Promise((r) => s.close(r))));
     },

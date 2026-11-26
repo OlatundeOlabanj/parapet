@@ -138,7 +138,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Tested.**
 - Frozen interface and parity: the browser ABI is compared with the two `.sol` files, every selector, event topic and indexed field (`web/tests/unit/abi.test.mjs`); the mock is compared with the enums, structs and events in the `.sol` files (`mock.test.mjs`).
-- Totals: **262** contract test functions (**260** in the Foundry 1.9.0 summary, which counts the three invariant functions as one; re-run on 25 Nov 2026, `contracts/TEST_INDEX.md`), **251** engine, agent and merchant tests (the controller's run), **57** web unit tests, the document checks and **472** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
+- Totals: **262** contract test functions (**260** in the Foundry 1.9.0 summary, which counts the three invariant functions as one; re-run on 25 Nov 2026, `contracts/TEST_INDEX.md`), **277** engine, agent and merchant tests (the controller's run), **60** web unit tests, the document checks and **478** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
 - Chain facts: log paging against a node that rejects ranges above 1,000 blocks (`unit/live.test.mjs`); a lint test fails if `WebSocket`, `ws://` or `eth_subscribe` appears in `web/` (`unit/lint.test.mjs`); owner transactions are legacy type 0 sent after a dry run (`unit/live.test.mjs`, "owner writes").
 - Shanghai: `foundry.toml` sets `evm_version = "shanghai"`; `node tools/check-opcodes.mjs contracts/out` (after `forge build`) looks for Cancun opcodes. Results so far are in `docs/SECURITY.md`.
 
@@ -165,6 +165,8 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 **Tested.**
 - The twelve checks and ten messages are in "What stops an agent from overspending" below.
 - Red team: prompt injection, overspend, wrong payee, expired key and replay are each blocked with the plain reason (`web/tests/results/t3-8-redteam.txt`). A failure path is tested too: an attack that goes through is shown as "Test failed", never as success.
+- **24 hour approval window.** Each waiting payment in the Queue shows the time left to approve ("Time left to approve 23 h 41 min"). After 24 hours Approve is switched off and the card says Expired, but **Reject stays on**. If the window closes while the approve sheet is open, the contract's `ApprovalExpired` is shown as a plain sentence and nothing is sent. The mock vault enforces the window the way `docs/INTERFACES.md` 1.6 describes (`web/tests/results/t3-queue-expiry.txt`, `unit/mock.test.mjs`).
+- Plain sentences for `ApprovalExpired`, `SignatureExpired` and `BadSignature` live in `Core.ERROR_MESSAGES`. The wording is ours, `docs/INTERFACES.md` 1.15 does not give any. `SignatureExpired` and `BadSignature` only arise on the signed payment (`payBySig`) path, which has no screen yet.
 - Owner controls: Revoke is permanent and one tap away on Home and Queue. Every approval, rejection, deposit, withdrawal, rules change, payee change and revoke opens a sheet that states the effect in tUSD8 first (`t3-5-queue.txt`, `t3-7-rules.txt`).
 - Connecting a wallet never signs anything: the test records every wallet call and fails on any call not on the allowed list (`t3-4-connect.txt`).
 - Hostile text (payee names, memos, reasons) is shown as plain text (`t3-6-receipts.txt`, "hostile payee name").
@@ -633,11 +635,11 @@ Every receipt in the engine, the proof feed and the web will carry the order or 
 Each command below was run from a clean copy. The numbers are what it printed; the web counts are the committed results and the contract, engine and SDK counts were re-run on 23 November 2026.
 
 ```bash
-# the owner app: unit tests (57 tests), the document checks, and the browser suites in a real Chromium (472 checks)
+# the owner app: unit tests (60 tests), the document checks, and the browser suites in a real Chromium (478 checks)
 cd web/tests && npm install
 npx playwright install chromium     # once, downloads a browser
-npm test                            # expect: # pass 57, # fail 0, then # fail 0 for the document checks
-npm run browser                     # expect: ALL 14 SUITES PASSED (472 checks)
+npm test                            # expect: # pass 60, # fail 0, then # fail 0 for the document checks
+npm run browser                     # expect: ALL 14 SUITES PASSED (478 checks)
 
 # engine, agent runner and merchant (251 tests)
 cd ../../engine && npm ci && npm test      # expect: ℹ pass 251, ℹ fail 0

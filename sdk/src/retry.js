@@ -2,6 +2,10 @@
 // Reads are safe to repeat. SENDS ARE NOT RETRIED here: if a send is cut off after the node took it, a blind second send
 // is a second transaction. The engine handles that with the idempotency key and a receipt lookup instead.
 
+import { applyNetworkFix, withNetworkHint } from './net.js';
+
+applyNetworkFix(); // INTERFACES 1.11: any program that uses the SDK gets the IPv4 first settings
+
 const TRANSIENT_CODES = new Set(['ECONNRESET', 'ECONNREFUSED', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE', 'ENETUNREACH', 'EAI_AGAIN', 'UND_ERR_SOCKET', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'NETWORK_ERROR', 'SERVER_ERROR', 'TIMEOUT']);
 const TRANSIENT_TEXT = /ECONNRESET|socket hang up|connection (reset|closed|dropped|terminated)|reset by peer|fetch failed|network|timed? ?out|EPIPE|ETIMEDOUT|ECONNREFUSED|bad gateway|service unavailable|gateway time-?out|too many requests|\b(502|503|504|429)\b/i;
 
@@ -36,7 +40,7 @@ export async function retry(fn, opts = {}) {
     try {
       return await fn();
     } catch (e) {
-      if (n >= attempts || !o.isRetryable(e)) throw e;
+      if (n >= attempts || !o.isRetryable(e)) throw n >= attempts ? withNetworkHint(e) : e;
       const base = Math.min(o.maxMs, o.baseMs * o.factor ** (n - 1));
       const delayMs = Math.max(0, Math.round(base * (1 + (o.random() * 2 - 1) * o.jitter)));
       o.onRetry?.({ attempt: n, delayMs, error: e });

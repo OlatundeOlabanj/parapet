@@ -38,7 +38,7 @@ export const DEFAULT_OPTIONS = {
 const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class TxEngine {
-  constructor({ rpc, wallet, vault, chainId, store, clock = { now: () => Date.now() }, sleep = realSleep, options = {}, log = () => {}, chaos = null }) {
+  constructor({ rpc, wallet, vault, chainId, store, clock = { now: () => Date.now() }, sleep = realSleep, options = {}, log = () => {}, chaos = null, onEvent = null }) {
     this.rpc = rpc;
     this.wallet = wallet;
     this.agent = getAddress(wallet.address);
@@ -50,6 +50,7 @@ export class TxEngine {
     this.opts = { ...DEFAULT_OPTIONS, ...options };
     this.log = log;
     this.chaos = chaos;
+    this.onEvent = onEvent; // told about failures, for notifications. A problem in the listener never breaks a payment.
     this.nonces = new NonceManager({ rpc, address: this.agent, store });
     this.active = new Map(); // payment id -> promise
     this.background = new Set(); // gap fillers
@@ -260,6 +261,11 @@ export class TxEngine {
     this._abandonSigned(rec);
     this._setState(rec, 'failed');
     this._save(rec);
+    try {
+      this.onEvent?.({ kind: 'tx_failed', rec });
+    } catch {
+      /* never let a listener break the engine */
+    }
   }
 
   // ------------------------------------------------------------------ processing

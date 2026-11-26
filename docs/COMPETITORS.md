@@ -25,3 +25,29 @@ Public repositories found by web search on 19 Nov 2026, read from their README p
 ## How not to lose (from public judge notes, JetBrains judging table, 2026)
 
 Lead with the problem. Show something working within 90 seconds. One clear flow. Be direct about limits. Remove points of failure in the demo (pre-fill, pre-fund, no slow calls). Do not talk around features that do not exist. Do not add features late. Rehearse out loud and time it.
+
+## 26 Nov 2026 update: the X roundup, and a deep read of Clerk
+
+Source for the list: a Grok search of posts tagging @QDayOfficial from 15 to 26 Nov, plus QDay's own roundup posts. Details are from the posts, not tested by us. Contract addresses were mostly not in the posts.
+
+Entries seen: Float, Leash (two teams), Warrant, ImmuneVault (says ML-DSA-65 seal), Brake (cancelAuthorization, 25 email injection suite), Folio (Invoice Payments), Aevify, Clerk, AgentPay v3 (says Confirmation of Payee), PaySure Agent (says verified payee name), PayGuard, ForgeLattice Pay (ML-DSA-65 checked off chain), AevumPay. Not found in the window: MoneySwitch, Aegis Pay.
+
+Name or address checks stated in their own posts: PaySure Agent, AgentPay v3, Clerk (ERC-8004 identity), Parapet. So the Confirmation of Payee track is NOT empty. We lead on the points below, not on being the only one.
+
+### Clerk (github.com/swiftbotlabs/clerk), the strongest direct rival, read 26 Nov from its README overview, ARCHITECTURE.md and TESTNET-EVAL.md (not its code line by line)
+
+- AP agent: an LLM reads invoices, deterministic checks decide. MIT, 61 commits, 0 stars.
+- Payee identity is the vendor's ERC-8004 identity wallet, read on chain with getAgentWallet at stage and again at execute. Registry used: 0xF45E7f39Caba1d2055f613970575a7e7069636Be on 44005 (not the canonical 0x8004A818 address we checked on 18 Nov). Look-alike vendor names are held for a human.
+- Payee change hold: PayRunV2 holds a new or changed wallet (default 24 hours, 1 hour to 3 days) until the owner confirms that exact wallet, or the window passes.
+- ERC-4337: Kernel v3.1 smart account on EntryPoint v0.7. The clerk key can only call stage, inside a policy contract. The owner approves and executes. This contradicts our note that 4337 is not live on Aevum. VERIFY with eth_getCode before saying either.
+- Evidence: 160 invoices in 8 attack families, run on testnet: 247 transactions, 0 wrong payments, every transaction linked. `make judge-rerun` re-reads the chain read only, checks bytecode, prints MATCH or MISMATCH per row. Mutation scripts (14 mutants), fork tests, 57 contract tests plus 21 policy tests, 18 and 7 Python tests.
+- Demos: approval page, attack sandbox, 3:01 video. No post-quantum claim. No audit claim.
+- Their limits, from their own docs: the hold can lapse after the window, amount tampering inside a real vendor invoice is caught only with a purchase order or amount bands, testnet only, no external audit.
+
+### What this means for us
+
+1. We cannot win on "we have a payee check". We win on what Clerk does not show: name hash match with look-alike and mixed script detection, Payee Shield (address poisoning), a hash lock second factor, an approval window, gasless payBySig, exactly-once delivery under failure, a proof page anyone can open without a wallet, and an owner who needs only an ordinary wallet.
+2. We must match their evidence style: a large attack corpus run against the deployed vault, every transaction linked, and a read only `judge-rerun` command. Task: build `integration/judge-rerun.sh` (read only, no keys) and a corpus of at least 100 payee attack cases run on the second vault. Owner: controller.
+3. Never repeat the line that ERC-4337 or ERC-8004 is "not live" until checked. Say what we measured and when.
+4. Consider an optional ERC-8004 identity read in the payee check, only after the registry address is verified on chain and the claim wording is cleared. Not now.
+

@@ -71,6 +71,10 @@ All amounts are whole base units as strings or bigints (tUSD8 has 6 decimals, `"
 
 `shieldCheck(address, context)` is a pure, synchronous check of an address before money moves. Give it what you know (`registry`, `allowlist`, `known`, `history`, `owner`, `name`) and it returns `{verdict, flags, sentence, lookalikeOf, poison, coverage, notes}`. Flags: `registry_match`, `lookalike`, `zero_value_poison`, `unknown` (plus `name_mismatch`, `zero_address`). A source you leave out is reported in `coverage` and `notes`, never assumed. `explainShield(key)` and `SHIELD_MESSAGES` hold the ten plain sentences, `diffDigits` and `isLookalike` are exported for showing two addresses side by side, and `parapet-sdk/mock` has `lookalikeAddress` and `transferLog` fixtures. The engine serves it at `GET /api/shield/check` (see `engine/API.md`).
 
+## Notification words
+
+`notificationText(kind, data)` returns `{title, body, screen}` in plain words for `approval_needed`, `payment_blocked`, `key_expiring`, `vault_low`, `tx_failed` and `test`. Amounts are tUSD8 with the payee's name, block reasons come from `explainBlock`, and a title never contains a hash or a full address.
+
 ## One key per logical payment
 
 The idempotency key is how the vault refuses to pay twice. Keep the key from `buildPayment` and reuse it if you retry. If you build a payment again without a key you have made a **new** payment. For crash safety, gas replacement and "exactly once" across restarts, use the Parapet engine (`engine/`), which is built on this package.

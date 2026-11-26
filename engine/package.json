@@ -16,11 +16,13 @@
     "probe": "node scripts/probe-chain.mjs",
     "test": "node --test --test-reporter=spec \"test/**/*.test.js\" \"../merchant/test/**/*.test.js\" \"../agent/test/**/*.test.js\"",
     "refresh-sdk": "node scripts/sync-sdk.mjs",
-    "pretest": "node scripts/sync-sdk.mjs"
+    "pretest": "node scripts/sync-sdk.mjs",
+    "vapid-keys": "node scripts/gen-vapid-keys.mjs"
   },
   "license": "MIT",
   "dependencies": {
     "ethers": "^6.17.0",
-    "parapet-sdk": "file:../sdk"
+    "parapet-sdk": "file:../sdk",
+    "web-push": "^3.6.7"
   }
 }

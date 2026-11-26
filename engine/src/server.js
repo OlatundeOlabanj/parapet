@@ -3,6 +3,7 @@
 // otherwise a loudly labelled mock. Never prints a secret.
 import { ConfigError, loadConfig, redact } from './config.js';
 import { buildApp } from './app.js';
+import { channelSummary } from './notify.js';
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 let config;
@@ -27,6 +28,7 @@ if (config.mode === 'mock') {
   log(`live mode: chain ${config.chainId}, rpc host ${new URL(config.rpc).host}, secondary RPC ${config.rpcSecondary ? 'configured' : 'not configured'}`);
   log(`agent address ${app.wallet.address}, tx type ${config.txType}, finality ${config.finalityMode}`);
 }
+log(channelSummary(app.notifier.enabled()));
 for (const w of config.warnings) log(`warning: ${w}`);
 log('config', JSON.stringify({ mode: safe.mode, secrets: safe.secrets, vault: safe.vault, registry: safe.registry, token: safe.token }));
 

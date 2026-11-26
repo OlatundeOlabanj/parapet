@@ -46,7 +46,7 @@ export function makeChain(providerOptions = {}, { setup = true } = {}) {
   return { provider, wallet };
 }
 
-export function makeEngine({ provider, wallet, store = new Store(), options = {}, sleep, chaos = null } = {}) {
+export function makeEngine({ provider, wallet, store = new Store(), options = {}, sleep, chaos = null, onEvent = null } = {}) {
   const clock = { t: 1_795_000_000_000, now() { return this.t; } };
   const rpc = new Rpc({ primary: provider });
   const vault = new VaultClient({ address: provider.vault.address, chainId: Number(provider.chainId), rpc });
@@ -65,6 +65,7 @@ export function makeEngine({ provider, wallet, store = new Store(), options = {}
       }),
     options: { pollMs: 2000, stuckAfterMs: 20_000, maxReplacements: 3, giveUpAfterMs: 3_600_000, ...options },
     chaos,
+    onEvent,
   });
   const engineFor = (w) =>
     new TxEngine({

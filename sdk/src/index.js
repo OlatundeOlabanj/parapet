@@ -7,3 +7,4 @@ export { ParapetError, buildPayment, toRequest, receiptIdOf, previewPay, pay, wa
 export { retry, retryingProvider, isTransientError, DEFAULT_RETRY } from './retry.js';
 export { LogReader, rpcChunks, MAX_LOG_RANGE } from './log-reader.js';
 export { shieldCheck, explainShield, isLookalike, diffDigits, SHIELD_MESSAGES } from './shield.js';
+export { notificationText, NOTIFICATION_KINDS } from './notify-messages.js';

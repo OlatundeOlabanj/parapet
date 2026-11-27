@@ -51,3 +51,24 @@ Name or address checks stated in their own posts: PaySure Agent, AgentPay v3, Cl
 3. Never repeat the line that ERC-4337 or ERC-8004 is "not live" until checked. Say what we measured and when.
 4. Consider an optional ERC-8004 identity read in the payee check, only after the registry address is verified on chain and the claim wording is cleared. Not now.
 
+
+## 27 Nov 2026: six rival repos read from the zips (Brake, Aevify, Leash, PaySure, ForgeLattice, Clerk)
+
+What each one has that we do not, and what we have that they do not. Private file, remove before the repo goes public.
+
+| Rival | Track | What they show | Their stated limits or gaps | What it means for us |
+|---|---|---|---|---|
+| Leash (ElTanque81) | Confirmation of Payee, Invoice, AI | PayeeRegistry with 48 h payout-change cooldown (120 s in demo), one payment per (payee, invoice) so a re-sent invoice is rejected, veto window, ERC-8004 link, EN/DE UI, deploy from the browser, live app on Netlify, YouTube video, 29 tests with 3 invariants | Source NOT verified on explorer (says verify fails). Lookalike defence is only "exact match among vendors you allowed". In-memory logs. | Same track, closest idea. We beat them on: verified source, 263 tests, homoglyph and mixed-script detection, hash lock, gasless payBySig, exactly-once engine. We lack: a payout-change hold, a hosted live app, a video, one-payment-per-invoice-reference. |
+| Clerk | Confirmation of Payee, Invoice | ERC-8004 identity check, 24 h payee-change hold, 160-invoice attack run on testnet, `make judge-rerun`, hosted approval page | Hold can lapse, testnet only, no audit | judge-rerun built (PR 60). Corpus of 100+ attacks still to do. |
+| Brake | Invoice Payments | Pre-signed cancelAuthorization, live app, 3 min video, JUDGE.md, COMPARISON.md, evidence/ JSON folder, 12 honest limits, 131 tests, CodeQL, gitleaks, dev.to article, X post | Needs a signal before payday; cannot claw back; server holds signatures | Different track. Copy its packaging: JUDGE.md, COMPARISON.md, evidence folder, honest limits list. |
+| PaySure | Invoice/CoP | Registry re-checked at pay time, exact amount, per-payee daily cap, gasless EIP-3009, static live page that reads the chain, 42 tests, 2:46 video | Source not verified, UTC-day window, relayer mode not built | We cover the same ground with more tests and a verified contract. Per-payee daily cap is a small idea worth a look. |
+| Aevify | Checkout gateway | Stripe-style gateway, npm packages, hosted checkout, webhooks, 3% fee, live app | Different problem | Not a CoP rival. |
+| ForgeLattice | PQ signing | ML-DSA-65 checked off chain, contract commits to key hash | Chain cannot verify it | Our honest scope sentence on quantum is stronger than their claim. Keep it. |
+
+### Gaps this reading exposed (ranked)
+1. Every serious rival has a hosted live app and a YouTube video. We have neither yet. Highest priority after the contracts.
+2. Payout-change hold: our registry `transferName` has no delay, and the engine reads PayeeTransferred but does not flag "this name moved to a new address N hours ago". The vault itself is safe against it (it pays only addresses the owner allowed, so a moved name does not move money), but we have not said so loudly, and Leash and Clerk make the hold their headline. Fix without a contract change: engine and web flag `recentlyChanged` using block time of the PayeeTransferred event, and the doc line "a moved name cannot move money because the owner's allowlist is by address".
+3. A one-page JUDGE.md and COMPARISON.md (Brake has both).
+4. An evidence/ folder with machine-readable results (Brake) plus the large attack corpus (Clerk).
+5. One payment per invoice reference regardless of amount (Leash). We have idempotency keys; check whether an invoice-reference guard is worth adding on the second vault.
+6. Optional: per-payee daily cap (PaySure); ERC-8004 identity link (Leash, Clerk, Brake).

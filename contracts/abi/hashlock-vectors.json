@@ -1,0 +1,72 @@
+{
+  "formula": "H(x) = keccak256(abi.encodePacked(\"parapet-hashlock-v1\", chainId, vault, owner, x))",
+  "encoding": "solidityPackedKeccak256([\"string\",\"uint256\",\"address\",\"address\",\"bytes32\"], [\"parapet-hashlock-v1\", chainId, vault, owner, x])",
+  "how": "c0 = secret, c(i+1) = H(c(i)). The anchor is c(length). Codes are spent from the end backwards: c(length-1), ..., c0. Different chain id, vault or owner gives a different chain.",
+  "vectors": [
+    {
+      "chainId": 44005,
+      "vault": "0x1111111111111111111111111111111111111111",
+      "owner": "0x2222222222222222222222222222222222222222",
+      "secretText": "parapet hashlock test vector secret",
+      "secret": "0xb3b75f0b6a957446ae4b72ce48c33277c5abdd91d1cca8b7ec3a11dc9a377d0e",
+      "length": 5,
+      "chain": [
+        "0xb3b75f0b6a957446ae4b72ce48c33277c5abdd91d1cca8b7ec3a11dc9a377d0e",
+        "0x317deda576f391e5aa979a15d4fb6fc7abed2967e5436af10ed0e2c01674c3a7",
+        "0x0672263fadfe80ab5f19a0086ad080fc1335f13c4e08eeed190312e46aa97956",
+        "0xc2f427a811d487762749333721207b4c17eb4ea95de9c4be08d2a57e088ae379",
+        "0x388cc336fec53ff13c36f732f0de86821e3e30a0a3f283a078743cbe31e6edc0",
+        "0x6957e4830a60046922d375160dd0530f128135922aa9cd1da7564e9236fd928d"
+      ],
+      "anchor": "0x6957e4830a60046922d375160dd0530f128135922aa9cd1da7564e9236fd928d",
+      "codesInOrderOfUse": [
+        "0x388cc336fec53ff13c36f732f0de86821e3e30a0a3f283a078743cbe31e6edc0",
+        "0xc2f427a811d487762749333721207b4c17eb4ea95de9c4be08d2a57e088ae379",
+        "0x0672263fadfe80ab5f19a0086ad080fc1335f13c4e08eeed190312e46aa97956",
+        "0x317deda576f391e5aa979a15d4fb6fc7abed2967e5436af10ed0e2c01674c3a7",
+        "0xb3b75f0b6a957446ae4b72ce48c33277c5abdd91d1cca8b7ec3a11dc9a377d0e"
+      ]
+    },
+    {
+      "chainId": 44005,
+      "vault": "0x1111111111111111111111111111111111111111",
+      "owner": "0x3333333333333333333333333333333333333333",
+      "secretText": "parapet hashlock test vector secret",
+      "secret": "0xb3b75f0b6a957446ae4b72ce48c33277c5abdd91d1cca8b7ec3a11dc9a377d0e",
+      "length": 3,
+      "chain": [
+        "0xb3b75f0b6a957446ae4b72ce48c33277c5abdd91d1cca8b7ec3a11dc9a377d0e",
+        "0x8d530f459c6684fd975dc48d168a370fc409efcdca3877301b35cea098fad9c0",
+        "0xb4314219005646a949658d407710a806d5c8428a4fead5d2d705d9dfc80d6763",
+        "0x72d0b0dc606989d6ab14904c39ee1c8a6d7c7e49597a1c3c62202544463547de"
+      ],
+      "anchor": "0x72d0b0dc606989d6ab14904c39ee1c8a6d7c7e49597a1c3c62202544463547de",
+      "codesInOrderOfUse": [
+        "0xb4314219005646a949658d407710a806d5c8428a4fead5d2d705d9dfc80d6763",
+        "0x8d530f459c6684fd975dc48d168a370fc409efcdca3877301b35cea098fad9c0",
+        "0xb3b75f0b6a957446ae4b72ce48c33277c5abdd91d1cca8b7ec3a11dc9a377d0e"
+      ]
+    },
+    {
+      "chainId": 31337,
+      "vault": "0x1111111111111111111111111111111111111111",
+      "owner": "0x2222222222222222222222222222222222222222",
+      "secretText": "parapet hashlock test vector secret",
+      "secret": "0xb3b75f0b6a957446ae4b72ce48c33277c5abdd91d1cca8b7ec3a11dc9a377d0e",
+      "length": 3,
+      "chain": [
+        "0xb3b75f0b6a957446ae4b72ce48c33277c5abdd91d1cca8b7ec3a11dc9a377d0e",
+        "0xe0d3e24035271462247598a8472a7eb65a00debee8d6633d8ac901ef352f12d1",
+        "0xdf174cc7656bc4037c9696434d1b1295aec560d07cad3ef4c70c0ab9dab97bb8",
+        "0x279688247f627ba43966108c8c8cae2159abfc36c93186f3c67c8878dd13f457"
+      ],
+      "anchor": "0x279688247f627ba43966108c8c8cae2159abfc36c93186f3c67c8878dd13f457",
+      "codesInOrderOfUse": [
+        "0xdf174cc7656bc4037c9696434d1b1295aec560d07cad3ef4c70c0ab9dab97bb8",
+        "0xe0d3e24035271462247598a8472a7eb65a00debee8d6633d8ac901ef352f12d1",
+        "0xb3b75f0b6a957446ae4b72ce48c33277c5abdd91d1cca8b7ec3a11dc9a377d0e"
+      ]
+    }
+  ],
+  "note": "The first vector is checked end to end in contracts/test/HashLock.t.sol (test_vector_ethersChain_endToEnd). The other two show that a different owner or chain id gives different links."
+}

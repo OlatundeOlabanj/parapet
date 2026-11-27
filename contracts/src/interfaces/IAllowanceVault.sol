@@ -6,6 +6,9 @@ pragma solidity ^0.8.20;
 /// @dev    Additive changes by controller decisions in docs/INTERFACES.md sections 1.5 and 1.6 (21 and 22 Nov 2026):
 ///         payBySig, DOMAIN_SEPARATOR, APPROVAL_WINDOW and the errors SignatureExpired, BadSignature, ApprovalExpired.
 ///         Nothing that existed before changed its signature, its events or its check order.
+/// @dev    Further additive change by section 1.8 (T1.15), the optional hash lock on large approvals: setHashLock,
+///         approvePaymentWithCode, hashLockOf, the error HashLockRequired and the events HashLockSet and HashLockUsed.
+///         An owner who never calls setHashLock sees no change at all.
 /// @dev Singleton vault. Many owners, each with their own tUSD8 balance and their own agents.
 ///      An agent is a session key (an address) that an owner authorises with rules.
 ///      The contract, not the AI, enforces the rules.
@@ -120,6 +123,11 @@ interface IAllowanceVault {
     );
     event PaymentApproved(bytes32 indexed receiptId, address indexed owner);
     event PaymentRejected(bytes32 indexed receiptId, address indexed owner);
+
+    /// @notice An owner set, replaced or (anchor == 0) disabled their hash lock.
+    event HashLockSet(address indexed owner, bytes32 anchor, uint32 length, uint128 threshold);
+    /// @notice An approval spent the next code of the owner's chain. `remaining` counts the codes left.
+    event HashLockUsed(address indexed owner, bytes32 indexed receiptId, uint32 remaining);
     event PaymentBlocked(
         address indexed owner,
         address indexed agent,
@@ -140,6 +148,7 @@ interface IAllowanceVault {
     error NotPending();
     error ApprovalBlocked(BlockReason reason); // approvePayment re-checks 2, 6, 7, 8, 10, 11 (reason is the matching BlockReason)
     error ApprovalExpired(); // approvePayment after createdAt + APPROVAL_WINDOW. Rejecting is still allowed
+    error HashLockRequired(); // the owner's hash lock needs a valid next code here and none (or a wrong one) was given
     error SignatureExpired(); // payBySig: block.timestamp > deadline
     error BadSignature(); // payBySig: malformed, zero signer, or high-s (malleable) signature
 
@@ -169,10 +178,36 @@ interface IAllowanceVault {
     ///         Pays a pending payment. Reverts ApprovalExpired after APPROVAL_WINDOW, then re-checks that the agent is not
     ///         revoked, the payee is still on the allowlist, the registry record still matches the payee address,
     ///         the daily budget and the balance (ApprovalBlocked with the matching reason).
+    /// @dev    When the owner has an active hash lock (remaining > 0) and the receipt's amount is at or above the lock's
+    ///         threshold this reverts HashLockRequired: use approvePaymentWithCode instead. Below the threshold it works as before.
     function approvePayment(bytes32 receiptId) external;
 
     /// @notice Marks a Pending payment Rejected.
     function rejectPayment(bytes32 receiptId) external;
+
+    /// @notice Hash lock (opt-in, per owner). A second factor on large approvals made only of keccak256 hashes. The owner
+    ///         makes a secret s off chain, c0 = s, c(i+1) = H(c(i)) for `length` steps, with
+    ///         H(x) = keccak256(abi.encodePacked("parapet-hashlock-v1", chainId, vault, owner, x)), and sets the last link
+    ///         c(length) as the `anchor`. Codes are then spent from the end backwards: c(length-1), c(length-2), ... c0.
+    ///         `threshold` is the amount at or above which an approval needs the next code. `length` is 1 to 1,000.
+    ///         Caller is the owner. If a lock is active with codes remaining, a valid next `code` is required to replace it
+    ///         (HashLockRequired otherwise), so a stolen signing key alone cannot swap the lock. With no lock, or an
+    ///         exhausted one (remaining == 0), `code` is ignored. `anchor == 0` with a valid code disables the lock.
+    /// @dev    SCOPE, and nothing bigger: it protects large approvals only against an attacker who has just the owner's
+    ///         signing key. It does not protect the vault if the attacker also has the codes (a code is public the moment it is
+    ///         sent in a transaction, even a failing one). It does not gate withdraw, updateRules, setAgent, setPayeeAllowed or
+    ///         revokeAgent, and it is not a statement about the strength of the owner key. If every code is lost, large approvals
+    ///         stay blocked and the lock can never be replaced, because replacing needs a valid code.
+    function setHashLock(bytes32 anchor, uint32 length, uint128 threshold, bytes32 code) external;
+
+    /// @notice Same checks and effects as approvePayment (including the approval window and every re-check), plus
+    ///         H(code) == head. A valid code is always spent, also below the threshold. Without an active lock, or with a
+    ///         wrong, replayed or skipped code, it reverts HashLockRequired and nothing changes.
+    function approvePaymentWithCode(bytes32 receiptId, bytes32 code) external;
+
+    /// @notice The owner's lock state. head is the last code spent (the anchor before the first use), remaining the codes left.
+    ///         All zero when the owner has no lock.
+    function hashLockOf(address owner) external view returns (bytes32 head, uint32 remaining, uint128 threshold);
 
     // ---------------------------------------------------------------- agent action (msg.sender is the agent)
 

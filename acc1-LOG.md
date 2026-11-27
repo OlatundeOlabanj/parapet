@@ -192,3 +192,17 @@ Not deployed. Changes only in `contracts/` plus `docs/SECURITY.md` and this log.
 - Bugs in my own tests found along the way: `memory t = req` aliases the struct (7 tamper tests passed the wrong object), fixed with a real copy; a fuzz `assume` that could skip into a false failure, rewritten.
 - Integration tester C00, C01, C08 PASS against the new contracts with the unchanged engine, merchant and SDK. `payBySig` has no integration case yet.
 - Not done: nothing deployed, no ABI file of Account 2 or 3 edited, T1.13 (needs a deployed contract) not touched.
+
+## T1.15 The optional hash lock on large approvals
+
+Not deployed. Changes only in `contracts/`, `docs/SECURITY.md` and this log.
+- As INTERFACES 1.8: `setHashLock(anchor, length, threshold, code)`, `approvePaymentWithCode(receiptId, code)`, `hashLockOf(owner)`, the error `HashLockRequired`, the events `HashLockSet` and `HashLockUsed`. `H(x) = keccak256(abi.encodePacked("parapet-hashlock-v1", chainId, vault, owner, x))`. `approvePayment` and `approvePaymentWithCode` share one private `_approve`. The lock check sits after the window check and before the re-checks, so an expired receipt says `ApprovalExpired`, not "needs a code".
+- Choices where 1.8 was silent, following 1.15 ("no separate errors"): `HashLockRequired` covers every code failure; a bad length reuses `InvalidRules`; `approvePaymentWithCode` always spends a valid code (also below the threshold) and reverts when no lock is active. Flagged in AUDIT_NOTES finding 18 for confirmation.
+- ABI: 45 entries became 51, six added, none removed or changed. `contracts/abi/` regenerated (`export-abi.sh`, the script is in `contracts/script/`, not `scripts/`), `CHANGES.md` has the T1.15 section, `hashlock-vectors.json` has three chains made with ethers.
+- Tests: 277 test functions (228 before), 49 new in `HashLock.t.sol`. Foundry 1.5.1 prints 277, Foundry 1.9.0 prints 275. All 228 earlier tests pass untouched.
+- Mutation checks: 19 deliberate breaks, all caught. My own gap found on the way: the threshold edge was caught by one test only because the fuzz seldom produced equality; I made it hit the edge deliberately.
+- Slither: 0 high, 0 medium, 4 low (timestamp), 4 informational (3 spec-dictated names, one cyclomatic-complexity note on `_approve`, explained). Opcode scan: 39 artifacts, 0 Cancun-only.
+- Gas: an approval with a code costs about 16,300 more than one without; first `setHashLock` about 61,600. Contract size 11,293 bytes.
+- Test bugs I made and fixed: two "other owner / other vault" controls tried to replace a lock without a valid code (the contract was right to refuse), an unsigned underflow in the gas test and in the fuzz index.
+- Honest scope, written everywhere the lock is described: it protects large approvals only against an attacker who has just the owner's signing key. No claim is made about the strength of the owner key or about resistance to any particular attack. Findings I want the controller to see: (14) the lock does not gate withdraw, updateRules, setAgent, setPayeeAllowed or revokeAgent, so on its own it is not protection for the funds; (15) if all codes are lost, the lock can never be replaced, which 1.8 understates; (16) a code is public once broadcast, even in a failing transaction.
+- Not done: nothing deployed, no ABI file of Account 2 or 3 edited, T1.16 not started.

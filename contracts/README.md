@@ -109,6 +109,17 @@ The receipt id is `keccak256(abi.encode(chainId, vaultAddress, owner, idempotenc
 
 `approvePayment(receiptId)` works for **24 hours** after the payment was queued (`APPROVAL_WINDOW()`, counted from the receipt's `createdAt`). After that it reverts `ApprovalExpired` and the receipt stays `Pending` until you reject it. Inside the window it re-checks, in this order, that the agent is not revoked, the payee is still on the agent's allowlist, the registry record still matches the payee address, the daily budget still has room and the balance is enough, then pays. A failed re-check reverts `ApprovalBlocked(reason)` with the matching reason (`AgentRevoked`, `PayeeNotAllowed`, `PayeeNotRegistered`, `PayeeNameMismatch`, `ExceedsDailyBudget`, `InsufficientBalance`). `rejectPayment(receiptId)` closes it for good and is never blocked: not by the window, not by anything else.
 
+### 7. Optional: a one-time code on large approvals (hash lock)
+
+An owner can ask the vault for a second factor on **large approvals**, made only of `keccak256` hashes and separate from the owner's signing key. It is off until the owner calls `setHashLock`; nothing changes for owners who do not.
+
+1. Off chain, the owner makes a secret `s` and a chain of `length` links: `c0 = s`, `c(i+1) = H(c(i))` with `H(x) = keccak256(abi.encodePacked("parapet-hashlock-v1", chainId, vault, owner, x))`. The last link is the **anchor**. The codes are `c(length-1)`, `c(length-2)`, ... `c0`, spent in that order. Keep them somewhere an attacker who has the signing key cannot reach.
+2. `setHashLock(anchor, length, threshold, code)`: `length` is 1 to 1,000, `threshold` is the amount at or above which an approval needs a code. `hashLockOf(owner)` returns `(head, remaining, threshold)`.
+3. A pending payment at or above the threshold now reverts `HashLockRequired` on `approvePayment`. The owner calls `approvePaymentWithCode(receiptId, nextCode)` instead: same checks as `approvePayment`, plus the code must be the next one. The code is spent, `HashLockUsed` is emitted. Replayed, skipped, wrong or other-chain, other-vault, other-owner codes are refused. `rejectPayment` never needs a code.
+4. Replacing or disabling an active lock needs the next valid code (`anchor == 0` disables). An exhausted lock (`remaining == 0`) can be renewed without a code, and **an exhausted lock gates nothing**.
+
+**Honest scope.** The hash lock protects large approvals only against an attacker who has just the owner's signing key. It does not protect the vault if the attacker also has the codes, and a code is public the moment it is sent in a transaction, even a failing one, so always dry-run (`eth_call`) before sending one. It is not a statement about the strength of the owner key. If every code is lost, large approvals stay blocked and the lock can never be replaced (the funds are not trapped: `withdraw` and `rejectPayment` need no code). **It does not gate `withdraw`, `updateRules`, `setAgent`, `setPayeeAllowed` or `revokeAgent`**, so on its own it is not protection for the funds. Chain test vectors made with ethers are in `contracts/abi/hashlock-vectors.json`.
+
 ## Reference
 
 ### Block reasons (returned by `pay` and `previewPay`, checked in this order)
@@ -139,6 +150,7 @@ Only after all ten pass: `amount > approvalThreshold` gives `Pending`, otherwise
 | `UnknownReceipt` | The receipt does not exist or belongs to another owner. |
 | `NotPending` | Approve or reject a receipt that is not waiting. |
 | `ApprovalExpired` | `approvePayment` more than 24 hours after the payment was queued. Reject it instead. |
+| `HashLockRequired` | The owner's hash lock needs the next valid code here: `approvePayment` at or above the lock's threshold, or a missing, wrong, replayed or skipped code on `approvePaymentWithCode`, `setHashLock` or when the lock is not active. |
 | `ApprovalBlocked(reason)` | `approvePayment` re-check failed: `AgentRevoked`, `PayeeNotAllowed`, `PayeeNotRegistered`, `PayeeNameMismatch`, `ExceedsDailyBudget` or `InsufficientBalance`. |
 | `SignatureExpired` | `payBySig` after its `deadline`. |
 | `BadSignature` | `payBySig` signature is malformed, has a high `s`, or recovers to the zero address. |
@@ -159,12 +171,14 @@ A token that refuses a transfer (for example one that blocks the payee) makes `p
 | `PaymentApproved(receiptId, owner)` | Owner approved (always followed by `PaymentExecuted`). |
 | `PaymentRejected(receiptId, owner)` | Owner rejected. |
 | `PaymentBlocked(owner, agent, idempotencyKey, payee, amount, reason, reasonHash)` | A rule stopped the payment. Nothing stored. |
+| `HashLockSet(owner, anchor, length, threshold)` | An owner set, replaced or (anchor 0) disabled their hash lock. |
+| `HashLockUsed(owner, receiptId, remaining)` | An approval spent the next code. Emitted before `PaymentApproved`. |
 | `PayeeRegistered(nameHash, payee, displayName)` / `PayeeTransferred(nameHash, from, to)` | Registry changes. |
 
 ### Things to know before you build on it
 
 - No admin, no owner, no upgrade path. Token and registry are fixed at deploy. Nobody, including the deployer, can move an owner's funds.
-- Pending payments neither reserve budget nor funds. The budget is counted when the payment executes. A pending payment can be approved for 24 hours only.
+- Pending payments neither reserve budget nor funds. The budget is counted when the payment executes. A pending payment can be approved for 24 hours only. The optional hash lock (section 7) never gates `rejectPayment`, `withdraw` or an agent's own payments.
 - The daily budget is per owner and per agent, on fixed UTC days, not a rolling 24 hours.
 - Only the token set at deploy is held. Tokens sent to the vault directly are not credited to anyone and cannot be withdrawn.
 - Close name matching (lookalikes) is an off-chain job. The contract only does exact hash matching.
@@ -176,6 +190,6 @@ bash contracts/install-deps.sh
 forge test
 ```
 
-The suite covers every block reason, the check order, daily reset with `vm.warp`, the approval queue, reentrancy with a malicious token, odd tokens (fee on transfer, no return value, blocking), fuzz tests and invariants (daily spend never above budget, vault holds exactly what it owes), the signed payment (`payBySig`: every field, the domain, high-s and malformed signatures, replay, reentrancy, an ethers-made vector) and the 24 hour approval window. `contracts/TEST_INDEX.md` lists every test, `contracts/AUDIT_NOTES.md` has the self-audit, `contracts/abi/` has the ABI files.
+The suite covers every block reason, the check order, daily reset with `vm.warp`, the approval queue, reentrancy with a malicious token, odd tokens (fee on transfer, no return value, blocking), fuzz tests and invariants (daily spend never above budget, vault holds exactly what it owes), the signed payment (`payBySig`: every field, the domain, high-s and malformed signatures, replay, reentrancy, an ethers-made vector) the 24 hour approval window and the hash lock (every code failure, the domain, the threshold edges, exhaustion and renewal, an ethers-made chain, reentrancy, fuzz). `contracts/TEST_INDEX.md` lists every test, `contracts/AUDIT_NOTES.md` has the self-audit, `contracts/abi/` has the ABI files.
 
 Made by TJS Code

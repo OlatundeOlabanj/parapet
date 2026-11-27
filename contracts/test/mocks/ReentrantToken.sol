@@ -56,7 +56,8 @@ contract ReentrantActor is IHook {
         Pay,
         Approve,
         Deposit,
-        PayBySig
+        PayBySig,
+        ApproveWithCode
     }
 
     IAllowanceVault public immutable vault;
@@ -71,6 +72,7 @@ contract ReentrantActor is IHook {
     bytes32 internal hookReceipt;
     uint256 internal hookDeadline;
     bytes internal hookSig;
+    bytes32 internal hookCode;
 
     constructor(IAllowanceVault v, ReentrantToken t) {
         vault = v;
@@ -98,6 +100,22 @@ contract ReentrantActor is IHook {
         hookReq = req;
         hookDeadline = deadline;
         hookSig = sig;
+        tok.arm(address(this));
+    }
+
+    function doSetHashLock(bytes32 anchor, uint32 length, uint128 threshold, bytes32 code) external {
+        vault.setHashLock(anchor, length, threshold, code);
+    }
+
+    function doApproveWithCode(bytes32 id, bytes32 code) external {
+        vault.approvePaymentWithCode(id, code);
+    }
+
+    /// @dev Arms an attack: when the token calls back, try approvePaymentWithCode(receipt, code).
+    function prepareCode(bytes32 receipt, bytes32 code) external {
+        attack = Attack.ApproveWithCode;
+        hookReceipt = receipt;
+        hookCode = code;
         tok.arm(address(this));
     }
 
@@ -146,6 +164,12 @@ contract ReentrantActor is IHook {
             }
         } else if (a == Attack.Approve) {
             try vault.approvePayment(hookReceipt) {
+                reentrySucceeded = true;
+            } catch (bytes memory e) {
+                lastError = bytes4(e);
+            }
+        } else if (a == Attack.ApproveWithCode) {
+            try vault.approvePaymentWithCode(hookReceipt, hookCode) {
                 reentrySucceeded = true;
             } catch (bytes memory e) {
                 lastError = bytes4(e);

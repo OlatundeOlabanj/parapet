@@ -593,4 +593,4 @@ Consequences, all binding:
 
 ### 1.22 judge-rerun (27 Nov 2026)
 
-`integration/judge-rerun.sh` (code `integration/src/judge-rerun.mjs`) is a read-only, keyless re-check of `integration/last-live-run.md`: it fetches each listed transaction receipt, decodes vault events and prints MATCH or MISMATCH per case, exit 0 only if all match. Offline test: `integration/test/judge-rerun.test.mjs` (6 tests, fake chain). Not yet run against the real RPC. It adds no contract or API change.
+`integration/judge-rerun.sh` (code `integration/src/judge-rerun.mjs`) is a read-only, keyless re-check of `integration/last-live-run.md`: it fetches each listed transaction receipt, decodes vault events and prints MATCH or MISMATCH per case, exit 0 only if all match. Offline test: `integration/test/judge-rerun.test.mjs` (6 tests, fake chain). Run against the real RPC on 27 Nov 2026 on the owner's machine: RESULT MATCH, 13 of 13 rows, 60 transactions (`integration/last-judge-rerun.txt`). It adds no contract or API change.

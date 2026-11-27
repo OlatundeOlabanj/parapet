@@ -91,7 +91,7 @@ bash integration/judge-rerun.sh
 
 It sends nothing and needs no key. Exit code 0 only if every case matches. Cases C01 to C10 are checked for the event the report claims (for example C02 must show `PaymentBlocked` with `ExceedsDailyBudget` and `ExceedsPerPaymentCap`); setup, cleanup and C00 and C11 are checked only for a receipt with success status. It also checks the chain id is 44005 and ignores logs from any other contract. It re-reads what happened; it does not re-run the cases (that is `run.sh --live`, which needs the owner keystore).
 
-Tested offline with a fake chain (`node --test integration/test/judge-rerun.test.mjs`, 6 tests: parsing the real report, a full match, a missing receipt, a wrong reason, a foreign contract, a wrong chain id and failed transactions). **The live read from the real RPC has not been run by us yet.** The first run on the owner's machine is the proof. If Node times out, the command already applies the network fix.
+Tested offline with a fake chain (`node --test integration/test/judge-rerun.test.mjs`, 6 tests: parsing the real report, a full match, a missing receipt, a wrong reason, a foreign contract, a wrong chain id and failed transactions). **Live read, 27 Nov 2026: RESULT: MATCH, 13 of 13 rows, 60 transactions read from the real RPC** (output saved in `integration/last-judge-rerun.txt`). If Node times out, the command already applies the network fix.
 
 ## Cases (the same in both modes)
 

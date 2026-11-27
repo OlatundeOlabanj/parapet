@@ -19,7 +19,10 @@
     'function APPROVAL_WINDOW() view returns (uint256)',
     'function approvePaymentWithCode(bytes32 receiptId, bytes32 code)',
     'function withdrawWithCode(uint256 amount, bytes32 code)',
-    'function setHashLock(bytes32 anchor, uint32 length, uint128 threshold, bytes32 code)',
+    'function setHashLock(bytes32 anchor, uint32 length, uint128 threshold, bytes32 code, bytes32 proof)',
+    'function setAgentWithCode(address agent, ' + RULES + ' rules, bytes32 code)',
+    'function updateRulesWithCode(address agent, ' + RULES + ' rules, bytes32 code)',
+    'function setPayeeAllowedWithCode(address agent, address payee, bool allowed, bytes32 code)',
     'function hashLockOf(address owner) view returns (bytes32 head, uint32 remaining, uint128 threshold)',
     'function rejectPayment(bytes32 receiptId)',
     'function pay(' + REQ + ' req) returns (bytes32 receiptId, uint8 status, uint8 reason)',
@@ -57,7 +60,10 @@
     'error HashLockRequired()',
     'error BadHashCode()',
     'error InvalidHashLock()',
-    'error NoActiveHashLock()'
+    'error NoActiveHashLock()',
+    'error LastCodeReserved()',
+    'error AnchorReused()',
+    'error BadHashProof()'
   ];
   var REGISTRY = [
     'function register(bytes32 nameHash, string displayName)',

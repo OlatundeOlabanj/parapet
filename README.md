@@ -316,7 +316,7 @@ Everything here was read from chain 44005 by the owner on 22 November 2026 unles
 | `finalized` and `safe` tags | Both exist and both move. Both trail `latest` by about **5,447 blocks, roughly 95 minutes** | probe |
 | tUSD8 | `0x456569838f1d43009A91ebA4263147Afd7233483`, 6 decimals, 1,496 bytes of runtime code, a legacy (zos style) proxy: no EIP-1967 value, but the older implementation slot `0x7050c9e0...f8c3` holds `0xd6be708f41b07b2f4a7b48889b8e16626e317597` (read 25 Nov 2026), so the organisers can change its logic; source not verified, supports EIP-2612 and EIP-3009 per QDay | probe, `cast code` |
 | Multicall3 | Present at `0xcA11bde05977b3631167028862bE2a173976CA11` | probe |
-| ERC-8004 identity registry | No code at the canonical addresses | `eth_getCode` returned `0x` |
+| ERC-8004 identity registry | No code at the canonical addresses on 18 Nov. On 26 Nov code exists at `0xF45E7f39Caba1d2055f613970575a7e7069636Be`, a registry another team uses | `eth_getCode` returned `0x` (18 Nov) and bytecode (26 Nov) |
 | Explorer source verification | **Works** with `forge verify-contract --verifier blockscout --verifier-url https://explorer-test.qday.info/api/` | `Pass - Verified` for the smoke contract |
 | Faucets | Discord `/faucet` gave 1 tQDAY and 5 tUSD8 once; the web faucet gives 1 tUSD8 per 24 h per address but needs a mainnet balance | owner and organiser statements |
 
@@ -814,9 +814,9 @@ These are plans, not features. None of them is in the code today. Items with a s
 **Later, only if the chain supports it:**
 
 - **Post-quantum owner and agent keys.** Today both are ordinary secp256k1 keys. QDay's documentation describes native ML-DSA accounts and hybrid keys for agent wallets on a later schedule, and no ML-DSA verifier or precompile exists on the testnet now. A gated attempt at an ML-DSA-44 approval factor is described above; if any gate fails it is dropped.
-- **ERC-4337 smart accounts.** QDay lists an EntryPoint, bundler and paymaster as coming soon. If they go live, the agent key could be a session key of a smart account. Parapet does not use them.
+- **ERC-4337 smart accounts.** On 26 Nov `eth_getCode` showed code at the canonical EntryPoint v0.7 address `0x0000000071727De22E5E9d8BAf0edAc6f37da032` on chain 44005. We have not tested a bundler or a paymaster, and Parapet does not use them. The agent key could later become a session key of a smart account.
 - **x402 payments.** A facilitator is listed as coming soon. The merchant in this repository uses its own simple invoice and receipt flow.
-- **ERC-8004 identity.** No registry code exists at the canonical addresses (measured). If one appears, an adapter that implements the same registry interface would be added.
+- **ERC-8004 identity.** No registry code at the canonical addresses on 18 Nov. On 26 Nov code exists at a different address, `0xF45E7f39Caba1d2055f613970575a7e7069636Be`. We have not read its interface and Parapet does not use it. An adapter is possible if it proves worth it.
 - **A rolling daily window**, a `maxPending` rule and per-agent idempotency in the receipt id, all recorded in `contracts/AUDIT_NOTES.md` as options that change the frozen interface.
 
 ## Decision log

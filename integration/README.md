@@ -81,6 +81,18 @@ The owner is only ever an encrypted keystore. The tool never prints, logs or wri
 
 **How this was tested without QDay.** The sandbox that built it cannot reach QDay. The live mode was rehearsed end to end against a local anvil started with chain id 44005: the real `Deploy.s.sol`, `update-addresses.py`, a real encrypted keystore, the agent key in `.env`, the bytecode check. Results: all 12 cases PASS; the cleanup swept back exactly the 0.070000 tUSD8 that left the vault; an agent that already existed got its exact old rules back; every refusal above fired with exit code 2 (except the gas money check, which was not triggered); no key or password appeared in any output or report. That proves the tooling. It does not prove how QDay's node behaves.
 
+## Judge re-run: read only, no keys
+
+Anyone can re-check our live run without a wallet. This reads the transaction hashes in `last-live-run.md`, fetches each receipt from the chain, decodes the vault events and prints MATCH or MISMATCH per case.
+
+```
+bash integration/judge-rerun.sh
+```
+
+It sends nothing and needs no key. Exit code 0 only if every case matches. Cases C01 to C10 are checked for the event the report claims (for example C02 must show `PaymentBlocked` with `ExceedsDailyBudget` and `ExceedsPerPaymentCap`); setup, cleanup and C00 and C11 are checked only for a receipt with success status. It also checks the chain id is 44005 and ignores logs from any other contract. It re-reads what happened; it does not re-run the cases (that is `run.sh --live`, which needs the owner keystore).
+
+Tested offline with a fake chain (`node --test integration/test/judge-rerun.test.mjs`, 6 tests: parsing the real report, a full match, a missing receipt, a wrong reason, a foreign contract, a wrong chain id and failed transactions). **The live read from the real RPC has not been run by us yet.** The first run on the owner's machine is the proof. If Node times out, the command already applies the network fix.
+
 ## Cases (the same in both modes)
 
 | ID | Case | What it proves |

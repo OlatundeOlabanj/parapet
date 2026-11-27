@@ -59,7 +59,9 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
     mapping(address owner => mapping(address agent => mapping(address payee => bool))) private _allowed;
     mapping(bytes32 receiptId => Receipt) private _receipts;
 
-    /// @dev One hash lock per owner. head 0 = no lock. remaining 0 with a head = exhausted (the lock no longer applies).
+    /// @dev One hash lock per owner. head 0 = no lock. A lock stays on until the owner replaces or disables it with a
+    ///      code (setHashLock). `remaining` counts the codes usable for actions. The last code is reserved for
+    ///      setHashLock, so a lock can never switch itself off by running out.
     struct HashLock {
         bytes32 head;
         uint32 remaining;
@@ -67,6 +69,8 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
     }
 
     mapping(address owner => HashLock) private _locks;
+    /// @dev Anchors an owner has used before. A reused anchor would make codes that were already revealed valid again.
+    mapping(address owner => mapping(bytes32 anchor => bool)) private _usedAnchors;
 
     uint32 private constant _MAX_LOCK_LENGTH = 1000;
 
@@ -91,23 +95,17 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
     }
 
     /// @inheritdoc IAllowanceVault
-    /// @dev With an active hash lock, an amount at or above the lock threshold reverts HashLockRequired. Use withdrawWithCode.
+    /// @dev With an active hash lock any withdrawal reverts HashLockRequired, whatever the amount. Use withdrawWithCode.
+    ///      (A per call threshold would let an attacker holding the owner key drain the vault in small pieces.)
     function withdraw(uint256 amount) external nonReentrant {
-        HashLock storage lock = _locks[msg.sender];
-        if (lock.head != bytes32(0) && lock.remaining > 0 && amount >= lock.threshold) revert HashLockRequired();
+        _requireNoLock();
         _withdraw(amount);
     }
 
     /// @inheritdoc IAllowanceVault
-    /// @dev Checks and consumes the code the same way approvePaymentWithCode does. A revert later rolls the code back.
+    /// @dev The code is checked and consumed first. A revert later rolls the code back.
     function withdrawWithCode(uint256 amount, bytes32 code) external nonReentrant {
-        HashLock storage lock = _locks[msg.sender];
-        if (lock.head == bytes32(0) || lock.remaining == 0) revert NoActiveHashLock();
-        if (_hashStep(msg.sender, code) != lock.head) revert BadHashCode();
-        uint32 left = lock.remaining - 1;
-        lock.head = code;
-        lock.remaining = left;
-        emit HashLockUsed(msg.sender, bytes32(0), left);
+        _useCode(code, bytes32(0));
         _withdraw(amount);
     }
 
@@ -126,6 +124,17 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
     /// @inheritdoc IAllowanceVault
     /// @dev Calling it again for a live agent replaces its rules, same as updateRules.
     function setAgent(address agent, Rules calldata rules) external {
+        _requireNoLock();
+        _setAgent(agent, rules);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    function setAgentWithCode(address agent, Rules calldata rules, bytes32 code) external {
+        _useCode(code, bytes32(0));
+        _setAgent(agent, rules);
+    }
+
+    function _setAgent(address agent, Rules calldata rules) private {
         AgentData storage a = _agents[msg.sender][agent];
         if (a.revoked) revert AgentAlreadyRevoked();
         _validate(rules);
@@ -136,6 +145,17 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
 
     /// @inheritdoc IAllowanceVault
     function updateRules(address agent, Rules calldata rules) external {
+        _requireNoLock();
+        _updateRules(agent, rules);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    function updateRulesWithCode(address agent, Rules calldata rules, bytes32 code) external {
+        _useCode(code, bytes32(0));
+        _updateRules(agent, rules);
+    }
+
+    function _updateRules(address agent, Rules calldata rules) private {
         AgentData storage a = _agents[msg.sender][agent];
         if (!a.exists) revert UnknownAgent();
         if (a.revoked) revert AgentAlreadyRevoked();
@@ -155,6 +175,17 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
 
     /// @inheritdoc IAllowanceVault
     function setPayeeAllowed(address agent, address payee, bool allowed) external {
+        if (allowed) _requireNoLock(); // removing a payee is a tightening and never needs a code
+        _setPayeeAllowed(agent, payee, allowed);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    function setPayeeAllowedWithCode(address agent, address payee, bool allowed, bytes32 code) external {
+        _useCode(code, bytes32(0));
+        _setPayeeAllowed(agent, payee, allowed);
+    }
+
+    function _setPayeeAllowed(address agent, address payee, bool allowed) private {
         if (!_agents[msg.sender][agent].exists) revert UnknownAgent();
         _allowed[msg.sender][agent][payee] = allowed;
         emit PayeeAllowed(msg.sender, agent, payee, allowed);
@@ -246,7 +277,7 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
         if (r.status == PaymentStatus.None || r.owner != msg.sender) revert UnknownReceipt();
         if (r.status != PaymentStatus.Pending) revert NotPending();
         HashLock storage lock = _locks[msg.sender];
-        if (lock.head != bytes32(0) && lock.remaining > 0 && r.amount >= lock.threshold) revert HashLockRequired();
+        if (lock.head != bytes32(0) && r.amount >= lock.threshold) revert HashLockRequired();
         _approve(receiptId, r);
     }
 
@@ -257,35 +288,51 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
         Receipt storage r = _receipts[receiptId];
         if (r.status == PaymentStatus.None || r.owner != msg.sender) revert UnknownReceipt();
         if (r.status != PaymentStatus.Pending) revert NotPending();
-        HashLock storage lock = _locks[msg.sender];
-        if (lock.head == bytes32(0) || lock.remaining == 0) revert NoActiveHashLock();
-        if (_hashStep(msg.sender, code) != lock.head) revert BadHashCode();
-        uint32 left = lock.remaining - 1;
-        lock.head = code;
-        lock.remaining = left;
-        emit HashLockUsed(msg.sender, receiptId, left);
+        _useCode(code, receiptId);
         _approve(receiptId, r);
     }
 
     /// @inheritdoc IAllowanceVault
-    /// @dev Opt in. A live lock (head set, codes left) can only be replaced or disabled with the next valid code, so an
-    ///      attacker with only the ECDSA key cannot swap it out. The code is not consumed by a replacement, the lock it
-    ///      belonged to is gone. anchor 0 disables.
-    function setHashLock(bytes32 anchor, uint32 length, uint128 threshold, bytes32 code) external {
+    /// @dev Opt in. While a lock is on, replacing or disabling it needs the next valid code (even the reserved last one),
+    ///      so an attacker with only the ECDSA key cannot swap it out. The code is not counted, the lock it belonged to is
+    ///      gone. anchor 0 disables. A new lock must come with `proof`, the code just before the anchor (H(proof) == anchor).
+    ///      That proves the owner derived the chain for this chain, vault and owner. The proof becomes the head, so it is
+    ///      public from this moment and counts as the first code spent. length is the number of codes in the chain
+    ///      (3 to 1000): one is the proof, one is reserved for the next setHashLock, the rest are usable.
+    function setHashLock(bytes32 anchor, uint32 length, uint128 threshold, bytes32 code, bytes32 proof) external {
         HashLock storage lock = _locks[msg.sender];
-        if (lock.head != bytes32(0) && lock.remaining > 0 && _hashStep(msg.sender, code) != lock.head) {
-            revert BadHashCode();
-        }
+        if (lock.head != bytes32(0) && _hashStep(msg.sender, code) != lock.head) revert BadHashCode();
         if (anchor == bytes32(0)) {
             delete _locks[msg.sender];
             emit HashLockSet(msg.sender, bytes32(0), 0, 0);
             return;
         }
-        if (length == 0 || length > _MAX_LOCK_LENGTH) revert InvalidHashLock();
-        lock.head = anchor;
-        lock.remaining = length;
+        if (length < 3 || length > _MAX_LOCK_LENGTH) revert InvalidHashLock();
+        if (_usedAnchors[msg.sender][anchor]) revert AnchorReused();
+        if (_hashStep(msg.sender, proof) != anchor) revert BadHashProof();
+        _usedAnchors[msg.sender][anchor] = true;
+        lock.head = proof;
+        lock.remaining = length - 2;
         lock.threshold = threshold;
         emit HashLockSet(msg.sender, anchor, length, threshold);
+    }
+
+    /// @dev Reverts HashLockRequired while the owner has a lock on.
+    function _requireNoLock() private view {
+        if (_locks[msg.sender].head != bytes32(0)) revert HashLockRequired();
+    }
+
+    /// @dev Checks and consumes one code for an action. Needs a lock and a usable code (the last one is reserved for
+    ///      setHashLock). Whatever the caller does afterwards reverts the whole call, code included.
+    function _useCode(bytes32 code, bytes32 receiptId) private {
+        HashLock storage lock = _locks[msg.sender];
+        if (lock.head == bytes32(0)) revert NoActiveHashLock();
+        if (lock.remaining == 0) revert LastCodeReserved();
+        if (_hashStep(msg.sender, code) != lock.head) revert BadHashCode();
+        uint32 left = lock.remaining - 1;
+        lock.head = code;
+        lock.remaining = left;
+        emit HashLockUsed(msg.sender, receiptId, left);
     }
 
     /// @dev The shared body of both approval functions. The caller has already checked ownership and the lock.

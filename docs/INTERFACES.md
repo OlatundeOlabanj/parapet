@@ -590,3 +590,7 @@ Consequences, all binding:
 
 - `cast code` on rpc-test.qday.info, run by the owner on 26 Nov: code exists at `0xF45E7f39Caba1d2055f613970575a7e7069636Be` (the ERC-8004 registry another team uses) and at the canonical EntryPoint v0.7 `0x0000000071727De22E5E9d8BAf0edAc6f37da032`. This replaces the 18 Nov wording "not live" in sections 9 and 12 for those two addresses. The canonical ERC-8004 addresses still had no code on 18 Nov; not re-checked.
 - We still do not integrate or claim ERC-4337 or ERC-8004. Open question for the controller: an optional read of that registry in the payee check. Needs its interface read from chain first.
+
+### 1.22 judge-rerun (27 Nov 2026)
+
+`integration/judge-rerun.sh` (code `integration/src/judge-rerun.mjs`) is a read-only, keyless re-check of `integration/last-live-run.md`: it fetches each listed transaction receipt, decodes vault events and prints MATCH or MISMATCH per case, exit 0 only if all match. Offline test: `integration/test/judge-rerun.test.mjs` (6 tests, fake chain). Run against the real RPC on 27 Nov 2026 on the owner's machine: RESULT MATCH, 13 of 13 rows, 60 transactions (`integration/last-judge-rerun.txt`). It adds no contract or API change.

@@ -52,6 +52,7 @@ This document is long on purpose. It is the technical record of the project and 
 | Payee Shield, engine and SDK side (`shieldCheck`, `GET /api/shield/check`) | Built and tested on fixtures and the fake chain (T2.19, merged 25 Nov). Not run against the real chain, where the zero value transfer history will first be read. | `engine/API.md`, `sdk/test/shield.test.js` |
 | RPC retry on connection reset, explorer first log reader in the SDK and engine | Built and tested against fakes (T2.16, merged 25 Nov). Never met the real explorer. | `sdk/test/retry.test.js`, `sdk/test/log-reader.test.js` |
 | Hash lock approvals, notifications, MCP server, invoice and batch checks, three settlement states | **Decided, specified and queued, not built.** Each is described under "Decided and queued features". | `docs/INTERFACES.md` sections 1.5 to 1.12, `docs/TASKS.md` |
+| Post-quantum payee identity (ML-DSA-65 statements checked off chain, key hash committed in `PayeeKeys`) | **Built and tested on a mock chain, not deployed, not independently reviewed.** The chain does not verify ML-DSA; the payer's engine does. Protects payees that opt in. | `docs/PQ_PAYEE_IDENTITY.md`, `contracts/src/PayeeKeys.sol`, `sdk/src/pq.js`, `engine/src/pq-attest.js` |
 | ERC-4337, x402, ERC-8004, post-quantum signatures | **Not integrated.** Roadmap only. | |
 
 ## The problem and the idea

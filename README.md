@@ -4,6 +4,8 @@
 
 Parapet is a vault contract, a payee registry and the software around them (an engine, an agent runner, a merchant, an SDK and an owner app) for the QDay Aevum testnet (chain 44005). The owner funds a vault with tUSD8 and gives each payer, human script or AI agent, a key with rules: a daily budget, a most-per-payment, an amount above which the owner must approve, a time limit and a list of payees. Before any money moves, the payee's name is checked against a registry and the address is checked against the owner's list. **The contract enforces both checks and the limits. The software around it only helps the owner see and the agent behave.**
 
+**Judges: start with [`JUDGE.md`](JUDGE.md)** (five minutes, five checks). How this differs from similar entries: [`docs/COMPARISON.md`](docs/COMPARISON.md).
+
 Test network and test tokens only. Built for the QDay Aevum Builder Challenge. Made by TJS Code.
 
 **Proof page: [`web/proof.html`](web/proof.html)** reads the vault straight from the chain over HTTPS, no wallet needed, and lets anyone verify a blocked attack or a receipt. Open `web/proof.html?demo=1` to see it on labelled demo data.

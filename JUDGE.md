@@ -1,0 +1,37 @@
+# For judges: Parapet in five minutes
+
+**Parapet checks who you are paying before money moves, then caps how much.** Confirmation of Payee for stablecoin payments on the QDay Aevum testnet (chain 44005). An agent or a person can only pay a name that is registered to the exact address, to an address the owner allowed, within a daily budget, a per payment cap and an approval limit. The rules live in a vault contract, not in the agent.
+
+Test network and test tokens only. Nothing here has had an external audit.
+
+## Check it yourself, in this order
+
+| # | Do this | What you should see | Time |
+|---|---|---|---|
+| 1 | Open the **proof page** (`web/proof.html`, hosted link in the BUIDL page) | Real vault receipts and blocked attempts read straight from chain 44005, each with an explorer link. No wallet needed. | 1 min |
+| 2 | `bash integration/judge-rerun.sh` (Node 22, no key, sends nothing) | `RESULT: MATCH 13 of 13 rows, 60 transactions read`. It re-reads every transaction of our live run and checks the vault events against what the report says (for example `PaymentBlocked(ExceedsDailyBudget)`). Our own run of it is saved in `integration/last-judge-rerun.txt`. | 1 min |
+| 3 | `bash contracts/script/verify-bytecode.sh` | The deployed vault and registry bytecode match a clean build of this repository. | 2 min |
+| 4 | Open the **owner app** (`web/index.html`) and the guided tour (`web/tour.html`) | Plain words, no jargon: why a payment was blocked, what the owner can do. The Rules, Queue and Shield screens. Mock data is labelled "Demo data". | 3 min |
+| 5 | Run the tests: `cd contracts && forge test`, `cd engine && npm ci && npm test`, `cd sdk && npm ci && npm test`, `cd web/tests && npm ci && npm test` | Counts are in `README.md`. The contract suite includes fuzz and invariant tests. | 3 min |
+
+## What is different about it
+
+- **It blocks on chain.** The vault asks the registry at the moment of payment. A name that is close but not equal ("Acme Data Limited", a Cyrillic "А" for "A") is not the registered name, so it does not pay, and the app says why in plain words.
+- **Payee Shield** flags lookalike addresses (same first and last digits), zero-value "poison" transfers and unknown addresses before an owner allows them.
+- **Hash lock** (built, in review): large approvals and withdrawals need a one-time code from a hash chain, so someone holding only the owner's wallet key cannot approve them.
+- **Post-quantum payee identity** (built on a mock chain, not deployed): a payee can sign "this name pays to this address" with ML-DSA-65 and commit the key hash on chain. Our engine checks the signature off chain. See `docs/PQ_PAYEE_IDENTITY.md`.
+- **Exactly once.** Idempotency keys, one nonce manager and restart recovery in the engine, tested with injected failures.
+- **Gasless approval path** (`payBySig`) and a 24 hour approval window with the allowlist and the registry re-checked at approval time.
+
+## Honest limits (all of them are in the README too)
+
+1. Testnet and test tokens only. No external audit. Slither was not run in our environment.
+2. The chain has no post-quantum signature verifier today (QDay plans native ML-DSA-65 accounts for Q2 2027). Parapet does **not** make the chain, the vault or the owner's keys quantum safe. The hash lock and the payee statements are narrower, stated protections. Their scope is written in `docs/SECURITY.md` and `docs/PQ_PAYEE_IDENTITY.md`.
+3. The vault pays only addresses the owner allowed, and checks the name hash with the registry. If the owner allows a wrong address, the vault cannot know.
+4. The registry is first come, first served. We do not verify real-world identity of a name. Parapet is a check against a list, not a legal identity check, and claims no regulatory compliance.
+5. Amounts below the hash lock threshold are not covered by it.
+6. A stolen owner key can do everything the owner can, except what the hash lock gates.
+7. The relayer for gasless payments is simulated in the app. Live mode hides it.
+
+## Where things are
+`contracts/` vault, registry, tests · `engine/` payment engine and HTTP API · `sdk/` JavaScript SDK · `agent/` and `merchant/` demo parties · `web/` owner app, proof page, tour · `integration/` live run and judge re-run · `docs/` interfaces, security, deployments, demo script · `docs/COMPARISON.md` how it differs from similar entries.

@@ -241,10 +241,13 @@
     ApprovalExpired: 'The 24 hour window to approve this payment has passed. It can no longer be approved. You can reject it.',
     SignatureExpired: 'The agent signed this payment, but its deadline has passed. It was not sent. The agent has to sign a new one.',
     BadSignature: 'The signature on this payment is not valid, so it was not sent. Nothing was spent.',
-    HashLockRequired: 'This amount needs a one time code from your hash lock. Use the code option and enter the next code from your codes file. Nothing was sent.',
+    HashLockRequired: 'Your hash lock is on, so this needs a one time code from your codes file. Nothing was sent.',
     BadHashCode: 'That code is not the next one in your lock, so nothing was sent and the code was not used up. Codes work once, in order. Check that you opened the right file.',
-    InvalidHashLock: 'A hash lock needs between 1 and 1,000 codes.',
-    NoActiveHashLock: 'There is no active hash lock on this vault, or every code has been used.'
+    InvalidHashLock: 'A hash lock needs between 3 and 1,000 codes.',
+    NoActiveHashLock: 'There is no hash lock on this vault, so a code was not needed.',
+    LastCodeReserved: 'Only the last code is left, and it is kept for renewing or turning off the lock. Renew the lock first, then try again.',
+    AnchorReused: 'This lock was already used once. Make a new lock with a new codes file.',
+    BadHashProof: 'The codes file does not fit this owner and vault, so the lock was not set. Make a new one from this page.'
   };
 
   /* ---------------------------------------------------------------- hash lock (INTERFACES 1.8 and 1.18)
@@ -267,9 +270,11 @@
     if (!g) throw new Error('This browser cannot make a safe random secret.');
     g.getRandomValues(b); var h = ''; b.forEach(function (x) { h += ('0' + x.toString(16)).slice(-2); }); return '0x' + h;
   }
-  /* What the vault reports for an owner: { supported, head, remaining, threshold }. Active means codes are left. */
-  function lockActive(l) { return !!(l && l.supported !== false && l.head && l.head !== ZERO32 && Number(l.remaining) > 0); }
-  /* True when this amount (base units) needs a code to approve or withdraw. */
+  /* What the vault reports for an owner: { supported, head, remaining, threshold }. remaining counts usable codes, the last one is reserved for renewing. Active means a lock is on. */
+  function lockActive(l) { return !!(l && l.supported !== false && l.head && l.head !== ZERO32); }
+  /* Only the reserved code is left: every action except renewing or turning the lock off is refused. */
+  function lockReservedOnly(l) { return lockActive(l) && Number(l.remaining) === 0; }
+  /* True when approving a payment of this amount (base units) needs a code. Withdrawals and agent or payee changes need one whenever a lock is on. */
   function lockNeeds(l, amount) { return lockActive(l) && BigInt(amount) >= BigInt(l.threshold); }
   /* Turns what the person typed or loaded into the code to send, or says what is wrong. Never sends anything anywhere. */
   function lockPickCode(text, l, chainId, vault, owner) {
@@ -278,7 +283,7 @@
     if (t.charAt(0) === '{') {
       var o; try { o = JSON.parse(t); } catch (e) { return { error: 'That file could not be read. Choose the codes file you downloaded when you set the lock.' }; }
       if (!o || !Array.isArray(o.codes)) return { error: 'That file has no codes in it. Choose the codes file you downloaded when you set the lock.' };
-      code = o.codes[Number(l.remaining) - 1];
+      code = o.codes[Number(l.remaining)];
       if (!code) return { error: 'That file does not have the next code. It may be from an older lock.' };
     } else if (/^0x[0-9a-fA-F]{64}$/.test(t)) code = t.toLowerCase();
     else return { error: 'A code is 0x followed by 64 letters and numbers. Paste it exactly, or choose your codes file.' };
@@ -343,7 +348,7 @@
 
   var api = {
     MAX_LOG_RANGE: MAX_LOG_RANGE, pagedLogs: pagedLogs,
-    LOCK_DOMAIN: LOCK_DOMAIN, ZERO32: ZERO32, lockStep: lockStep, lockChain: lockChain, randomSecret: randomSecret, lockActive: lockActive, lockNeeds: lockNeeds, lockPickCode: lockPickCode,
+    LOCK_DOMAIN: LOCK_DOMAIN, ZERO32: ZERO32, lockStep: lockStep, lockChain: lockChain, randomSecret: randomSecret, lockActive: lockActive, lockReservedOnly: lockReservedOnly, lockNeeds: lockNeeds, lockPickCode: lockPickCode,
     keccak256Bytes: keccak256Bytes, keccak256Utf8: keccak256Utf8, hexToBytes: hexToBytes,
     receiptId: receiptId, idempotencyKey: idempotencyKey, reasonHash: reasonHash,
     normalizeName: normalizeName, nameHash: nameHash, stripSuffix: stripSuffix, editDistance: editDistance,

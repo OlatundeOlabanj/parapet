@@ -88,14 +88,14 @@
       if (BigInt(v) > BigInt(snap.balance)) { funds.querySelector('#ferr').textContent = 'The vault holds only ' + Core.tusd(snap.balance) + '.'; return; }
       UI.confirmSheet({ title: 'Withdraw from the vault?', lines: ['Your vault balance goes from ' + Core.tusd(snap.balance) + ' to ' + Core.tusd((BigInt(snap.balance) - BigInt(v)).toString()) + '. The agent can only spend what stays in the vault.'], confirm: 'Withdraw ' + Core.tusd(v), cancel: 'Not now' }).then(function (yes) {
         if (!yes) return;
-        var coded = Core.lockNeeds(snap.lock, v);
+        var coded = Core.lockActive(snap.lock);
         var send = coded ? Store.askCode('Enter your code to withdraw', function (code) { return Api.backend.withdrawWithCode(Api.owner(), v, code); }) : Api.backend.withdraw(Api.owner(), v);
         return guard(send).then(function (res) { if (res === false) return; UI.toast('Withdrew ' + Core.tusd(v) + '.'); return refresh(); }).catch(function (e) { UI.toast(Store.explainError(e), 7000); return refresh(); });
       });
     }
 
     /* ------------------------------------------------------------ hash lock (T1.15) */
-    var SCOPE = 'The lock protects large approvals and large withdrawals only against someone who holds just your owner key. It does not make the key or the chain quantum safe, and amounts below the lock amount are not covered.';
+    var SCOPE = 'While the lock is on, someone who holds just your owner key cannot withdraw, change an agent, allow a new payee or approve a large payment without a code from your file. Your agent keeps paying inside the rules it already has. A code that is visible on the network before it is confirmed can be used once by whoever sees it first. The lock does not make the key or the chain quantum safe.';
     var lastChain = null;
     function saveFile(chain) {
       var body = JSON.stringify({ note: 'Parapet hash lock codes. Keep this file offline. Anyone with it can approve large payments from your vault. Each code works once, last to first.', domain: chain.domain, anchor: chain.anchor, length: chain.length, codes: chain.codes }, null, 2);
@@ -112,18 +112,19 @@
         lockBox.innerHTML = '<h2>Hash lock</h2><p class="muted" id="lockstate">' + UI.status('idle', 'Not on this vault') + ' This vault was deployed before the hash lock existed. A newer vault with the lock is being prepared. Your funds and rules are not affected.</p><p class="small muted">' + UI.esc(SCOPE) + '</p>';
         return;
       }
-      var active = Core.lockActive(l), used = !active && l.head !== Core.ZERO32 && Number(l.remaining) === 0;
+      var active = Core.lockActive(l), reserved = Core.lockReservedOnly(l), used = false;
       var head = '<h2>Hash lock</h2>' +
-        (active ? '<p id="lockstate">' + UI.status('ok', 'Lock on') + ' ' + l.remaining + (l.remaining === 1 ? ' code' : ' codes') + ' left. Approving or withdrawing ' + Core.tusd(l.threshold) + ' or more needs one.</p>'
+        (reserved ? '<p id="lockstate">' + UI.status('wait', 'Renew the lock') + ' Only the reserved last code is left. Everything that needs a code is refused until you renew the lock or turn it off.</p>'
+          : active ? '<p id="lockstate">' + UI.status('ok', 'Lock on') + ' ' + l.remaining + (l.remaining === 1 ? ' code' : ' codes') + ' left. Withdrawing, changing an agent, allowing a payee, or approving ' + Core.tusd(l.threshold) + ' or more needs one.</p>'
           : used ? '<p id="lockstate">' + UI.status('wait', 'All codes used') + ' Large amounts need only your wallet again. Create a new lock to protect them.</p>'
           : '<p id="lockstate">' + UI.status('idle', 'Lock off') + ' Large amounts need only your wallet. A lock adds one more step that a stolen owner key cannot do.</p>');
-      var form = active ? '' :
-        '<form id="lf" class="stack" novalidate><label class="field"><span>Ask for a code at this amount or more, in tUSD8</span><input id="lthr" inputmode="decimal" autocomplete="off" value="20"></label>' +
+      var form = active && !reserved ? '' :
+        '<form id="lf" class="stack" novalidate><label class="field"><span>Ask for a code to approve this amount or more, in tUSD8</span><input id="lthr" inputmode="decimal" autocomplete="off" value="20"></label>' +
         '<label class="field"><span>How many codes</span><select id="lcnt"><option value="10">10 codes</option><option value="50" selected>50 codes</option><option value="100">100 codes</option></select></label>' +
-        '<div class="err" id="lerr" role="alert"></div><button class="btn primary" type="submit">Create my lock</button></form>';
+        '<div class="err" id="lerr" role="alert"></div><button class="btn primary" type="submit">' + (reserved ? 'Renew my lock' : 'Create my lock') + '</button></form>';
       var off = active ? '<div class="actions-row"><button class="btn" type="button" id="loff">Turn the lock off</button></div>' : '';
       var again = lastChain ? '<div class="actions-row"><button class="btn" type="button" id="ldl">Download the codes file again</button></div><p class="small muted">The codes exist only in this page. If you close it, they are gone.</p>' : '';
-      lockBox.innerHTML = head + form + off + again + '<p class="small muted" id="lockscope">' + UI.esc(SCOPE) + ' If you lose the codes file, large amounts cannot move until you use up the lock and make a new one, so keep it offline in a safe place.</p>';
+      lockBox.innerHTML = head + form + off + again + '<p class="small muted" id="lockscope">' + UI.esc(SCOPE) + ' If you lose the codes file, withdrawals and agent changes stay blocked, and the lock can only be removed with a code from that file, so keep it offline in a safe place.</p>';
       var lf = lockBox.querySelector('#lf'); if (lf) lf.addEventListener('submit', function (e) { e.preventDefault(); createLock(); });
       var dl = lockBox.querySelector('#ldl'); if (dl) dl.onclick = function () { saveFile(lastChain); };
       var lo = lockBox.querySelector('#loff'); if (lo) lo.onclick = turnOff;
@@ -138,21 +139,23 @@
       saveFile(lastChain);
       UI.confirmSheet({
         title: 'Set the hash lock?',
-        lines: ['Your browser just downloaded parapet-lock-codes.json with ' + n + ' one time codes. Move it somewhere offline now. If you lose it, large amounts cannot move until you use up the lock.',
-          'From now on, approving or withdrawing ' + Core.tusd(thr) + ' or more needs the next code from that file. Smaller amounts work as before.',
-          'Only a fingerprint of the codes goes on chain. The codes themselves are never sent anywhere.'],
+        lines: ['Your browser just downloaded parapet-lock-codes.json with ' + n + ' one time codes. Move it somewhere offline now. If you lose it, withdrawals and agent changes stay blocked.',
+          'From now on, withdrawing, changing an agent, allowing a new payee, and approving ' + Core.tusd(thr) + ' or more all need the next code from that file. Your agent keeps paying inside its current rules.',
+          'One code is revealed now to prove the file matches this vault, and the last code is kept for renewing the lock. Only a fingerprint of the rest goes on chain.'],
         confirm: 'I saved the file. Set the lock', cancel: 'Not now'
       }).then(function (yes) {
         if (!yes) { sig.lock = ''; paintLock(snap); return; }
-        return guard(Api.backend.setHashLock(Api.owner(), lastChain.anchor, n, thr, Core.ZERO32)).then(function () { UI.toast('Hash lock is on. Keep the codes file offline.'); return refresh(); })
+        var proof = lastChain.codes[n - 1];
+        var setSend = Core.lockActive(snap.lock) ? Store.askCode('Enter your last code to renew the lock', function (code) { return guard(Api.backend.setHashLock(Api.owner(), lastChain.anchor, n, thr, code, proof)); }) : guard(Api.backend.setHashLock(Api.owner(), lastChain.anchor, n, thr, Core.ZERO32, proof));
+        return setSend.then(function (res) { if (res === false) { lastChain = null; return refresh(); } UI.toast('Hash lock is on. Keep the codes file offline.'); return refresh(); })
           .catch(function (e) { UI.toast(Store.explainError(e), 7000); lastChain = null; return refresh(); });
       });
     }
     function turnOff() {
       if (busy || UI.needWallet()) return;
-      UI.confirmSheet({ title: 'Turn the hash lock off?', lines: ['Large amounts will need only your wallet again. You need one of your codes to do this, so nobody with only your owner key can switch it off.'], confirm: 'Continue', cancel: 'Keep the lock' }).then(function (yes) {
+      UI.confirmSheet({ title: 'Turn the hash lock off?', lines: ['Withdrawals, agent changes and large approvals will need only your wallet again. You need one of your codes to do this, so nobody with only your owner key can switch it off.'], confirm: 'Continue', cancel: 'Keep the lock' }).then(function (yes) {
         if (!yes) return;
-        return Store.askCode('Enter your code to turn the lock off', function (code) { return guard(Api.backend.setHashLock(Api.owner(), Core.ZERO32, 0, '0', code)); }).then(function (res) {
+        return Store.askCode('Enter your code to turn the lock off', function (code) { return guard(Api.backend.setHashLock(Api.owner(), Core.ZERO32, 0, '0', code, Core.ZERO32)); }).then(function (res) {
           if (res === false) return; lastChain = null; UI.toast('Hash lock is off.'); return refresh();
         }).catch(function (e) { UI.toast(Store.explainError(e), 7000); return refresh(); });
       });
@@ -203,7 +206,9 @@
         UI.confirmSheet({ title: fresh ? 'Set up agent ' + Core.shortHex(target, 6, 4) + '?' : 'Save these rules?', lines: lines, confirm: fresh ? 'Set up agent' : 'Save rules', cancel: 'Not now' }).then(function (yes) {
           if (!yes) return;
           var b = Api.backend, o = Api.owner();
-          return guard(fresh ? b.setAgent(o, target, out.rules) : b.updateRules(o, target, out.rules)).then(function () { UI.toast(fresh ? 'Agent set up.' : 'Rules saved.'); sig.agent = ''; return refresh(); })
+          var locked = Core.lockActive(Store.snap.lock);
+          var send = locked ? Store.askCode(fresh ? 'Enter your code to set up the agent' : 'Enter your code to save the rules', function (code) { return fresh ? b.setAgentWithCode(o, target, out.rules, code) : b.updateRulesWithCode(o, target, out.rules, code); }) : (fresh ? b.setAgent(o, target, out.rules) : b.updateRules(o, target, out.rules));
+          return guard(send).then(function (res) { if (res === false) return; UI.toast(fresh ? 'Agent set up.' : 'Rules saved.'); sig.agent = ''; return refresh(); })
             .catch(function (e2) { UI.toast(Store.explainError(e2), 7000); });
         });
       });
@@ -239,7 +244,8 @@
         confirm: on ? 'Allow this payee' : 'Stop allowing', cancel: 'Not now'
       }).then(function (yes) {
         if (!yes) return;
-        return guard(Api.backend.setPayeeAllowed(Api.owner(), snap.agent.agent, payee, on)).then(function () { UI.toast(on ? 'Payee allowed.' : 'Payee removed.'); return refresh(); }).catch(function (e) { UI.toast(Store.explainError(e), 7000); });
+        var sendP = on && Core.lockActive(snap.lock) ? Store.askCode('Enter your code to allow this payee', function (code) { return Api.backend.setPayeeAllowedWithCode(Api.owner(), snap.agent.agent, payee, true, code); }) : Api.backend.setPayeeAllowed(Api.owner(), snap.agent.agent, payee, on);
+        return guard(sendP).then(function (res) { if (res === false) return; UI.toast(on ? 'Payee allowed.' : 'Payee removed.'); return refresh(); }).catch(function (e) { UI.toast(Store.explainError(e), 7000); });
       });
     }
     allow.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-payee]'); if (b) toggle(b.getAttribute('data-payee'), b.getAttribute('data-to') === 'on'); });

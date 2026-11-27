@@ -72,7 +72,10 @@
     B.rejectPayment = function (owner, id) { return vaultSend('rejectPayment', [id], owner); };
     B.approvePaymentWithCode = function (owner, id, code) { return vaultSend('approvePaymentWithCode', [id, code], owner); };
     B.withdrawWithCode = function (owner, amount, code) { return vaultSend('withdrawWithCode', [amount, code], owner); };
-    B.setHashLock = function (owner, anchor, length, threshold, code) { return vaultSend('setHashLock', [anchor, length, threshold, code], owner); };
+    B.setHashLock = function (owner, anchor, length, threshold, code, proof) { return vaultSend('setHashLock', [anchor, length, threshold, code, proof || Core.ZERO32], owner); };
+    B.setAgentWithCode = function (owner, agent, rules, code) { return vaultSend('setAgentWithCode', [agent, ruleTuple(rules), code], owner); };
+    B.updateRulesWithCode = function (owner, agent, rules, code) { return vaultSend('updateRulesWithCode', [agent, ruleTuple(rules), code], owner); };
+    B.setPayeeAllowedWithCode = function (owner, agent, payee, allowed, code) { return vaultSend('setPayeeAllowedWithCode', [agent, payee, !!allowed, code], owner); };
 
     /* ---------------------------------------------------------------- reads */
     function str(v) { return v.toString(); }

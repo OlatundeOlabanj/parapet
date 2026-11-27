@@ -190,7 +190,7 @@
     var snap = Store.snap, l = snap.lock, info = root.Api.backend.info, UI = root.UI;
     return UI.codeSheet({
       title: title,
-      lines: ['Your hash lock has ' + l.remaining + (l.remaining === 1 ? ' code' : ' codes') + ' left. Each code works once and the file is read only in this browser.'],
+      lines: [Core.lockReservedOnly(l) ? 'Only the last code is left. It is kept for renewing or turning off the lock. The file is read only in this browser.' : 'Your hash lock has ' + l.remaining + (l.remaining === 1 ? ' code' : ' codes') + ' left. Each code works once and the file is read only in this browser.'],
       confirm: 'Use this code', cancel: 'Not now'
     }).then(function (text) {
       if (text === null) return false;

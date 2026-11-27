@@ -28,52 +28,67 @@ test('a random secret is 32 bytes and different each time', () => {
   assert.match(a, /^0x[0-9a-f]{64}$/); assert.notEqual(a, b);
 });
 
-test('lockPickCode: pasted code, codes file, wrong code, junk', () => {
-  const codes = Core.lockChain(SECRET, 3, CHAIN_ID, C.VAULT, C.OWNER);
-  const l = { supported: true, head: codes[3], remaining: 3, threshold: '1' };
-  assert.equal(Core.lockPickCode(codes[2], l, CHAIN_ID, C.VAULT, C.OWNER).code, codes[2]);
-  assert.equal(Core.lockPickCode(JSON.stringify({ codes }), l, CHAIN_ID, C.VAULT, C.OWNER).code, codes[2], 'a file gives the next code by itself');
-  const after = { ...l, head: codes[2], remaining: 2 };
-  assert.equal(Core.lockPickCode(JSON.stringify({ codes }), after, CHAIN_ID, C.VAULT, C.OWNER).code, codes[1]);
-  assert.match(Core.lockPickCode(codes[1], l, CHAIN_ID, C.VAULT, C.OWNER).error, /does not fit/, 'a skipped code is refused before sending');
+test('lockPickCode: pasted code, codes file (c[remaining]), wrong code, junk', () => {
+  const codes = Core.lockChain(SECRET, 5, CHAIN_ID, C.VAULT, C.OWNER);
+  // right after setHashLock: head = c[4] (the proof), remaining = 3, the next code is c[3]
+  const l = { supported: true, head: codes[4], remaining: 3, threshold: '1' };
+  assert.equal(Core.lockPickCode(codes[3], l, CHAIN_ID, C.VAULT, C.OWNER).code, codes[3]);
+  assert.equal(Core.lockPickCode(JSON.stringify({ codes }), l, CHAIN_ID, C.VAULT, C.OWNER).code, codes[3], 'a file gives the next code by itself');
+  const after = { ...l, head: codes[3], remaining: 2 };
+  assert.equal(Core.lockPickCode(JSON.stringify({ codes }), after, CHAIN_ID, C.VAULT, C.OWNER).code, codes[2]);
+  const last = { ...l, head: codes[1], remaining: 0 };
+  assert.equal(Core.lockPickCode(JSON.stringify({ codes }), last, CHAIN_ID, C.VAULT, C.OWNER).code, codes[0], 'the reserved code');
+  assert.match(Core.lockPickCode(codes[2], l, CHAIN_ID, C.VAULT, C.OWNER).error, /does not fit/, 'a skipped code is refused before sending');
+  assert.match(Core.lockPickCode(codes[4], l, CHAIN_ID, C.VAULT, C.OWNER).error, /does not fit/, 'the proof is already public and is not a code');
   assert.match(Core.lockPickCode('0x1234', l, CHAIN_ID, C.VAULT, C.OWNER).error, /64/);
   assert.match(Core.lockPickCode('', l, CHAIN_ID, C.VAULT, C.OWNER).error, /Paste a code/);
   assert.match(Core.lockPickCode('{nope', l, CHAIN_ID, C.VAULT, C.OWNER).error, /could not be read/);
   assert.match(Core.lockPickCode('{"a":1}', l, CHAIN_ID, C.VAULT, C.OWNER).error, /no codes/);
-  const other = Core.lockChain(SECRET, 3, CHAIN_ID, C.VAULT, C.AGENT);
+  const other = Core.lockChain(SECRET, 5, CHAIN_ID, C.VAULT, C.AGENT);
   assert.match(Core.lockPickCode(JSON.stringify({ codes: other }), l, CHAIN_ID, C.VAULT, C.OWNER).error, /does not fit/, 'a file for another owner is refused');
 });
 
-test('lockActive and lockNeeds follow the contract: at or above the threshold, only while codes are left', () => {
+test('lockActive, lockReservedOnly and lockNeeds follow the contract', () => {
   const l = { supported: true, head: '0x' + '11'.repeat(32), remaining: 2, threshold: '20000000' };
+  assert.equal(Core.lockActive(l), true);
   assert.equal(Core.lockNeeds(l, '19999999'), false);
   assert.equal(Core.lockNeeds(l, '20000000'), true);
-  assert.equal(Core.lockNeeds({ ...l, remaining: 0 }, '99999999'), false, 'exhausted');
+  assert.equal(Core.lockActive({ ...l, remaining: 0 }), true, 'a lock with only the reserved code is still on');
+  assert.equal(Core.lockReservedOnly({ ...l, remaining: 0 }), true);
+  assert.equal(Core.lockReservedOnly(l), false);
+  assert.equal(Core.lockNeeds({ ...l, remaining: 0 }, '99999999'), true, 'it does not switch itself off');
   assert.equal(Core.lockNeeds({ ...l, head: Core.ZERO32 }, '99999999'), false, 'no lock');
-  assert.equal(Core.lockNeeds({ supported: false }, '99999999'), false, 'old vault');
+  assert.equal(Core.lockActive({ supported: false }), false, 'old vault');
 });
 
-test('demo backend: set, approve needs a code, wrong and replayed codes refused, the code is used only on success', async () => {
+const lockWith = async (M, n, thr) => {
+  const codes = Core.lockChain(SECRET, n, CHAIN_ID, C.VAULT, C.OWNER);
+  await M.setHashLock(C.OWNER, codes[n], n, String(thr), Core.ZERO32, codes[n - 1]);
+  return codes;
+};
+
+test('demo backend: set needs a proof, approve needs a code, wrong and replayed codes refused, a code is used only on success', async () => {
   const M = fresh();
   const pend = (await M.getEvents(C.OWNER)).filter(e => e.name === 'PaymentQueued').map(e => e.args.receiptId);
   const [p1, p2] = pend, amt = BigInt((await M.getReceipt(p1)).amount);
-  const codes = Core.lockChain(SECRET, 3, CHAIN_ID, C.VAULT, C.OWNER);
+  const codes = Core.lockChain(SECRET, 5, CHAIN_ID, C.VAULT, C.OWNER);
   assert.equal((await M.hashLockOf(C.OWNER)).remaining, 0);
-  await rejects(M.setHashLock(C.OWNER, codes[3], 0, '1', Core.ZERO32), 'InvalidHashLock');
-  await rejects(M.setHashLock(C.OWNER, codes[3], 1001, '1', Core.ZERO32), 'InvalidHashLock');
-  await M.setHashLock(C.OWNER, codes[3], 3, String(amt), Core.ZERO32);
+  await rejects(M.setHashLock(C.OWNER, codes[5], 2, '1', Core.ZERO32, codes[4]), 'InvalidHashLock');
+  await rejects(M.setHashLock(C.OWNER, codes[5], 1001, '1', Core.ZERO32, codes[4]), 'InvalidHashLock');
+  await rejects(M.setHashLock(C.OWNER, codes[5], 5, '1', Core.ZERO32, '0x' + '12'.repeat(32)), 'BadHashProof');
+  await M.setHashLock(C.OWNER, codes[5], 5, String(amt), Core.ZERO32, codes[4]);
   const l = await M.hashLockOf(C.OWNER);
-  assert.deepEqual([l.head, l.remaining, l.threshold, l.supported], [codes[3], 3, String(amt), true]);
+  assert.deepEqual([l.head, l.remaining, l.threshold, l.supported], [codes[4], 3, String(amt), true]);
   await rejects(M.approvePayment(C.OWNER, p1), 'HashLockRequired');
-  await rejects(M.approvePaymentWithCode(C.OWNER, p1, codes[1]), 'BadHashCode');
+  await rejects(M.approvePaymentWithCode(C.OWNER, p1, codes[2]), 'BadHashCode');
   await rejects(M.approvePaymentWithCode(C.OWNER, p1, '0x' + '00'.repeat(32)), 'BadHashCode');
   assert.equal((await M.hashLockOf(C.OWNER)).remaining, 3, 'a refused code is not used up');
   const bal = BigInt(await M.balanceOf(C.OWNER));
-  await M.approvePaymentWithCode(C.OWNER, p1, codes[2]);
+  await M.approvePaymentWithCode(C.OWNER, p1, codes[3]);
   assert.equal((await M.getReceipt(p1)).status, 'Executed');
   assert.equal(BigInt(await M.balanceOf(C.OWNER)), bal - amt);
   assert.equal((await M.hashLockOf(C.OWNER)).remaining, 2);
-  await rejects(M.approvePaymentWithCode(C.OWNER, p2, codes[2]), 'BadHashCode'); // replay
+  await rejects(M.approvePaymentWithCode(C.OWNER, p2, codes[3]), 'BadHashCode'); // replay
   const ev = (await M.getEvents(C.OWNER)).filter(e => /^HashLock/.test(e.name)).map(e => e.name);
   assert.deepEqual(ev, ['HashLockSet', 'HashLockUsed']);
 });
@@ -81,32 +96,56 @@ test('demo backend: set, approve needs a code, wrong and replayed codes refused,
 test('demo backend: a failed approval does not use up the code', async () => {
   const M = fresh();
   const [p1] = (await M.getEvents(C.OWNER)).filter(e => e.name === 'PaymentQueued').map(e => e.args.receiptId);
-  const codes = Core.lockChain(SECRET, 2, CHAIN_ID, C.VAULT, C.OWNER);
-  await M.setHashLock(C.OWNER, codes[2], 2, '1', Core.ZERO32);
-  await M.revokeAgent(C.OWNER, C.AGENT);
-  await rejects(M.approvePaymentWithCode(C.OWNER, p1, codes[1]), 'ApprovalBlocked');
+  const codes = await lockWith(M, 4, 1);
+  await M.revokeAgent(C.OWNER, C.AGENT); // tightening is free
+  await rejects(M.approvePaymentWithCode(C.OWNER, p1, codes[2]), 'ApprovalBlocked');
   assert.equal((await M.hashLockOf(C.OWNER)).remaining, 2);
 });
 
-test('demo backend: large withdrawals are gated too, small ones are not, an exhausted lock is off', async () => {
+test('demo backend: with a lock on every withdrawal needs a code, whatever the size', async () => {
   const M = fresh();
-  const codes = Core.lockChain(SECRET, 1, CHAIN_ID, C.VAULT, C.OWNER);
-  await M.setHashLock(C.OWNER, codes[1], 1, '500000', Core.ZERO32);
-  await M.withdraw(C.OWNER, '499999');
-  await rejects(M.withdraw(C.OWNER, '500000'), 'HashLockRequired');
-  await rejects(M.withdrawWithCode(C.OWNER, '500000', codes[1]), 'BadHashCode');
-  await M.withdrawWithCode(C.OWNER, '500000', codes[0]);
+  const codes = await lockWith(M, 4, '500000');
+  await rejects(M.withdraw(C.OWNER, '1'), 'HashLockRequired');
+  await rejects(M.withdraw(C.OWNER, '499999'), 'HashLockRequired');
+  await rejects(M.withdrawWithCode(C.OWNER, '1', codes[1]), 'BadHashCode');
+  await M.withdrawWithCode(C.OWNER, '500000', codes[2]);
+  assert.equal((await M.hashLockOf(C.OWNER)).remaining, 1);
+});
+
+test('demo backend: adding or loosening an agent and allowing a payee need a code, removing does not', async () => {
+  const M = fresh();
+  const codes = await lockWith(M, 6, '1');
+  const rules = { dailyBudget: '9000000', perPaymentCap: '9000000', approvalThreshold: '9000000', expiry: Math.floor(Date.now() / 1000) + 86400 };
+  await rejects(M.setAgent(C.OWNER, C.AGENT.replace(/.$/, '9'), rules), 'HashLockRequired');
+  await rejects(M.updateRules(C.OWNER, C.AGENT, rules), 'HashLockRequired');
+  await rejects(M.setPayeeAllowed(C.OWNER, C.AGENT, '0x' + '99'.repeat(20), true), 'HashLockRequired');
+  await M.setPayeeAllowed(C.OWNER, C.AGENT, C.ACME_PAYEE || '0x' + '99'.repeat(20), false); // removing is free
+  await M.updateRulesWithCode(C.OWNER, C.AGENT, rules, codes[4]);
+  await M.setPayeeAllowedWithCode(C.OWNER, C.AGENT, '0x' + '99'.repeat(20), true, codes[3]);
+  assert.equal((await M.hashLockOf(C.OWNER)).remaining, 2);
+});
+
+test('demo backend: the last code is reserved, the lock stays on, and renewing needs that code and a new file', async () => {
+  const M = fresh();
+  const codes = await lockWith(M, 4, '1'); // 1 proof + 2 usable + 1 reserved
+  await M.withdrawWithCode(C.OWNER, '1', codes[2]);
+  await M.withdrawWithCode(C.OWNER, '1', codes[1]);
   assert.equal((await M.hashLockOf(C.OWNER)).remaining, 0);
-  await M.withdraw(C.OWNER, '500000'); // all codes used, the lock no longer applies
-  await rejects(M.withdrawWithCode(C.OWNER, '1', codes[0]), 'NoActiveHashLock');
+  await rejects(M.withdrawWithCode(C.OWNER, '1', codes[0]), 'LastCodeReserved');
+  await rejects(M.withdraw(C.OWNER, '1'), 'HashLockRequired');
+  const fresh2 = Core.lockChain('0x' + '00'.repeat(31) + '09', 4, CHAIN_ID, C.VAULT, C.OWNER);
+  await rejects(M.setHashLock(C.OWNER, fresh2[4], 4, '1', Core.ZERO32, fresh2[3]), 'BadHashCode');
+  await M.setHashLock(C.OWNER, fresh2[4], 4, '1', codes[0], fresh2[3]);
+  assert.deepEqual([(await M.hashLockOf(C.OWNER)).head, (await M.hashLockOf(C.OWNER)).remaining], [fresh2[3], 2]);
+  await rejects(M.setHashLock(C.OWNER, fresh2[4], 4, '1', fresh2[2], fresh2[3]), 'AnchorReused');
 });
 
 test('demo backend: replacing or disabling a live lock needs the next code', async () => {
   const M = fresh();
-  const codes = Core.lockChain(SECRET, 3, CHAIN_ID, C.VAULT, C.OWNER);
-  await M.setHashLock(C.OWNER, codes[3], 3, '1', Core.ZERO32);
-  await rejects(M.setHashLock(C.OWNER, Core.ZERO32, 0, '0', Core.ZERO32), 'BadHashCode');
-  await rejects(M.setHashLock(C.OWNER, '0x' + 'ab'.repeat(32), 9, '0', Core.ZERO32), 'BadHashCode');
-  await M.setHashLock(C.OWNER, Core.ZERO32, 0, '0', codes[2]);
+  const codes = await lockWith(M, 5, '1');
+  await rejects(M.setHashLock(C.OWNER, Core.ZERO32, 0, '0', Core.ZERO32, Core.ZERO32), 'BadHashCode');
+  await rejects(M.setHashLock(C.OWNER, '0x' + 'ab'.repeat(32), 9, '0', Core.ZERO32, Core.ZERO32), 'BadHashCode');
+  await M.setHashLock(C.OWNER, Core.ZERO32, 0, '0', codes[3], Core.ZERO32);
   assert.equal((await M.hashLockOf(C.OWNER)).head, Core.ZERO32);
+  await M.withdraw(C.OWNER, '1'); // free again
 });

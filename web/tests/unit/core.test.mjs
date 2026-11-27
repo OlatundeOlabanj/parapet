@@ -133,7 +133,7 @@ test('log reads are paged in chunks of at most 1,000 blocks, with no gap and no 
 test('the 24 hour approval window, the time left wording and the three plain error sentences', () => {
   assert.equal(Core.APPROVAL_WINDOW, 86400);
   assert.deepEqual([Core.formatLeft(85000), Core.formatLeft(3600 + 60), Core.formatLeft(125), Core.formatLeft(30), Core.formatLeft(-5)], ['23 h 36 min', '1 h 01 min', '2 min', 'less than a minute', 'less than a minute']);
-  assert.deepEqual(Object.keys(Core.ERROR_MESSAGES).sort(), ['ApprovalExpired', 'BadHashCode', 'BadSignature', 'HashLockRequired', 'InvalidHashLock', 'NoActiveHashLock', 'SignatureExpired']);
+  assert.deepEqual(Object.keys(Core.ERROR_MESSAGES).sort(), ['AnchorReused', 'ApprovalExpired', 'BadHashCode', 'BadHashProof', 'BadSignature', 'HashLockRequired', 'InvalidHashLock', 'LastCodeReserved', 'NoActiveHashLock', 'SignatureExpired']);
   for (const [k, v] of Object.entries(Core.ERROR_MESSAGES)) assert.ok(v.endsWith('.') && v.length > 40 && !/revert|0x|selector|ecrecover|EIP/i.test(v), k);
   assert.equal(Core.errorMessage('ApprovalExpired'), 'The 24 hour window to approve this payment has passed. It can no longer be approved. You can reject it.');
   assert.equal(Core.errorMessage('NoSuchThing'), null);

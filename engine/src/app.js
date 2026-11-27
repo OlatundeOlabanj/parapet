@@ -21,6 +21,8 @@ import { Merchant } from '../../merchant/src/merchant.js';
 import { AgentRunner } from '../../agent/src/runner.js';
 import { createLlm } from '../../agent/src/llm.js';
 import { checkPayee } from './payee-check.js';
+import { PayeeKeysClient } from './payee-keys.js';
+import { PqAttestations } from './pq-attest.js';
 
 export const MOCK_OWNER = getAddress('0x2222222222222222222222222222222222222222');
 const MOCK_PAYEE = getAddress('0x3333333333333333333333333333333333333333');
@@ -93,7 +95,7 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
   const runner = new AgentRunner({
     engine,
     vault,
-    payeeChecker: ({ name, address }) => checkPayee({ registry, name, address }),
+    payeeChecker: ({ name, address }) => checkPayee({ registry, name, address, pq: null }),
     llm,
     store,
     config: { chainId: config.chainId, vault: vaultAddress, token: tokenAddress, agent: wallet.address, maxPerPurchase: config.maxPerPurchase, approvalWaitMs: config.approvalWaitMs, ...(live ? {} : { pollMs: 300 }) },
@@ -129,6 +131,8 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
     merchantServer = merchant.server();
   }
 
+  // Post-quantum payee statements switch on only when a PayeeKeys contract address is configured.
+  const pq = config.payeeKeys ? new PqAttestations({ keys: new PayeeKeysClient({ address: config.payeeKeys, rpc }), store, registry: registryAddress, chainId: config.chainId, clock }) : null;
   const shield = new ShieldService({ registry, vault, vaultEvents, logReader, rpc, token: tokenAddress, config: { historyBlocks: config.shieldHistoryBlocks, tokenDeployBlock: config.tokenDeployBlock, vaultDeployBlock: live ? config.vaultDeployBlock : 0 }, clock });
   let shieldExamples = null;
   if (!live) {
@@ -159,7 +163,7 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
     logs: { mode: logReader.explorerUrl ? 'explorer-first' : 'rpc', fillBlocks: config.explorerFillBlocks, explorerHost: logReader.explorerUrl ? hostOf(logReader.explorerUrl) : null },
   };
   const services = { agent: runner, ...(redteam ? { redteam } : {}) };
-  const api = new EngineApi({ engine, rpc, chaos, vaultEvents, registry, proof, shield, notifier, config: apiConfig, services });
+  const api = new EngineApi({ engine, rpc, chaos, vaultEvents, registry, proof, shield, notifier, pq, config: apiConfig, services });
   const notifyWatcher = new NotifyWatcher({ notifier, vaultEvents, vault, logReader, registry, engineStore: store, owners: nc.owners, keyExpiryHours: nc.keyExpiryHours, ownerCheckMs: nc.ownerCheckMs, vaultDeployBlock: live ? config.vaultDeployBlock : 0, clock, log });
   const engineServer = api.server();
   let miner = null;

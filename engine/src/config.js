@@ -119,6 +119,7 @@ export function loadConfig(env = process.env, { addressesPath = DEFAULT_ADDRESSE
     explorer: pick(env.EXPLORER_URL, net.explorer, 'https://explorer-test.qday.info'),
     vault,
     registry,
+    payeeKeys: addr('PAYEE_KEYS_ADDRESS', pick(env.PAYEE_KEYS_ADDRESS, ct.PayeeKeys?.address)),
     token,
     vaultDeployBlock: vaultBlock ?? 0,
     registryDeployBlock: registryBlock ?? 0,

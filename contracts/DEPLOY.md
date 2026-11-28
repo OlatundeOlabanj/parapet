@@ -102,3 +102,21 @@ bash contracts/script/verify.sh
 If it fails, that is expected. The fallback is the explorer's "Solidity (Standard JSON input)" form with `contracts/verify/standard-input.json` (the script writes it), compiler `v0.8.26+commit.8a97fa7a`, EVM version `shanghai`, optimizer on with 200 runs, and for the vault the constructor arguments the script printed.
 
 tUSD8 itself is the organisers' proxy and is not ours to verify.
+
+## 7. Second vault with the hash lock, plus PayeeKeys (28 Nov 2026)
+
+Reuses the existing PayeeRegistry and tUSD8. Leaves the first vault and its history untouched. Rehearsed on a local anvil with chain id 44005; not yet run on the testnet.
+
+```bash
+export RPC_URL=https://rpc-test.qday.info
+export TOKEN_ADDRESS=0x456569838f1d43009A91ebA4263147Afd7233483
+export REGISTRY_ADDRESS=0xF756983908E96f4EcAb19DB22338290FaFCE83bF
+export CHANGE_DELAY=120   # 2 minutes, testnet demo only; production default is 172800 (48 h)
+export DEPLOYER_ADDRESS=<the address of the parapet-deployer key>
+
+make -C contracts check-opcodes     # must print OK
+forge script contracts/script/DeployVault.s.sol \
+  --rpc-url $RPC_URL --account parapet-deployer --sender $DEPLOYER_ADDRESS --legacy --broadcast
+```
+
+Then copy the two addresses and the blocks from `contracts/broadcast/DeployVault.s.sol/44005/run-latest.json` into `config/addresses.json` and verify the source on the explorer (`contracts/verify.sh`).

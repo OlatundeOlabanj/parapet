@@ -88,3 +88,10 @@ None of these blocks the testnet deploy. Severity is my own judgement for a depl
 The real QDay chain (nothing was deployed or run there from my sandbox), the real tUSD8 proxy, the engine's and merchant's own bugs, a relayer implementation, front-end handling of the registry, and anything about key management.
 
 Made by TJS Code
+
+## Hash lock v2: independent review (28 Nov 2026)
+
+Two reviews by a fresh agent that had not seen the controller's reasoning (so an AI review, not a human audit, and Slither was not run).
+- Round 1 looked at a stale copy of the first design and found what the controller's own review had already found (ungated setAgent, updateRules and setPayeeAllowed, split withdrawals, the lock switching itself off, no proof at setup, replacement with a seen code). All fixed in v2.
+- Round 2 (commit 67d0a70): no high or medium finding, 45 of 45 tests plus 12 adversarial tests. Fixed here: an all-zero proof was accepted and left the lock off (now `BadHashProof`).
+- Accepted and documented: `length` cannot be proven on chain, so the SDK must derive it from the chain it built (an overstated length bricks renewal); a key-only attacker can lock an unlocked owner with their own chain (the key holder can already withdraw, only later deposits are affected); an anchor that is an already revealed value of an old chain gives a public head (SDK bug only); a code seen in the mempool can be front-run.

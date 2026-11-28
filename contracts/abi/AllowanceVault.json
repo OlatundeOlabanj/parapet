@@ -22,6 +22,11 @@
   },
   {
     "type": "error",
+    "name": "AnchorReused",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "ApprovalBlocked",
     "inputs": [
       {
@@ -39,6 +44,11 @@
   {
     "type": "error",
     "name": "BadHashCode",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "BadHashProof",
     "inputs": []
   },
   {
@@ -64,6 +74,11 @@
   {
     "type": "error",
     "name": "InvalidRules",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "LastCodeReserved",
     "inputs": []
   },
   {
@@ -1071,6 +1086,51 @@
   },
   {
     "type": "function",
+    "name": "setAgentWithCode",
+    "inputs": [
+      {
+        "name": "agent",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "rules",
+        "type": "tuple",
+        "internalType": "struct IAllowanceVault.Rules",
+        "components": [
+          {
+            "name": "dailyBudget",
+            "type": "uint128",
+            "internalType": "uint128"
+          },
+          {
+            "name": "perPaymentCap",
+            "type": "uint128",
+            "internalType": "uint128"
+          },
+          {
+            "name": "approvalThreshold",
+            "type": "uint128",
+            "internalType": "uint128"
+          },
+          {
+            "name": "expiry",
+            "type": "uint64",
+            "internalType": "uint64"
+          }
+        ]
+      },
+      {
+        "name": "code",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "setHashLock",
     "inputs": [
       {
@@ -1090,6 +1150,11 @@
       },
       {
         "name": "code",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "proof",
         "type": "bytes32",
         "internalType": "bytes32"
       }
@@ -1115,6 +1180,34 @@
         "name": "allowed",
         "type": "bool",
         "internalType": "bool"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setPayeeAllowedWithCode",
+    "inputs": [
+      {
+        "name": "agent",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "payee",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "allowed",
+        "type": "bool",
+        "internalType": "bool"
+      },
+      {
+        "name": "code",
+        "type": "bytes32",
+        "internalType": "bytes32"
       }
     ],
     "outputs": [],
@@ -1192,6 +1285,51 @@
             "internalType": "uint64"
           }
         ]
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "updateRulesWithCode",
+    "inputs": [
+      {
+        "name": "agent",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "rules",
+        "type": "tuple",
+        "internalType": "struct IAllowanceVault.Rules",
+        "components": [
+          {
+            "name": "dailyBudget",
+            "type": "uint128",
+            "internalType": "uint128"
+          },
+          {
+            "name": "perPaymentCap",
+            "type": "uint128",
+            "internalType": "uint128"
+          },
+          {
+            "name": "approvalThreshold",
+            "type": "uint128",
+            "internalType": "uint128"
+          },
+          {
+            "name": "expiry",
+            "type": "uint64",
+            "internalType": "uint64"
+          }
+        ]
+      },
+      {
+        "name": "code",
+        "type": "bytes32",
+        "internalType": "bytes32"
       }
     ],
     "outputs": [],

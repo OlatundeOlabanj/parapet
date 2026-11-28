@@ -123,7 +123,7 @@ const sheet = page => page.locator('dialog[open]');
 
 { // misconfiguration and a missing engine do not crash the page
   const c = await createFakeChain(), eng = await fakeEngine(c);
-  let r = await open(c, eng, { query: 'mode=live' });
+  let r = await open(c, eng, { query: 'mode=live&defaults=off' });
   await r.page.waitForSelector('#status .err');
   check('no addresses given: the page says what to do, no crash', (await r.page.textContent('#status')).includes('Live mode needs the vault and registry addresses.') && r.errors.filter(e => !/favicon/.test(e)).length === 0, r.errors.join());
   await r.ctx.close();

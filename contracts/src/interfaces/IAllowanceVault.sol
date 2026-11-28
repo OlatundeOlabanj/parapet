@@ -147,10 +147,13 @@ interface IAllowanceVault {
     error ApprovalExpired(); // approvePayment after createdAt + APPROVAL_WINDOW. Rejecting is still allowed
     error SignatureExpired(); // payBySig: block.timestamp > deadline
     error BadSignature(); // payBySig: malformed, zero signer, or high-s (malleable) signature
-    error HashLockRequired(); // approvePayment: a hash lock is active with codes left and amount >= threshold
+    error HashLockRequired(); // a lock is on: withdraw, setAgent, updateRules, setPayeeAllowed(true) always, approvePayment when amount >= threshold
     error BadHashCode(); // the code is not the preimage of the current head
-    error InvalidHashLock(); // setHashLock: length not in 1 to 1000
-    error NoActiveHashLock(); // approvePaymentWithCode: no lock, or all codes used
+    error InvalidHashLock(); // setHashLock: length not in 3 to 1000
+    error NoActiveHashLock(); // a WithCode function was called with no lock on
+    error LastCodeReserved(); // only the code for setHashLock is left, rotate or disable the lock
+    error AnchorReused(); // setHashLock: this anchor was used before by this owner
+    error BadHashProof(); // setHashLock: H(proof) is not the anchor
 
     // ---------------------------------------------------------------- owner actions (msg.sender is the owner)
 
@@ -181,7 +184,7 @@ interface IAllowanceVault {
     function approvePayment(bytes32 receiptId) external;
 
     /// @notice Like withdraw, plus a one time hash chain code. Same code rules as approvePaymentWithCode. HashLockUsed is
-    ///         emitted with receiptId 0. withdraw() itself reverts HashLockRequired for amounts at or above the lock threshold.
+    ///         emitted with receiptId 0. withdraw() itself reverts HashLockRequired for any amount while a lock is on.
     function withdrawWithCode(uint256 amount, bytes32 code) external;
 
     /// @notice Like approvePayment, plus a one time hash chain code. Needs an active lock with codes left.
@@ -190,11 +193,23 @@ interface IAllowanceVault {
     function approvePaymentWithCode(bytes32 receiptId, bytes32 code) external;
 
     /// @notice Sets, replaces or (anchor 0) disables the owner's hash lock. `threshold` is the amount at or above which
-    ///         approvePayment needs a code. `length` is 1 to 1000. While a lock has codes left, replacing or disabling it
-    ///         needs a valid `code`, otherwise `code` is ignored. Opt in per owner. Rejecting never needs a code.
-    ///         Scope: protects large approvals against an attacker who holds only the owner's ECDSA key. It is not
-    ///         post-quantum security for the vault or the owner key.
-    function setHashLock(bytes32 anchor, uint32 length, uint128 threshold, bytes32 code) external;
+    ///         approvePayment needs a code. `length` is the number of codes, 3 to 1000: one is the `proof` (H(proof) must equal
+    ///         `anchor`, it becomes the head), one is reserved for the next setHashLock, the rest are usable. While a lock is
+    ///         on, replacing or disabling it needs a valid `code`, otherwise `code` is ignored. An anchor can be used once per
+    ///         owner. With a lock on, the owner key alone can only deposit, reject, revoke an agent and remove a payee.
+    ///         Scope: protects against an attacker who holds only the owner's ECDSA key and cannot see a code before it is
+    ///         mined. A code in the mempool is one time authority for any single action. It is not post-quantum security
+    ///         for the vault or the owner key.
+    function setHashLock(bytes32 anchor, uint32 length, uint128 threshold, bytes32 code, bytes32 proof) external;
+
+    /// @notice setAgent with a hash chain code. Needs a lock on. While a lock is on, setAgent reverts HashLockRequired.
+    function setAgentWithCode(address agent, Rules calldata rules, bytes32 code) external;
+
+    /// @notice updateRules with a hash chain code. Needs a lock on.
+    function updateRulesWithCode(address agent, Rules calldata rules, bytes32 code) external;
+
+    /// @notice setPayeeAllowed with a hash chain code. Needs a lock on. Removing a payee never needs a code.
+    function setPayeeAllowedWithCode(address agent, address payee, bool allowed, bytes32 code) external;
 
     /// @notice Marks a Pending payment Rejected.
     function rejectPayment(bytes32 receiptId) external;

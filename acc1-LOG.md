@@ -205,4 +205,4 @@ Not deployed. Changes only in `contracts/`, `docs/SECURITY.md` and this log.
 - Gas: an approval with a code costs about 16,300 more than one without; first `setHashLock` about 61,600. Contract size 11,293 bytes.
 - Test bugs I made and fixed: two "other owner / other vault" controls tried to replace a lock without a valid code (the contract was right to refuse), an unsigned underflow in the gas test and in the fuzz index.
 - Honest scope, written everywhere the lock is described: it protects large approvals only against an attacker who has just the owner's signing key. No claim is made about the strength of the owner key or about resistance to any particular attack. Findings I want the controller to see: (14) the lock does not gate withdraw, updateRules, setAgent, setPayeeAllowed or revokeAgent, so on its own it is not protection for the funds; (15) if all codes are lost, the lock can never be replaced, which 1.8 understates; (16) a code is public once broadcast, even in a failing transaction.
-- Not done: nothing deployed, no ABI file of Account 2 or 3 edited, T1.16 not started.
+- Not done: nothing deployed, no ABI file of Account 2 or 3 edited.

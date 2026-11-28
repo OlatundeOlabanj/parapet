@@ -4,5 +4,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ ! -d engine/node_modules/ethers ]; then (cd engine && npm ci --silent); fi
+if [ ! -d sdk/node_modules/ethers ]; then (cd sdk && npm ci --silent); fi
 ln -sfn ../engine/node_modules integration/node_modules
 exec node integration/src/lock-live.mjs "$@"

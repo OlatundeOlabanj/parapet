@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "network": {
+    "name": "QDay Aevum Testnet",
+    "chainId": 44005,
+    "rpc": "https://rpc-test.qday.info",
+    "ws": "wss://rpc-test.qday.info",
+    "explorer": "https://explorer-test.qday.info",
+    "nativeSymbol": "tQDAY"
+  },
+  "contracts": {
+    "tUSD8": {
+      "address": "0x456569838f1d43009A91ebA4263147Afd7233483",
+      "decimals": 6,
+      "note": "Organiser token, 1,496 bytes of runtime code. A legacy proxy: the zos implementation slot (0x7050c9e0...f8c3) holds 0xd6be708f41b07b2f4a7b48889b8e16626e317597 (read 25 Nov 2026), so the organisers can change its logic. Never assume extra functions; a blacklisted payee would make a payment revert as a whole."
+    },
+    "PayeeRegistry": {
+      "address": "0xF756983908E96f4EcAb19DB22338290FaFCE83bF",
+      "deployBlock": 4107944,
+      "deployTx": "0xae65ddde1b5ffbcee4d2474b66d6482bd4751fca43c7b9facf11e2c634ab1dca"
+    },
+    "AllowanceVault": {
+      "address": "0xa7e10A06D1a333BA7437712833595Fb4aeBfC288",
+      "deployBlock": 4369287,
+      "deployTx": "0x9bdad81fa2e8a2b11a2b31eba0478156f16f733f07754bce92c13c8a2e379ad3"
+    },
+    "PayeeKeys": {
+      "address": "0xEF1229470eb3E859733228cdC058Fc7BCDeDfE35",
+      "deployBlock": 4369288,
+      "deployTx": "0x2328913a01808f8ce81a4f050cbd5b2ff1f5bb9a079c12bf41a6e8babca529d2",
+      "changeDelaySeconds": 120,
+      "note": "TESTNET DEMO VALUE: key changes take effect after 120 seconds. The production default is 172800 (48 hours). Source verification pending."
+    }
+  },
+  "interfaceVersion": "1.0"
+}

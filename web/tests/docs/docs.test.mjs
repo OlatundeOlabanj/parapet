@@ -120,7 +120,7 @@ test('the README says the Shield engine is assumed, the zero value history is de
 });
 
 test('the README hosted demo row and web/HOSTING.md are honest about what was and was not done', () => {
-  assert.ok(/Hosted demo \| Built as a recipe, \*\*not deployed anywhere\*\*/.test(readme) && /could not reach Netlify or GitHub Pages/.test(readme));
+  assert.ok(/Hosted demo \| \*\*Deployed on Netlify/.test(readme) && /manual upload of `web\/`/.test(readme) && /parapet-payee-check\.netlify\.app/.test(readme));
   const h = read('web/HOSTING.md');
-  assert.ok(/no build step, no server code, no environment variable and no secret/.test(h) && /I have not deployed this to Netlify or GitHub Pages/.test(h) && /Read only/.test(h) && /&owner=0xOWNER/.test(h));
+  assert.ok(/no build step, no server code, no environment variable and no secret/.test(h) && /deployed to Netlify by hand/.test(h) && /Read only/.test(h) && /&owner=0xOWNER/.test(h));
 });

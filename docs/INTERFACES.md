@@ -600,3 +600,12 @@ Consequences, all binding:
 - Web: the Rules page has a Hash lock card (create with an amount and 10, 50 or 100 codes; the secret is made in the browser, the codes file downloads BEFORE the lock is sent, nothing secret goes on the network, a test checks it). The Queue and Withdraw ask for a code when the amount is at or above the lock amount. Turning the lock off needs the next code. A vault without `hashLockOf` (the one deployed on 25 Nov) shows "Not on this vault" and nothing else changes.
 - `Core.lockStep`, `lockChain`, `lockPickCode` match the contract and SDK vector. Not tested: the live path against a real chain with the lock (no such vault exists until the second deploy).
 - Still open for the web: the Quantum safety panel (T3.25), a red team page entry for the stolen owner key (T2.23b needs the engine part first).
+
+### 1.21 ERC-4337 and ERC-8004 re-measured (27 Nov 2026)
+
+- `cast code` on rpc-test.qday.info, run by the owner on 26 Nov: code exists at `0xF45E7f39Caba1d2055f613970575a7e7069636Be` (the ERC-8004 registry another team uses) and at the canonical EntryPoint v0.7 `0x0000000071727De22E5E9d8BAf0edAc6f37da032`. This replaces the 18 Nov wording "not live" in sections 9 and 12 for those two addresses. The canonical ERC-8004 addresses still had no code on 18 Nov; not re-checked.
+- We still do not integrate or claim ERC-4337 or ERC-8004. Open question for the controller: an optional read of that registry in the payee check. Needs its interface read from chain first.
+
+### 1.22 judge-rerun (27 Nov 2026)
+
+`integration/judge-rerun.sh` (code `integration/src/judge-rerun.mjs`) is a read-only, keyless re-check of `integration/last-live-run.md`: it fetches each listed transaction receipt, decodes vault events and prints MATCH or MISMATCH per case, exit 0 only if all match. Offline test: `integration/test/judge-rerun.test.mjs` (6 tests, fake chain). Run against the real RPC on 27 Nov 2026 on the owner's machine: RESULT MATCH, 13 of 13 rows, 60 transactions (`integration/last-judge-rerun.txt`). It adds no contract or API change.

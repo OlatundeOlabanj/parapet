@@ -65,3 +65,14 @@ Chain 44005, legacy transactions, shanghai build, deployer keystore `parapet-dep
 
 ### Explorer verification (22 Nov 2026): WORKS
 `forge verify-contract <addr> contracts/script/SmokePing.sol:SmokePing --chain-id 44005 --verifier blockscout --verifier-url https://explorer-test.qday.info/api/ --compiler-version 0.8.26 --watch` returned `Pass - Verified` for SmokePing. The starter kit says verification does not work; it does, with the Blockscout verifier. Use the same command form for PayeeRegistry and AllowanceVault (add `--constructor-args $(cast abi-encode ...)` as needed). The bytecode match script stays as the backup proof.
+
+## Second vault with the hash lock, and PayeeKeys (28 Nov 2026, run by the owner)
+
+Chain 44005, legacy transactions, shanghai build, `make -C contracts check-opcodes` printed OK, keystore `parapet-deployer`. Script: `contracts/script/DeployVault.s.sol` (rehearsed on a local anvil first). Reuses the PayeeRegistry and tUSD8 of the first deployment.
+
+- AllowanceVault v2 (hash lock): `0xa7e10A06D1a333BA7437712833595Fb4aeBfC288`, tx `0x9bdad81fa2e8a2b11a2b31eba0478156f16f733f07754bce92c13c8a2e379ad3`, block 4369287, 2,731,951 gas
+- PayeeKeys: `0xEF1229470eb3E859733228cdC058Fc7BCDeDfE35`, tx `0x2328913a01808f8ce81a4f050cbd5b2ff1f5bb9a079c12bf41a6e8babca529d2`, block 4369288, 497,460 gas, **CHANGE_DELAY 120 seconds (testnet demo value; production default 48 hours)**
+- Total paid 0.003229411 tQDAY at 1 gwei.
+- Source verification, the live lock test, the attack corpus and the judge re-run on v2 are still to do. The first vault stays in place as proof history.
+
+Made by TJS Code

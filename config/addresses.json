@@ -23,6 +23,19 @@
       "address": "0x2123A93083f6c7bb351296d0aBa33A18caEFC3BE",
       "deployBlock": 4107944,
       "deployTx": "0x8210a7f605b951d9aa04276bae538e6f5978374fee077130052b5c4d78b5ea60"
+    },
+    "AllowanceVaultV2": {
+      "address": "0xa7e10A06D1a333BA7437712833595Fb4aeBfC288",
+      "deployBlock": 4369287,
+      "deployTx": "0x9bdad81fa2e8a2b11a2b31eba0478156f16f733f07754bce92c13c8a2e379ad3",
+      "note": "Second vault, with the hash lock (commit f713389 plus merges, PR 58). Reuses PayeeRegistry and tUSD8. The first vault stays as proof history. Source verification pending."
+    },
+    "PayeeKeys": {
+      "address": "0xEF1229470eb3E859733228cdC058Fc7BCDeDfE35",
+      "deployBlock": 4369288,
+      "deployTx": "0x2328913a01808f8ce81a4f050cbd5b2ff1f5bb9a079c12bf41a6e8babca529d2",
+      "changeDelaySeconds": 120,
+      "note": "TESTNET DEMO VALUE: key changes take effect after 120 seconds. The production default is 172800 (48 hours). Source verification pending."
     }
   },
   "interfaceVersion": "1.0"

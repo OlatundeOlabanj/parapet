@@ -130,3 +130,11 @@ Passing proves little unless the cases can fail. Each of these temporary changes
 - Several owners or several agents racing the same nonce.
 
 Made by TJS Code
+
+## Live hash lock test (second vault)
+
+```bash
+bash integration/lock-live.sh        # config/addresses.v2.json, writes integration/last-lock-run-v2.md
+```
+
+Needs the same owner keystore as the live run, and at least 0.00001 tUSD8 in the owner's balance in the vault. Sends about 10 small transactions (gas plus 0.000001 tUSD8 that is put back). It locks the owner with a fresh code chain, sends four attacks WITHOUT the right code that are mined as Reverted, spends one code correctly, shows a replayed code fail, then disables the lock with the next code. The codes go to a 0600 temp file that is deleted at the end and are never printed. Rehearsed on a local anvil with the real contracts (12 PASS); the testnet run is the owner's.

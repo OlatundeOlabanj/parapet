@@ -123,6 +123,14 @@ contract HashLockTest is VaultBase {
         assertEq(_head(), bytes32(0));
     }
 
+    function test_set_zeroProof_reverts_BadHashProof() public {
+        // a zero proof would set head 0, which means "no lock", while writing a threshold and a count
+        vm.prank(owner);
+        vm.expectRevert(IAllowanceVault.BadHashProof.selector);
+        vault.setHashLock(keccak256(abi.encodePacked("parapet-hashlock-v1", block.chainid, address(vault), owner, bytes32(0))), N, LOCK_AT, bytes32(0), bytes32(0));
+        assertEq(_head(), bytes32(0));
+    }
+
     function test_set_chainDerivedForAnotherOwnerOrVault_isCaughtAtSetTime() public {
         // the SDK derived the chain with the wrong owner: the old design accepted it and the owner was locked out
         bytes32[] memory wrongOwner = _chainFor(SECRET, address(vault), stranger, N);

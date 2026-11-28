@@ -309,7 +309,7 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
         }
         if (length < 3 || length > _MAX_LOCK_LENGTH) revert InvalidHashLock();
         if (_usedAnchors[msg.sender][anchor]) revert AnchorReused();
-        if (_hashStep(msg.sender, proof) != anchor) revert BadHashProof();
+        if (proof == bytes32(0) || _hashStep(msg.sender, proof) != anchor) revert BadHashProof();
         _usedAnchors[msg.sender][anchor] = true;
         lock.head = proof;
         lock.remaining = length - 2;

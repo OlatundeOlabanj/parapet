@@ -12,6 +12,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AbiCoder } from 'ethers';
+import { retry } from 'parapet-sdk';
 
 export const MULTICALL3 = '0xcA11bde05977b3631167028862bE2a173976CA11'; // same address on most chains
 export const READ_ONLY_METHODS = new Set([
@@ -42,22 +43,26 @@ export const hostOf = (url) => {
 };
 
 /** The only way this file talks to the network. */
-function makeRpc({ url, fetchImpl, timeoutMs }) {
+function makeRpc({ url, fetchImpl, timeoutMs, retryOpts }) {
   let id = 0;
   const used = new Set();
+  const retried = { count: 0 };
   const rpc = async (method, params = []) => {
     if (!READ_ONLY_METHODS.has(method)) throw new ReadOnlyViolation(method);
     used.add(method);
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), timeoutMs);
-    let res;
-    try {
-      res = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }), signal: ctl.signal });
-    } catch (e) {
-      throw Object.assign(new Error(ctl.signal.aborted ? `no answer within ${timeoutMs} ms` : 'could not reach the RPC'), { network: true, cause: e?.code });
-    } finally {
-      clearTimeout(timer);
-    }
+    // A connection reset is retried a few times with backoff: the testnet RPC sometimes resets and a retry works.
+    const send = async () => {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), timeoutMs);
+      try {
+        return await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }), signal: ctl.signal });
+      } catch (e) {
+        throw Object.assign(new Error(ctl.signal.aborted ? `no answer within ${timeoutMs} ms` : 'could not reach the RPC'), { network: true, code: ctl.signal.aborted ? 'TIMEOUT' : e?.code ?? 'NETWORK_ERROR', cause: e?.code });
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    const res = await retry(send, { ...retryOpts, onRetry: () => (retried.count += 1) });
     let body;
     try {
       body = await res.json();
@@ -67,7 +72,7 @@ function makeRpc({ url, fetchImpl, timeoutMs }) {
     if (body.error) throw Object.assign(new Error(String(body.error.message ?? 'rpc error').slice(0, 160)), { rpcError: { code: body.error.code } });
     return body.result;
   };
-  return { rpc, used };
+  return { rpc, used, retried };
 }
 
 async function attempt(fn) {
@@ -119,8 +124,9 @@ export async function runProbe({
   fetchImpl = globalThis.fetch,
   timeoutMs = 15_000,
   now = () => new Date(),
+  retryOpts = { attempts: 3, baseMs: 400 },
 }) {
-  const { rpc, used } = makeRpc({ url: rpcUrl, fetchImpl, timeoutMs });
+  const { rpc, used, retried } = makeRpc({ url: rpcUrl, fetchImpl, timeoutMs, retryOpts });
   const report = { probedAt: now().toISOString(), readOnly: true, rpcHost: hostOf(rpcUrl), fatal: false };
 
   report.chainId = await attempt(async () => {
@@ -130,6 +136,7 @@ export async function runProbe({
   if (!report.chainId.ok && report.chainId.network) {
     report.fatal = true;
     report.methodsUsed = [...used].sort();
+    report.connectionRetries = retried.count;
     report.suggestions = suggest(report);
     return report;
   }
@@ -237,6 +244,7 @@ export async function runProbe({
   }
 
   report.methodsUsed = [...used].sort();
+  report.connectionRetries = retried.count;
   report.suggestions = suggest(report);
   return report;
 }
@@ -288,6 +296,7 @@ export function renderText(r) {
   o.push(`Parapet chain probe, ${r.probedAt}`);
   o.push(`RPC host: ${r.rpcHost}   READ ONLY: no transaction was sent and none can be sent by this script.`);
   o.push(`Methods used: ${(r.methodsUsed ?? []).join(', ')}`);
+  if (r.connectionRetries > 0) o.push(`Connection resets retried: ${r.connectionRetries} (the RPC resets now and then, a retry worked)`);
   o.push('');
   if (r.fatal) {
     o.push(`RESULT: the RPC could not be reached (${r.chainId?.error}). Nothing was measured.`);

@@ -148,3 +148,30 @@ All of T2.1 to T2.14 are done on mocks. Nothing has run against the real testnet
 - Found in my own work: a patch script duplicated half of `tx-engine.js` (later definitions silently overrode earlier ones, tests still passed). Repaired and checked for duplicate methods.
 - Found in my own work: `npm install` does NOT refresh the engine's copy of the SDK (install-links). My T2.12 note was wrong. `scripts/sync-sdk.mjs` now runs before every `npm test`.
 - Suite: 227 of 227 (three runs).
+
+## T2.16 RPC retry on reset, explorer-first log reader (INTERFACES 1.5)
+
+- `sdk/src/retry.js`: `retry`, `isTransientError`, `retryingProvider`. Bounded (4 tries), backoff 250, 500, 1000 ms with jitter, reads only, sends never retried. `previewPay`, `getReceipt`, `waitForReceipt` use it by default.
+- Measured: with real ethers and Node sockets a retry after 10 or 50 ms does NOT recover from a reset, 250 ms does. The default base is 250 ms for that reason.
+- `engine/src/rpc.js`: the same retry inside the wrapper, before the second endpoint is tried. `RPC_RETRY_ATTEMPTS` (default 4, 1 = off), `RPC_RETRY_BASE_MS`. Probe script retries too and reports the count.
+- `sdk/src/log-reader.js` (`LogReader`): explorer first for history, newest `EXPLORER_FILL_BLOCKS` (default 50) over RPC, RPC chunks of at most 1,000 blocks as fallback, paging by block with de-duplication, a dense single block read over RPC, filters re-checked client side. Used by `/api/payments`, `/api/proof` and the registry index. `EXPLORER_LOGS=on|off`.
+- Not verified live: the real explorer's response shape and lag. Nothing here reached a real node or explorer.
+- Suites: engine 239 of 239, SDK 57 of 57.
+
+## T2.19 Payee Shield (INTERFACES 1.5)
+
+- `sdk/src/shield.js`: pure, synchronous `shieldCheck(address, context)` with flags registry_match, lookalike, zero_value_poison, unknown (plus additive name_mismatch and zero_address), verdict safe, caution or block, ten plain messages (`SHIELD_MESSAGES`, `explainShield`) in the style of `explainBlock`, `diffDigits` and `isLookalike` for side by side display, `coverage` and `notes` so a source that could not be read is never assumed. Fixtures in `parapet-sdk/mock` (`lookalikeAddress`, `transferLog`).
+- `engine/src/shield.js` and `GET /api/shield/check?address=&owner=&name=`: gathers the registry, the approved list (replayed from PayeeAllowed events) and the token Transfer history to and from the owner through the explorer first reader, then calls the pure function. `SHIELD_HISTORY_BLOCKS` (default 500000, a guess). Mock mode seeds a demo world and serves examples in `/api/config`.
+- Interpretation notes: "ten plain messages file updated" is the SDK's `explain.js` style. The block messages stay ten, the Shield adds its own ten beside them. `docs/INTERFACES.md` section 9 is outside my folders and not edited.
+- Suites: engine 251 of 251, SDK 77 of 77.
+
+## T2.17 notifier (INTERFACES 1.7)
+
+- `engine/src/notify.js`: `Notifier` (webhook for Telegram, Discord or generic JSON, email through Resend, Web Push through the `web-push` library) and `NotifyWatcher`. Five events: approval_needed, payment_blocked (grouped, one message per 10 minutes), key_expiring (24 h before expiry), vault_low (once per drop, re-armed by a refill), tx_failed (engine hook). Dedupe key kept in the state file, 20 per hour per channel, a failing channel never stops the others, errors carry a status only.
+- Routes (private): `GET /api/notify/config`, `POST` and `DELETE /api/notify/subscribe`, `POST /api/notify/test` (own limit of 5 per channel per hour). Push endpoints must be public https URLs (no SSRF), at most 20 subscriptions.
+- `sdk/src/notify-messages.js`: `notificationText`, plain words, amount and payee name, no hash in a title.
+- `npm run vapid-keys` (0600 `.env`, prints only the public key). New settings in `engine/.env.example` and `deploy/.env.example`.
+- Tests include an HTTPS push stub with a run-time certificate (openssl) and an independent receiver-side RFC 8291 decryptor plus VAPID JWT verification, so the delivered words are proven. A secrets scan covers logs, the state file, API responses and error text.
+- Found on the way: a failing test could hang the whole suite by leaving a server open (now force-closed in `finally`), and the vault_low dedupe key used the clock (now an episode counter).
+- T2.18 (relayer) is blocked: `payBySig` is not in the frozen interface or the vault on main (T1.14 not merged). Nothing started.
+- Suites: engine 277 of 277 (two runs), SDK 85 of 85.

@@ -78,6 +78,17 @@ test('mock stack: boots with no addresses, is labelled mock everywhere, and a wh
     assert.equal(proof.redTeam.find((a) => a.attack === 'overspend').status, 'simulated');
     assert.ok(proof.receipts.length >= 1);
     assert.ok(readFileSync(join(proofDir, 'redteam-latest.mock.json'), 'utf8').includes('"simulated": true'));
+    // the Shield demo world in mock mode: the examples in /api/config really give safe, block and caution
+    const ex = cfg.json.defaults.shield;
+    assert.equal(ex.simulated, true);
+    const q = (address, name) => http(base, 'GET', `/api/shield/check?${new URLSearchParams({ address, owner: ex.examples.owner, ...(name ? { name } : {}) })}`);
+    const safe = (await q(ex.examples.registered.address, ex.examples.registered.name)).json;
+    assert.equal(safe.verdict, 'safe');
+    assert.deepEqual(safe.coverage, { registry: true, allowlist: true, history: true });
+    const poisoned = (await q(ex.examples.poison.address)).json;
+    assert.equal(poisoned.verdict, 'block');
+    assert.equal(poisoned.messageKey, 'poison');
+    assert.equal((await q(ex.examples.unknown.address)).json.verdict, 'caution');
     // chaos still gives exactly one payment
     await http(base, 'POST', '/api/chaos', { enabled: true, mode: 'timeout_before_broadcast' });
     const before = app.mock.vault.payCalls;
@@ -125,6 +136,8 @@ test('live wiring on a simulated chain: config in, HTTPS style provider factory,
       ENGINE_POLL_MS: '30',
       CONFIRMATIONS: '1',
       FINALITY_FALLBACK_MS: '7000',
+      EXPLORER_LOGS: 'off',
+      RPC_RETRY_ATTEMPTS: '3',
       PROOF_DIR: join(dir, 'proof'),
     },
     { addressesPath: noFile },
@@ -142,6 +155,8 @@ test('live wiring on a simulated chain: config in, HTTPS style provider factory,
     const cfg = (await http(base, 'GET', '/api/config')).json;
     assert.equal(cfg.defaults.backend, 'live');
     assert.equal(cfg.defaults.finality.fallbackAfterMs, 7000, 'FINALITY_FALLBACK_MS reaches the engine and /api/config');
+    assert.equal(cfg.defaults.rpc.attempts, 3, 'RPC_RETRY_ATTEMPTS reaches the Rpc wrapper and /api/config');
+    assert.equal(cfg.defaults.logs.mode, 'rpc', 'EXPLORER_LOGS=off means plain RPC reads');
     assert.equal(cfg.defaults.agent, agent.address);
     assert.equal(cfg.defaults.mockOwner, undefined);
     const key = idempotencyKeyFor('live-1', 'pay');
@@ -167,4 +182,42 @@ test('live wiring on a simulated chain: config in, HTTPS style provider factory,
   const everything = [lines.join('\n'), readFileSync(stateFile, 'utf8')].join('\n');
   assert.ok(!everything.includes(agent.privateKey), 'the key is in no log line and not in the state file');
   assert.ok(!everything.includes('SECRETPATHKEY') && !everything.includes('OTHERSECRET'), 'RPC URL paths are never logged or stored');
+});
+
+test('live wiring with the explorer first log reader: /api/proof is read through the explorer, /api/config says so', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'live-ex-'));
+  const chain = new MockProvider({ finalizedLag: null });
+  const agent = Wallet.createRandom();
+  const payee = '0x3333333333333333333333333333333333333333';
+  const owner = '0x2222222222222222222222222222222222222222';
+  chain.registerDirect(payee, nameHash('Acme Data Ltd'), 'Acme Data Ltd');
+  chain.vault.deposit(owner, 5_000_000n);
+  chain.vault.setAgent(owner, agent.address, { dailyBudget: 3_000_000n, perPaymentCap: 1_000_000n, approvalThreshold: 900_000n, expiry: BigInt(chain.time + 86400) });
+  chain.vault.setPayeeAllowed(owner, agent.address, payee, true);
+  const { fakeExplorer } = await import('./explorer-fake.js');
+  const ex = fakeExplorer(chain, { lag: 3 });
+  const config = loadConfig(
+    { MODE: 'live', ENGINE_PORT: '0', HOST: '127.0.0.1', RPC_URL: 'https://rpc.example.test/KEY', VAULT_ADDRESS: chain.vault.address, REGISTRY_ADDRESS: chain.registry.address, TOKEN_ADDRESS: chain.vault.tokenAddress, VAULT_DEPLOY_BLOCK: '0', REGISTRY_DEPLOY_BLOCK: '0', AGENT_PRIVATE_KEY: agent.privateKey, MERCHANT_PAYEE_ADDRESS: payee, ENGINE_STATE_FILE: join(dir, 's.json'), PROOF_DIR: join(dir, 'proof'), ENGINE_POLL_MS: '30', CONFIRMATIONS: '1', EXPLORER_URL: 'https://explorer.example.test', EXPLORER_FILL_BLOCKS: '20' },
+    { addressesPath: noFile },
+  );
+  const app = await buildApp({ config, providerFactory: () => chain, explorerFetch: ex.fetch });
+  const { enginePort } = await app.start();
+  const base = `http://127.0.0.1:${enginePort}`;
+  const miner = setInterval(() => chain.mine(), 20);
+  try {
+    const cfg = (await http(base, 'GET', '/api/config')).json;
+    assert.deepEqual(cfg.defaults.logs, { mode: 'explorer-first', fillBlocks: 20, explorerHost: 'explorer.example.test' });
+    const key = idempotencyKeyFor('live-ex-1', 'pay');
+    await http(base, 'POST', '/api/payments', { owner, payee, amount: '250000', payeeName: 'Acme Data Ltd', reason: 'x', idempotencyKey: key });
+    await until(async () => (await http(base, 'GET', `/api/payments/${key}`)).json.state === 'confirmed');
+    chain.mine(400);
+    const proof = (await http(base, 'GET', '/api/proof')).json;
+    assert.equal(proof.receipts.length, 1);
+    assert.equal(proof.receipts[0].status, 'Executed');
+    assert.ok(ex.fetchCalls >= 1, 'the explorer was asked');
+    assert.equal(app.vaultEvents.lastRead.fellBack, false);
+  } finally {
+    clearInterval(miner);
+    await app.stop();
+  }
 });

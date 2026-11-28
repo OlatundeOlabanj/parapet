@@ -12,15 +12,17 @@
     "tUSD8": {
       "address": "0x456569838f1d43009A91ebA4263147Afd7233483",
       "decimals": 6,
-      "note": "Organiser token, 1,496 bytes of runtime code, no value in the EIP-1967 implementation slot (measured 22 Nov 2026), source not verified on the explorer, may be changeable by the organisers. Never assume extra functions."
+      "note": "Organiser token, 1,496 bytes of runtime code. A legacy proxy: the zos implementation slot (0x7050c9e0...f8c3) holds 0xd6be708f41b07b2f4a7b48889b8e16626e317597 (read 25 Nov 2026), so the organisers can change its logic. Never assume extra functions; a blacklisted payee would make a payment revert as a whole."
     },
     "PayeeRegistry": {
-      "address": null,
-      "deployBlock": null
+      "address": "0xF756983908E96f4EcAb19DB22338290FaFCE83bF",
+      "deployBlock": 4107944,
+      "deployTx": "0xae65ddde1b5ffbcee4d2474b66d6482bd4751fca43c7b9facf11e2c634ab1dca"
     },
     "AllowanceVault": {
-      "address": null,
-      "deployBlock": null
+      "address": "0x2123A93083f6c7bb351296d0aBa33A18caEFC3BE",
+      "deployBlock": 4107944,
+      "deployTx": "0x8210a7f605b951d9aa04276bae538e6f5978374fee077130052b5c4d78b5ea60"
     }
   },
   "interfaceVersion": "1.0"

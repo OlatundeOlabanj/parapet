@@ -25,8 +25,8 @@ export class EngineApi {
    * @param {object} o.config {chainId, explorer, vault, registry, token, backend, merchantUrl, merchantPayee, merchantName, agent, corsOrigin}
    * @param {{agent?: object, redteam?: object}} [o.services] agent runner (T2.9) and red team (T2.10)
    */
-  constructor({ engine, rpc, chaos, vaultEvents = null, registry = null, proof = null, config, services = {} }) {
-    Object.assign(this, { engine, rpc, chaos, vaultEvents, registry, proof, config, services });
+  constructor({ engine, rpc, chaos, vaultEvents = null, registry = null, proof = null, shield = null, notifier = null, config, services = {} }) {
+    Object.assign(this, { engine, rpc, chaos, vaultEvents, registry, proof, shield, notifier, config, services });
   }
 
   // ------------------------------------------------------------------ handlers
@@ -69,6 +69,9 @@ export class EngineApi {
         merchantPayee: c.merchantPayee,
         ...(c.mockOwner ? { mockOwner: c.mockOwner } : {}), // mock backend only: the simulated owner to use in the UI
         txType: this.engine.opts.txType,
+        rpc: { ...this.rpc.stats(), secondary: this.rpc.describe().secondary },
+        logs: c.logs ?? { mode: 'rpc' },
+        ...(c.shield ? { shield: c.shield } : {}),
         finality: this.engine.finalityInfo(),
       },
     };
@@ -187,6 +190,22 @@ export class EngineApi {
           return { status: 200, body: await this.proof.build() };
         });
       }
+      if (pathname.startsWith('/api/notify/')) {
+        if (!this.notifier) return { status: 501, body: errorBody('not_available', 'Notifications are not available in this build.') };
+        if (pathname === '/api/notify/config') return await only(method, 'GET', async () => ({ status: 200, body: this.notifier.publicConfig() }));
+        if (pathname === '/api/notify/test') return await only(method, 'POST', async () => ({ status: 200, body: await this.notifier.test() }));
+        if (pathname === '/api/notify/subscribe') {
+          if (method === 'POST') return { status: 200, body: this.notifier.subscribe(body) };
+          if (method === 'DELETE') return { status: 200, body: this.notifier.unsubscribe(body?.endpoint) };
+          return notAllowed();
+        }
+      }
+      if (pathname === '/api/shield/check') {
+        return await only(method, 'GET', async () => {
+          if (!this.shield) throw new AppError('not_available', 'The payee shield is not available in this build.', { status: 501 });
+          return { status: 200, body: await this.shield.check({ address: query.get('address'), owner: query.get('owner'), name: query.get('name') }) };
+        });
+      }
       if (pathname === '/api/chaos') return await only(method, 'POST', async () => ({ status: 200, body: this.setChaos(body) }));
       if (pathname === '/api/redteam/attacks') return await only(method, 'GET', async () => ({ status: 200, body: this.attacks() }));
       if (pathname === '/api/redteam/run') {
@@ -222,7 +241,7 @@ export class EngineApi {
     return http.createServer(async (req, res) => {
       const cors = {
         'Access-Control-Allow-Origin': this.config.corsOrigin ?? '*',
-        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type',
       };
       const send = (status, body) => {
@@ -234,7 +253,7 @@ export class EngineApi {
         res.end(JSON.stringify(body));
       };
       let body;
-      if (req.method === 'POST') {
+      if (req.method === 'POST' || req.method === 'DELETE') {
         try {
           body = await readJson(req);
         } catch (e) {

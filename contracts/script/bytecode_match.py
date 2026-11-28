@@ -47,6 +47,7 @@ def main():
     ap.add_argument("--rpc", required=True)
     ap.add_argument("--artifact", required=True, help="path to the forge artifact json (for immutableReferences)")
     ap.add_argument("--allow-immutable", action="append", default=[], help="address an immutable slot may hold")
+    ap.add_argument("--allow-word", action="append", default=[], help="32 byte value (hex) an immutable slot may hold, for example the chain id or the EIP-712 domain separator")
     ap.add_argument("--strict-metadata", action="store_true")
     a = ap.parse_args()
 
@@ -70,6 +71,9 @@ def main():
         return 1
 
     allowed = {bytes(32 - 20) + bytes.fromhex(x.lower().replace("0x", "")) for x in a.allow_immutable}
+    for w in a.allow_word:
+        b = bytes.fromhex(w.lower().replace("0x", ""))
+        allowed.add(bytes(32 - len(b)) + b)
     slots = sorted((r["start"], r["length"]) for v in refs.values() for r in v)
     for start, length in slots:
         l_slot = bytes(local[start:start + length])
@@ -78,11 +82,11 @@ def main():
             print(f"  MISMATCH: local immutable hole at byte {start} is not zero")
             return 1
         if c_slot not in allowed:
-            print(f"  MISMATCH: immutable slot at byte {start} holds 0x{c_slot.hex()} which is not an expected address")
+            print(f"  MISMATCH: immutable slot at byte {start} holds 0x{c_slot.hex()} which is not an expected value (token, registry, chain id or domain separator)")
             return 1
         onchain[start:start + length] = bytes(length)  # mask on chain (local is already zero)
     if slots:
-        print(f"  immutable slots: {len(slots)}, all hold an expected address (masked for the comparison)")
+        print(f"  immutable slots: {len(slots)}, all hold an expected value (masked for the comparison)")
     else:
         print("  immutable slots: none")
 

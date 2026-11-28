@@ -97,6 +97,18 @@ export function loadConfig(env = process.env, { addressesPath = DEFAULT_ADDRESSE
   const rpc2 = pick(env.RPC_URL_SECONDARY) ?? null;
   if (rpc2 && !/^https?:\/\//.test(rpc2)) throw new ConfigError('RPC_URL_SECONDARY must start with https://.', ['RPC_URL_SECONDARY']);
 
+  // Notifications (INTERFACES 1.7). Each channel is on only when all of its settings are present.
+  const emailTo = String(env.NOTIFY_EMAIL_TO ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (emailTo.length > 5 || emailTo.some((x) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x))) throw new ConfigError('NOTIFY_EMAIL_TO must be up to 5 email addresses separated by commas.', ['NOTIFY_EMAIL_TO']);
+  const appUrl = pick(env.NOTIFY_APP_URL, '');
+  if (appUrl && !/^https?:\/\//.test(appUrl)) throw new ConfigError('NOTIFY_APP_URL must start with http:// or https://.', ['NOTIFY_APP_URL']);
+  const webhookUrl = pick(env.NOTIFY_WEBHOOK_URL) ?? null;
+  if (webhookUrl && !/^https?:\/\//.test(webhookUrl)) throw new ConfigError('NOTIFY_WEBHOOK_URL must start with https:// (or http:// for a local receiver).', ['NOTIFY_WEBHOOK_URL']);
+  const vapidSubject = pick(env.VAPID_SUBJECT) ?? null;
+  if (vapidSubject && !/^(mailto:[^\s]+@[^\s]+|https:\/\/[^\s]+)$/.test(vapidSubject)) throw new ConfigError('VAPID_SUBJECT must be mailto:you@example.com or an https URL.', ['VAPID_SUBJECT']);
+  const ownersList = String(env.NOTIFY_OWNERS ?? '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => addr('NOTIFY_OWNERS', x));
+  if (env.RESEND_API_KEY && !(emailTo.length && env.NOTIFY_EMAIL_FROM)) warnings.push('RESEND_API_KEY is set but NOTIFY_EMAIL_TO or NOTIFY_EMAIL_FROM is missing, so email notifications are off.');
+  if ((env.VAPID_PUBLIC_KEY || env.VAPID_PRIVATE_KEY || vapidSubject) && !(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && vapidSubject)) warnings.push('Web push needs VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT together. It is off until all three are set.');
   const merchantPort = int('MERCHANT_PORT', env.MERCHANT_PORT, 8788, { min: 0 });
   return {
     mode,
@@ -124,6 +136,15 @@ export function loadConfig(env = process.env, { addressesPath = DEFAULT_ADDRESSE
     // on QDay with `npm run probe` (INTERFACES 1.4). 0 means never wait for the tag.
     finalityFallbackMs: int('FINALITY_FALLBACK_MS', env.FINALITY_FALLBACK_MS, 120_000, { min: 0 }),
     pollMs: int('ENGINE_POLL_MS', env.ENGINE_POLL_MS, 2000, { min: 10 }),
+    // Connection resets on reads are retried with backoff. 1 means no retry. The probe showed retries under ~100 ms do not recover.
+    rpcRetryAttempts: int('RPC_RETRY_ATTEMPTS', env.RPC_RETRY_ATTEMPTS, 4, { min: 1 }),
+    rpcRetryBaseMs: int('RPC_RETRY_BASE_MS', env.RPC_RETRY_BASE_MS, 250, { min: 1 }),
+    // Long log histories are read from the explorer first (no block range cap), the newest blocks over RPC, with RPC as the fallback.
+    // How far back the Payee Shield looks for zero value transfers. 500000 blocks is a guess at a few weeks, set it from the real block time.
+    shieldHistoryBlocks: int('SHIELD_HISTORY_BLOCKS', env.SHIELD_HISTORY_BLOCKS, 500_000, { min: 1 }),
+    tokenDeployBlock: int('TOKEN_DEPLOY_BLOCK', pick(env.TOKEN_DEPLOY_BLOCK, ct.tUSD8?.deployBlock), null),
+    explorerLogs: oneOf('EXPLORER_LOGS', env.EXPLORER_LOGS, ['on', 'off'], 'on'),
+    explorerFillBlocks: int('EXPLORER_FILL_BLOCKS', env.EXPLORER_FILL_BLOCKS, 50, { min: 0 }),
     maxPerPurchase,
     approvalWaitMs: int('AGENT_APPROVAL_WAIT_MS', env.AGENT_APPROVAL_WAIT_MS, 60_000),
     proofDir: pick(env.PROOF_DIR, fileURLToPath(new URL('../../proof', import.meta.url))),
@@ -132,15 +153,32 @@ export function loadConfig(env = process.env, { addressesPath = DEFAULT_ADDRESSE
     mockLlm: env.MOCK_LLM === '1',
     engineStateFile: mode === 'live' ? pick(env.ENGINE_STATE_FILE, join(homedir(), '.parapet', 'engine-state.json')) : pick(env.ENGINE_STATE_FILE) ?? null,
     merchantStateFile: mode === 'live' ? pick(env.MERCHANT_STATE_FILE, join(homedir(), '.parapet', 'merchant-state.json')) : pick(env.MERCHANT_STATE_FILE) ?? null,
+    notify: {
+      webhookFormat: oneOf('NOTIFY_WEBHOOK_FORMAT', env.NOTIFY_WEBHOOK_FORMAT, ['auto', 'discord', 'telegram', 'generic'], 'auto'),
+      telegramChatId: pick(env.NOTIFY_TELEGRAM_CHAT_ID) ?? null,
+      resendUrl: pick(env.RESEND_API_URL, 'https://api.resend.com'),
+      emailTo,
+      emailFrom: pick(env.NOTIFY_EMAIL_FROM) ?? null,
+      vapidPublicKey: pick(env.VAPID_PUBLIC_KEY) ?? null,
+      vapidSubject,
+      appUrl,
+      ratePerHour: int('NOTIFY_RATE_PER_HOUR', env.NOTIFY_RATE_PER_HOUR, 20, { min: 1 }),
+      blockGroupMs: int('NOTIFY_BLOCK_GROUP_MS', env.NOTIFY_BLOCK_GROUP_MS, 600_000, { min: 0 }),
+      keyExpiryHours: int('NOTIFY_KEY_EXPIRY_HOURS', env.NOTIFY_KEY_EXPIRY_HOURS, 24, { min: 1 }),
+      pollMs: int('NOTIFY_POLL_MS', env.NOTIFY_POLL_MS, 30_000, { min: 10 }),
+      ownerCheckMs: int('NOTIFY_OWNER_CHECK_MS', env.NOTIFY_OWNER_CHECK_MS, 300_000, { min: 10 }),
+      owners: ownersList,
+      allowLocalPush: env.NOTIFY_PUSH_ALLOW_LOCAL === '1',
+    },
     warnings,
-    secrets: { agentPrivateKey: agentKey ?? null, groqApiKey: env.GROQ_API_KEY ?? null },
+    secrets: { agentPrivateKey: agentKey ?? null, groqApiKey: env.GROQ_API_KEY ?? null, webhookUrl, resendApiKey: pick(env.RESEND_API_KEY) ?? null, vapidPrivateKey: pick(env.VAPID_PRIVATE_KEY) ?? null },
   };
 }
 
 /** Safe to print: no key material. */
 export function redact(cfg) {
   const { secrets, ...rest } = cfg;
-  return { ...rest, secrets: { agentPrivateKey: secrets.agentPrivateKey ? 'set' : 'not set', groqApiKey: secrets.groqApiKey ? 'set' : 'not set' } };
+  return { ...rest, secrets: Object.fromEntries(Object.entries(secrets).map(([k, v]) => [k, v ? 'set' : 'not set'])) };
 }
 
 /** Host only, so an API key in a URL path is never shown. */

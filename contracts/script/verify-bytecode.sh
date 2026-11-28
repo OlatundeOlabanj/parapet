@@ -42,13 +42,19 @@ forge build >/dev/null 2>&1 || { echo "forge build failed. Run: bash contracts/i
 OUT=contracts/out
 TOKEN="$(cast call "$VAULT" 'token()(address)' --rpc-url "$RPC" 2>/dev/null)"
 VREG="$(cast call "$VAULT" 'registry()(address)' --rpc-url "$RPC" 2>/dev/null)"
+# The vault also keeps its chain id and its EIP-712 domain separator as immutables (payBySig, T1.14). Both are
+# computed here from the public inputs, not read back from the vault, so a wrong value in the code is caught.
+CHAIN_ID="$(cast chain-id --rpc-url "$RPC" 2>/dev/null | head -1)"
+CHAIN_WORD="$(printf '%064x' "$CHAIN_ID")"
+DS_TYPEHASH="$(cast keccak 'EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)')"
+DS="$(cast keccak "$(cast abi-encode 'f(bytes32,bytes32,bytes32,uint256,address)' "$DS_TYPEHASH" "$(cast keccak 'Parapet')" "$(cast keccak '1')" "$CHAIN_ID" "$VAULT")")"
 fail=0
 echo
 python3 contracts/script/bytecode_match.py --name PayeeRegistry --address "$REGISTRY" --rpc "$RPC" \
   --artifact "$OUT/PayeeRegistry.sol/PayeeRegistry.json" "${EXTRA[@]}" || fail=1
 echo
 python3 contracts/script/bytecode_match.py --name AllowanceVault --address "$VAULT" --rpc "$RPC" \
-  --artifact "$OUT/AllowanceVault.sol/AllowanceVault.json" --allow-immutable "$TOKEN" --allow-immutable "$VREG" "${EXTRA[@]}" || fail=1
+  --artifact "$OUT/AllowanceVault.sol/AllowanceVault.json" --allow-immutable "$TOKEN" --allow-immutable "$VREG" --allow-word "$CHAIN_WORD" --allow-word "$DS" "${EXTRA[@]}" || fail=1
 echo
 if [ -n "$VREG" ] && [ "$(echo "$VREG" | tr 'A-F' 'a-f')" != "$(echo "$REGISTRY" | tr 'A-F' 'a-f')" ]; then
   echo "NOTE: the vault points at registry $VREG, not at $REGISTRY"; fail=1

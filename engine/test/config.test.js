@@ -87,8 +87,8 @@ test('redact never shows a secret, and the loaded config never leaks one outside
   const c = loadConfig({ AGENT_PRIVATE_KEY: KEY, GROQ_API_KEY: 'gsk_secret_value' }, { addressesPath: f });
   const text = JSON.stringify(redact(c));
   assert.ok(!text.includes(KEY) && !text.includes('gsk_secret_value'));
-  assert.deepEqual(redact(c).secrets, { agentPrivateKey: 'set', groqApiKey: 'set' });
-  assert.deepEqual(redact(loadConfig({}, { addressesPath: f })).secrets, { agentPrivateKey: 'not set', groqApiKey: 'not set' });
+  assert.deepEqual(redact(c).secrets, { agentPrivateKey: 'set', groqApiKey: 'set', webhookUrl: 'not set', resendApiKey: 'not set', vapidPrivateKey: 'not set' });
+  assert.deepEqual(redact(loadConfig({}, { addressesPath: f })).secrets, { agentPrivateKey: 'not set', groqApiKey: 'not set', webhookUrl: 'not set', resendApiKey: 'not set', vapidPrivateKey: 'not set' });
   const { secrets, ...rest } = c;
   assert.ok(!JSON.stringify(rest).includes(KEY), 'only the secrets block holds key material');
   void secrets;
@@ -115,4 +115,47 @@ test('FINALITY_FALLBACK_MS defaults to 120000, is configurable, 0 is allowed, ju
   for (const bad of ['-1', 'abc', '1.5']) {
     assert.throws(() => loadConfig({ FINALITY_FALLBACK_MS: bad }, { addressesPath: f }), (e) => e instanceof ConfigError && e.names.includes('FINALITY_FALLBACK_MS'), bad);
   }
+});
+
+test('RPC retry and explorer-first log settings: defaults, overrides, and junk refused by name', () => {
+  const f = addrFile(deployed);
+  const d = loadConfig({}, { addressesPath: f });
+  assert.equal(d.rpcRetryAttempts, 4);
+  assert.equal(d.rpcRetryBaseMs, 250);
+  assert.equal(d.explorerLogs, 'on');
+  assert.equal(d.explorerFillBlocks, 50);
+  const c = loadConfig({ RPC_RETRY_ATTEMPTS: '1', RPC_RETRY_BASE_MS: '500', EXPLORER_LOGS: 'off', EXPLORER_FILL_BLOCKS: '120' }, { addressesPath: f });
+  assert.deepEqual([c.rpcRetryAttempts, c.rpcRetryBaseMs, c.explorerLogs, c.explorerFillBlocks], [1, 500, 'off', 120]);
+  const bad = (env, name) => assert.throws(() => loadConfig(env, { addressesPath: f }), (e) => e instanceof ConfigError && e.names.includes(name), name);
+  bad({ RPC_RETRY_ATTEMPTS: '0' }, 'RPC_RETRY_ATTEMPTS');
+  bad({ RPC_RETRY_BASE_MS: 'x' }, 'RPC_RETRY_BASE_MS');
+  bad({ EXPLORER_LOGS: 'maybe' }, 'EXPLORER_LOGS');
+  bad({ EXPLORER_FILL_BLOCKS: '-5' }, 'EXPLORER_FILL_BLOCKS');
+});
+
+test('notification settings: each channel needs all its parts, secrets stay in the secrets block, junk is refused by name', () => {
+  const f = addrFile(deployed);
+  const none = loadConfig({}, { addressesPath: f });
+  assert.equal(none.notify.ratePerHour, 20);
+  assert.equal(none.notify.blockGroupMs, 600_000);
+  assert.equal(none.notify.keyExpiryHours, 24);
+  assert.deepEqual(none.notify.emailTo, []);
+  const c = loadConfig({ NOTIFY_WEBHOOK_URL: 'https://discord.com/api/webhooks/1/SECRETTOKEN', RESEND_API_KEY: 're_secret', NOTIFY_EMAIL_TO: 'a@x.io, b@y.io', NOTIFY_EMAIL_FROM: 'Parapet <alerts@x.io>', VAPID_PUBLIC_KEY: 'pub', VAPID_PRIVATE_KEY: 'priv', VAPID_SUBJECT: 'mailto:me@x.io', NOTIFY_APP_URL: 'https://app.example' }, { addressesPath: f });
+  assert.deepEqual(c.notify.emailTo, ['a@x.io', 'b@y.io']);
+  assert.equal(c.notify.vapidPublicKey, 'pub');
+  assert.equal(c.secrets.webhookUrl, 'https://discord.com/api/webhooks/1/SECRETTOKEN');
+  const text = JSON.stringify(redact(c));
+  for (const secret of ['SECRETTOKEN', 're_secret', 'priv"']) assert.ok(!text.includes(secret), secret);
+  const partial = loadConfig({ RESEND_API_KEY: 're_secret', VAPID_PUBLIC_KEY: 'pub' }, { addressesPath: f });
+  assert.ok(partial.warnings.some((w) => /email notifications are off/.test(w)));
+  assert.ok(partial.warnings.some((w) => /VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT together/.test(w)));
+  const bad = (env, name) => assert.throws(() => loadConfig(env, { addressesPath: f }), (e) => e instanceof ConfigError && e.names.includes(name), name);
+  bad({ NOTIFY_EMAIL_TO: 'not-an-email' }, 'NOTIFY_EMAIL_TO');
+  bad({ NOTIFY_EMAIL_TO: 'a@x.io,b@x.io,c@x.io,d@x.io,e@x.io,f@x.io' }, 'NOTIFY_EMAIL_TO');
+  bad({ NOTIFY_APP_URL: 'app.example' }, 'NOTIFY_APP_URL');
+  bad({ NOTIFY_WEBHOOK_URL: 'ftp://x' }, 'NOTIFY_WEBHOOK_URL');
+  bad({ VAPID_SUBJECT: 'me@x.io' }, 'VAPID_SUBJECT');
+  bad({ NOTIFY_WEBHOOK_FORMAT: 'slack' }, 'NOTIFY_WEBHOOK_FORMAT');
+  bad({ NOTIFY_RATE_PER_HOUR: '0' }, 'NOTIFY_RATE_PER_HOUR');
+  bad({ NOTIFY_OWNERS: 'nope' }, 'NOTIFY_OWNERS');
 });

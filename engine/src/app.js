@@ -1,5 +1,6 @@
 // Wires a config into a running engine: live (real RPC) or mock (a simulated chain, loudly labelled).
 import { JsonRpcProvider, Wallet, getAddress } from 'ethers';
+import { LogReader } from 'parapet-sdk';
 import { Rpc } from './rpc.js';
 import { VaultClient } from './vault.js';
 import { RegistryClient } from './registry.js';
@@ -10,6 +11,9 @@ import { TxEngine } from './tx-engine.js';
 import { EngineApi } from './http.js';
 import { RedTeam } from './redteam.js';
 import { ProofFeed } from './proof.js';
+import { ShieldService } from './shield.js';
+import { Notifier, NotifyWatcher } from './notify.js';
+import { lookalikeAddress, transferLog } from 'parapet-sdk/mock';
 import { hostOf } from './config.js';
 import { nameHash } from './names.js';
 import { MockProvider } from './mock/mock-provider.js';
@@ -29,7 +33,7 @@ export const defaultProviderFactory = (url, chainId) => new JsonRpcProvider(url,
 /**
  * @param {{config: ReturnType<import('./config.js').loadConfig>, providerFactory?: Function, log?: Function, realTimers?: boolean}} o
  */
-export async function buildApp({ config, providerFactory = defaultProviderFactory, log = () => {}, mockMineMs = 150 }) {
+export async function buildApp({ config, providerFactory = defaultProviderFactory, log = () => {}, mockMineMs = 150, explorerFetch = globalThis.fetch, notifyFetch = globalThis.fetch, webpushOptions = {} }) {
   const live = config.mode === 'live';
   const clock = { now: () => Date.now() };
   let provider;
@@ -50,19 +54,37 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
     provider = mock;
     wallet = config.secrets.agentPrivateKey ? new Wallet(config.secrets.agentPrivateKey) : Wallet.createRandom();
   }
-  const rpc = new Rpc({ primary: provider, secondary });
+  const rpc = new Rpc({ primary: provider, secondary, retry: live ? { attempts: config.rpcRetryAttempts, baseMs: config.rpcRetryBaseMs } : { attempts: 1 } });
+  // Explorer first for long histories, RPC for the newest blocks and as the fallback. Mock mode has no explorer.
+  const logReader = new LogReader({ rpc, explorerUrl: live && config.explorerLogs === 'on' ? config.explorer : null, fillBlocks: config.explorerFillBlocks, retry: { attempts: 3 }, fetch: explorerFetch, log });
   const vaultAddress = live ? config.vault : mock.vault.address;
   const registryAddress = live ? config.registry : mock.registry.address;
   const tokenAddress = live ? config.token : mock.vault.tokenAddress;
   const vault = new VaultClient({ address: vaultAddress, chainId: config.chainId, rpc });
-  const registry = new RegistryClient({ address: registryAddress, rpc, fromBlock: live ? config.registryDeployBlock : 0 });
-  const vaultEvents = new VaultEvents({ vault, rpc, fromBlock: live ? config.vaultDeployBlock : 0 });
+  const registry = new RegistryClient({ address: registryAddress, rpc, fromBlock: live ? config.registryDeployBlock : 0, logReader });
+  const vaultEvents = new VaultEvents({ vault, rpc, fromBlock: live ? config.vaultDeployBlock : 0, logReader });
   const store = new Store({ file: config.engineStateFile });
   const chaos = new Chaos();
   const engineOptions = live
     ? { txType: config.txType, finalityMode: config.finalityMode, confirmations: config.confirmations, finalityFallbackMs: config.finalityFallbackMs, pollMs: config.pollMs }
     : { txType: config.txType, finalityMode: 'confirmations', confirmations: 2, pollMs: 200, stuckAfterMs: 60_000 };
-  const mkEngine = (w) => new TxEngine({ rpc, wallet: w, vault, chainId: config.chainId, store, clock, options: engineOptions, chaos, log });
+  const nc = config.notify;
+  const notifier = new Notifier({
+    config: { webhookUrl: config.secrets.webhookUrl, webhookFormat: nc.webhookFormat, telegramChatId: nc.telegramChatId, resendKey: config.secrets.resendApiKey, resendUrl: nc.resendUrl, emailTo: nc.emailTo, emailFrom: nc.emailFrom, vapid: { publicKey: nc.vapidPublicKey, privateKey: config.secrets.vapidPrivateKey, subject: nc.vapidSubject }, appUrl: nc.appUrl, ratePerHour: nc.ratePerHour, blockGroupMs: nc.blockGroupMs, allowLocalPush: nc.allowLocalPush },
+    store,
+    clock,
+    fetch: notifyFetch,
+    webpushOptions,
+    log,
+    lookupPayee: async (a) => {
+      try {
+        return (await registry.registrations()).find((r) => r.payee === a)?.displayName ?? null;
+      } catch {
+        return null;
+      }
+    },
+  });
+  const mkEngine = (w) => new TxEngine({ rpc, wallet: w, vault, chainId: config.chainId, store, clock, options: engineOptions, chaos, log, onEvent: (e) => notifier.onEngineEvent(e) });
   const engine = mkEngine(wallet);
 
   const merchantPayee = config.merchantPayee ?? (live ? null : MOCK_PAYEE);
@@ -107,6 +129,18 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
     merchantServer = merchant.server();
   }
 
+  const shield = new ShieldService({ registry, vault, vaultEvents, logReader, rpc, token: tokenAddress, config: { historyBlocks: config.shieldHistoryBlocks, tokenDeployBlock: config.tokenDeployBlock, vaultDeployBlock: live ? config.vaultDeployBlock : 0 }, clock });
+  let shieldExamples = null;
+  if (!live) {
+    // Simulated world for the Shield demo: the owner's allowlist event, one real payment, and a zero value poison transfer from an imitation of the merchant.
+    const poison = lookalikeAddress(merchantPayee);
+    mock.emitDirect(mock.vault.address, mock.vault.setPayeeAllowed(MOCK_OWNER, wallet.address, merchantPayee, true));
+    mock.blockNumber += 1;
+    mock.logs.push(transferLog({ token: tokenAddress, from: MOCK_OWNER, to: merchantPayee, amount: 250_000n, blockNumber: mock.blockNumber, txHash: `0x${'5a'.repeat(32)}` }));
+    mock.blockNumber += 1;
+    mock.logs.push(transferLog({ token: tokenAddress, from: poison, to: MOCK_OWNER, amount: 0n, blockNumber: mock.blockNumber, txHash: `0x${'5b'.repeat(32)}` }));
+    shieldExamples = { owner: MOCK_OWNER, registered: { address: merchantPayee, name: config.merchantName }, poison: { address: poison, note: 'A simulated imitation of the merchant that sent the owner a zero value transfer' }, unknown: { address: getAddress('0x91c4e0b7d2a35f68c1e9047ab3d5f2860c4e19ab') } };
+  }
   const apiConfig = {
     chainId: config.chainId,
     explorer: config.explorer,
@@ -121,15 +155,18 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
     mockOwner: live ? undefined : MOCK_OWNER,
     rpcHosts: { primary: live ? hostOf(config.rpc) : 'mock (simulated)', secondary: config.rpcSecondary ? hostOf(config.rpcSecondary) : undefined },
     corsOrigin: config.corsOrigin,
+    ...(shieldExamples ? { shield: { simulated: true, historyBlocks: config.shieldHistoryBlocks, examples: shieldExamples } } : { shield: { simulated: false, historyBlocks: config.shieldHistoryBlocks } }),
+    logs: { mode: logReader.explorerUrl ? 'explorer-first' : 'rpc', fillBlocks: config.explorerFillBlocks, explorerHost: logReader.explorerUrl ? hostOf(logReader.explorerUrl) : null },
   };
   const services = { agent: runner, ...(redteam ? { redteam } : {}) };
-  const api = new EngineApi({ engine, rpc, chaos, vaultEvents, registry, proof, config: apiConfig, services });
+  const api = new EngineApi({ engine, rpc, chaos, vaultEvents, registry, proof, shield, notifier, config: apiConfig, services });
+  const notifyWatcher = new NotifyWatcher({ notifier, vaultEvents, vault, logReader, registry, engineStore: store, owners: nc.owners, keyExpiryHours: nc.keyExpiryHours, ownerCheckMs: nc.ownerCheckMs, vaultDeployBlock: live ? config.vaultDeployBlock : 0, clock, log });
   const engineServer = api.server();
   let miner = null;
 
   const listen = (srv, port) => new Promise((res, rej) => { srv.once('error', rej); srv.listen(port, config.host, () => res(srv.address().port)); });
   return {
-    config, engine, runner, redteam, proof, api, registry, vaultEvents, store, rpc, provider, mock, merchant, wallet,
+    config, engine, runner, redteam, proof, api, logReader, shield, notifier, notifyWatcher, registry, vaultEvents, store, rpc, provider, mock, merchant, wallet,
     async start() {
       if (live) {
         const n = await engine.recover();
@@ -138,12 +175,14 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
         miner = setInterval(() => mock.mine(), mockMineMs);
         miner.unref?.();
       }
+      if (Object.values(notifier.enabled()).some(Boolean)) notifyWatcher.start(nc.pollMs); // only poll when someone is listening
       const enginePort = await listen(engineServer, config.enginePort);
       const merchantPort = merchantServer ? await listen(merchantServer, config.merchantPort) : null;
       return { enginePort, merchantPort };
     },
     async stop() {
       if (miner) clearInterval(miner);
+      notifyWatcher.stop();
       await Promise.race([engine.idle(), new Promise((r) => setTimeout(r, 10_000))]); // state is persisted either way
       await Promise.all([engineServer, merchantServer].filter(Boolean).map((s) => new Promise((r) => s.close(r))));
     },

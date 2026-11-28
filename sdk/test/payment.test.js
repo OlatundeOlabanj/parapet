@@ -121,3 +121,48 @@ test('state mismatch between event and receipt is reported, never papered over',
   chain.vault.receipts.get(sent.receiptId).status = 3; // the receipt now says Rejected while the event said Executed
   await assert.rejects(() => waitForReceipt({ ...base, txHash: sent.txHash, payment, sleep }), (e) => e.code === 'state_mismatch');
 });
+
+const fast = { attempts: 4, sleep: async () => {}, random: () => 0.5 };
+
+test('previewPay, getReceipt and waitForReceipt retry a connection reset on their reads', async () => {
+  const { chain, agent, base, sleep } = world();
+  const payment = buildPayment(input());
+  chain.failNext('call', { times: 2, message: 'read ECONNRESET', code: 'ECONNRESET' });
+  const prev = await previewPay({ ...base, agent: agent.address, payment, retry: fast });
+  assert.equal(prev.allowed, true);
+  const sent = await pay({ signer: agent, vault: base.vault, chainId: base.chainId, payment });
+  chain.failNext('getTransactionReceipt', { times: 2, message: 'socket hang up', code: 'ECONNRESET' });
+  chain.failNext('call', { times: 2, message: 'read ECONNRESET', code: 'ECONNRESET' });
+  const r = await waitForReceipt({ ...base, txHash: sent.txHash, payment, sleep, retry: fast });
+  assert.equal(r.outcome, 'Executed');
+  chain.failNext('call', { times: 1, message: 'fetch failed' });
+  assert.equal((await getReceipt({ provider: chain, vault: base.vault, receiptId: sent.receiptId, retry: fast })).status, 'Executed');
+});
+
+test('retry: false turns it off, and an exhausted retry throws the last error', async () => {
+  const { chain, agent, base } = world();
+  const payment = buildPayment(input());
+  chain.failNext('call', { times: 1, message: 'read ECONNRESET', code: 'ECONNRESET' });
+  await assert.rejects(() => previewPay({ ...base, agent: agent.address, payment, retry: false }), /ECONNRESET/);
+  chain.failNext('call', { times: 50, message: 'read ECONNRESET', code: 'ECONNRESET' });
+  await assert.rejects(() => previewPay({ ...base, agent: agent.address, payment, retry: fast }), /ECONNRESET/);
+});
+
+test('a revert is not retried: agent_not_set_up comes back at once', async () => {
+  const { chain, base } = world();
+  let calls = 0;
+  const orig = chain.call.bind(chain);
+  chain.call = async (r) => { calls += 1; return orig(r); };
+  await assert.rejects(() => previewPay({ ...base, agent: '0x4444444444444444444444444444444444444444', payment: buildPayment(input()), retry: fast }), (e) => e.code === 'agent_not_set_up');
+  assert.equal(calls, 1);
+});
+
+test('pay is NOT retried: a reset on the send surfaces, so a second transaction is never made blindly', async () => {
+  const { chain, agent, base } = world();
+  let sends = 0;
+  const orig = chain.broadcastTransaction.bind(chain);
+  chain.broadcastTransaction = async (raw) => { sends += 1; const e = Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }); void raw; throw e; };
+  await assert.rejects(() => pay({ signer: agent, vault: base.vault, chainId: base.chainId, payment: buildPayment(input()) }), /ECONNRESET|reset/i);
+  assert.equal(sends, 1);
+  chain.broadcastTransaction = orig;
+});

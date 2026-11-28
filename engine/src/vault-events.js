@@ -2,13 +2,16 @@
 // Lets /api/payments and the proof feed survive engine restarts: the chain is the source of truth.
 import { getAddress } from 'ethers';
 import { explainBlock } from 'parapet-sdk';
-import { pagedLogs, sortLogs, logIndex } from './logs.js';
+import { LogReader } from 'parapet-sdk';
+import { sortLogs, logIndex } from './logs.js';
 import { receiptIdFor } from './keys.js';
 
 const NAMES = ['PaymentExecuted', 'PaymentQueued', 'PaymentApproved', 'PaymentRejected', 'PaymentBlocked'];
 
 export class VaultEvents {
-  constructor({ vault, rpc, fromBlock = 0 }) {
+  constructor({ vault, rpc, fromBlock = 0, logReader = null }) {
+    this.logReader = logReader ?? new LogReader({ rpc, retry: { attempts: 1 } }); // RPC only unless an explorer first reader is given
+    this.lastRead = null;
     this.vault = vault;
     this.rpc = rpc;
     this.fromBlock = Number(fromBlock);
@@ -40,7 +43,8 @@ export class VaultEvents {
     const head = await this.rpc.getBlockNumber();
     const from = this.scanned === null ? this.fromBlock : this.scanned + 1;
     if (from > head) return;
-    const logs = sortLogs(await pagedLogs(this.rpc, { address: this.vault.address, topics: [this.topics] }, { fromBlock: from, toBlock: head }));
+    this.lastRead = await this.logReader.read({ address: this.vault.address, topics: [this.topics], fromBlock: from, toBlock: head });
+    const logs = sortLogs(this.lastRead.logs);
     for (const l of logs) {
       const p = this.vault.iface.parseLog({ topics: [...l.topics], data: l.data });
       if (!p) continue;

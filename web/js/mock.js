@@ -32,7 +32,7 @@
     var clock = { offset: 0 };
     var S = {
       token: {}, allowance: {}, balance: {}, agents: {}, allow: {}, spent: {}, used: {}, receipts: {}, notes: {},
-      registry: {}, names: {}, events: [], tx: 0, block: 1000000, runs: {}, payments: {}, runCount: 0, chaos: { enabled: false, mode: null }
+      registry: {}, names: {}, locks: {}, usedAnchors: {}, events: [], tx: 0, block: 1000000, runs: {}, payments: {}, runCount: 0, chaos: { enabled: false, mode: null }
     };
     var B = {};
 
@@ -125,12 +125,44 @@
         var tx = newTx(); emit('Deposited', { owner: owner, amount: String(amount) }, tx, now()); return { txHash: tx };
       });
     };
-    B.withdraw = function (owner, amount) {
-      return lat().then(function () {
+    function withdrawNow(owner, amount) {
+      return Promise.resolve().then(function () {
         var amt = BigInt(amount); if (bal(owner) < amt) throw new VaultRevert('InsufficientVaultBalance');
         S.balance[low(owner)] = (bal(owner) - amt).toString(); S.token[low(owner)] = (BigInt(S.token[low(owner)] || '0') + amt).toString();
         var tx = newTx(); emit('Withdrawn', { owner: owner, amount: String(amount) }, tx, now()); return { txHash: tx };
       });
+    }
+    /* ---- hash lock (T1.15): same rules as the contract, see docs/INTERFACES.md 1.18 */
+    function lockOf(o) { return S.locks[low(o)] || { head: Core.ZERO32, remaining: 0, threshold: '0' }; }
+    function lockStepFor(o, x) { return Core.lockStep(CHAIN_ID, VAULT, o, x); }
+    B.hashLockOf = function (owner) { return lat().then(function () { var l = lockOf(owner); return { supported: true, head: l.head, remaining: l.remaining, threshold: String(l.threshold) }; }); };
+    B.setHashLock = function (owner, anchor, length, threshold, code, proof) {
+      return lat().then(function () {
+        var l = lockOf(owner);
+        if (Core.lockActive(l) && lockStepFor(owner, code) !== l.head) throw new VaultRevert('BadHashCode');
+        if (String(anchor) === Core.ZERO32) { delete S.locks[low(owner)]; var t0 = newTx(); emit('HashLockSet', { owner: owner, anchor: Core.ZERO32, length: 0, threshold: '0' }, t0, now()); return { txHash: t0 }; }
+        if (!(length >= 3 && length <= 1000)) throw new VaultRevert('InvalidHashLock');
+        var key = low(owner) + String(anchor).toLowerCase();
+        if (S.usedAnchors[key]) throw new VaultRevert('AnchorReused');
+        if (lockStepFor(owner, proof) !== String(anchor).toLowerCase()) throw new VaultRevert('BadHashProof');
+        S.usedAnchors[key] = true;
+        S.locks[low(owner)] = { head: String(proof).toLowerCase(), remaining: Number(length) - 2, threshold: String(threshold) };
+        var tx = newTx(); emit('HashLockSet', { owner: owner, anchor: anchor, length: Number(length), threshold: String(threshold) }, tx, now()); return { txHash: tx };
+      });
+    };
+    function requireNoLock(owner) { if (Core.lockActive(lockOf(owner))) throw new VaultRevert('HashLockRequired'); }
+    function useCode(owner, code, receiptId) {
+      var l = lockOf(owner);
+      if (!Core.lockActive(l)) throw new VaultRevert('NoActiveHashLock');
+      if (Number(l.remaining) === 0) throw new VaultRevert('LastCodeReserved');
+      if (lockStepFor(owner, code) !== l.head) throw new VaultRevert('BadHashCode');
+      return function commit() { l.head = String(code).toLowerCase(); l.remaining -= 1; S.locks[low(owner)] = l; emit('HashLockUsed', { owner: owner, receiptId: receiptId, remaining: l.remaining }, newTx(), now()); };
+    }
+    B.withdraw = function (owner, amount) {
+      return lat().then(function () { requireNoLock(owner); return withdrawNow(owner, amount); });
+    };
+    B.withdrawWithCode = function (owner, amount, code) {
+      return lat().then(function () { var commit = useCode(owner, code, Core.ZERO32); return withdrawNow(owner, amount).then(function (r) { commit(); return r; }); });
     };
     function setAgentSync(owner, agent, rules, at) {
       var cur = agentOf(owner, agent);
@@ -141,36 +173,37 @@
       var tx = newTx(); emit('AgentSet', { owner: owner, agent: agent, dailyBudget: rules.dailyBudget, perPaymentCap: rules.perPaymentCap, approvalThreshold: rules.approvalThreshold, expiry: Number(rules.expiry) }, tx, at || now());
       return { txHash: tx };
     }
-    B.setAgent = function (owner, agent, rules) { return lat().then(function () { return setAgentSync(owner, agent, rules); }); };
-    B.updateRules = function (owner, agent, rules) {
-      return lat().then(function () {
+    B.setAgent = function (owner, agent, rules) { return lat().then(function () { requireNoLock(owner); return setAgentSync(owner, agent, rules); }); };
+    B.setAgentWithCode = function (owner, agent, rules, code) { return lat().then(function () { var commit = useCode(owner, code, Core.ZERO32); var r = setAgentSync(owner, agent, rules); commit(); return r; }); };
+    function updateRulesNow(owner, agent, rules) {
         var cur = agentOf(owner, agent); if (!cur || !cur.exists) throw new VaultRevert('UnknownAgent');
         if (cur.revoked) throw new VaultRevert('AgentAlreadyRevoked');
         rules = normRules(rules); checkRules(rules, now()); cur.rules = rules;
         var tx = newTx(); emit('AgentSet', { owner: owner, agent: agent, dailyBudget: rules.dailyBudget, perPaymentCap: rules.perPaymentCap, approvalThreshold: rules.approvalThreshold, expiry: Number(rules.expiry) }, tx, now()); return { txHash: tx };
-      });
-    };
+    }
+    B.updateRules = function (owner, agent, rules) { return lat().then(function () { requireNoLock(owner); return updateRulesNow(owner, agent, rules); }); };
+    B.updateRulesWithCode = function (owner, agent, rules, code) { return lat().then(function () { var commit = useCode(owner, code, Core.ZERO32); var r = updateRulesNow(owner, agent, rules); commit(); return r; }); };
     B.revokeAgent = function (owner, agent) {
       return lat().then(function () {
         var cur = agentOf(owner, agent); if (!cur || !cur.exists) throw new VaultRevert('UnknownAgent');
         cur.revoked = true; var tx = newTx(); emit('AgentRevoked', { owner: owner, agent: agent }, tx, now()); return { txHash: tx };
       });
     };
-    B.setPayeeAllowed = function (owner, agent, payee, allowed) {
-      return lat().then(function () {
-        var cur = agentOf(owner, agent); if (!cur || !cur.exists) throw new VaultRevert('UnknownAgent');
-        S.allow[low(owner) + low(agent) + low(payee)] = !!allowed;
-        var tx = newTx(); emit('PayeeAllowed', { owner: owner, agent: agent, payee: payee, allowed: !!allowed }, tx, now()); return { txHash: tx };
-      });
-    };
+    function setPayeeNow(owner, agent, payee, allowed) {
+      var cur = agentOf(owner, agent); if (!cur || !cur.exists) throw new VaultRevert('UnknownAgent');
+      S.allow[low(owner) + low(agent) + low(payee)] = !!allowed;
+      var tx = newTx(); emit('PayeeAllowed', { owner: owner, agent: agent, payee: payee, allowed: !!allowed }, tx, now()); return { txHash: tx };
+    }
+    B.setPayeeAllowed = function (owner, agent, payee, allowed) { return lat().then(function () { if (allowed) requireNoLock(owner); return setPayeeNow(owner, agent, payee, allowed); }); };
+    B.setPayeeAllowedWithCode = function (owner, agent, payee, allowed, code) { return lat().then(function () { var commit = useCode(owner, code, Core.ZERO32); var r = setPayeeNow(owner, agent, payee, allowed); commit(); return r; }); };
     B.now = function () { return now(); };
     B.approvalWindow = function () { return Promise.resolve(Core.APPROVAL_WINDOW); };
     function pendingReceipt(owner, id) {
       var r = S.receipts[id]; if (!r || low(r.owner) !== low(owner)) throw new VaultRevert('UnknownReceipt');
       if (r.status !== 'Pending') throw new VaultRevert('NotPending'); return r;
     }
-    B.approvePayment = function (owner, id) {
-      return lat().then(function () {
+    function approveNow(owner, id) {
+      return Promise.resolve().then(function () {
         var r = pendingReceipt(owner, id), a = agentOf(owner, r.agent), at = now(), amt = BigInt(r.amount);
         if (at > Number(r.createdAt) + Core.APPROVAL_WINDOW) throw new VaultRevert('ApprovalExpired');
         if (a.revoked) throw new VaultRevert('ApprovalBlocked', { reason: 'AgentRevoked' });
@@ -180,6 +213,12 @@
         r.status = 'Executed'; r.executedAt = at;
         var tx = newTx(); emit('PaymentApproved', { receiptId: id, owner: owner }, tx, at); return { txHash: tx };
       });
+    }
+    B.approvePayment = function (owner, id) {
+      return lat().then(function () { var r = pendingReceipt(owner, id); if (Core.lockNeeds(lockOf(owner), r.amount)) throw new VaultRevert('HashLockRequired'); return approveNow(owner, id); });
+    };
+    B.approvePaymentWithCode = function (owner, id, code) {
+      return lat().then(function () { pendingReceipt(owner, id); var commit = useCode(owner, code, id); return approveNow(owner, id).then(function (r) { commit(); return r; }); });
     };
     B.rejectPayment = function (owner, id) {
       return lat().then(function () {
@@ -431,7 +470,7 @@
 
     /* ------------------------------------------------------------ seed: a believable day */
     B.reset = function () {
-      S = { token: {}, allowance: {}, balance: {}, agents: {}, allow: {}, spent: {}, used: {}, receipts: {}, notes: {}, registry: {}, names: {}, events: [], tx: 0, block: 1000000, runs: {}, payments: {}, runCount: 0, chaos: { enabled: false, mode: null }, history: [{ from: POISON, to: OWNER, value: '0', txHash: Core.keccak256Utf8('demo-poison'), time: now() - 3600 }] };
+      S = { token: {}, allowance: {}, balance: {}, agents: {}, allow: {}, spent: {}, used: {}, receipts: {}, notes: {}, registry: {}, names: {}, usedAnchors: {}, locks: {}, usedAnchors: {}, events: [], tx: 0, block: 1000000, runs: {}, payments: {}, runCount: 0, chaos: { enabled: false, mode: null }, history: [{ from: POISON, to: OWNER, value: '0', txHash: Core.keccak256Utf8('demo-poison'), time: now() - 3600 }] };
       var t = now(), ago = function (m) { return t - m * 60; };
       S.token[low(OWNER)] = '7000000';
       register(ACME, 'Acme Data Ltd', ago(60 * 24 * 6)); register(PIXEL, 'Pixel Fonts LLC', ago(60 * 24 * 6));

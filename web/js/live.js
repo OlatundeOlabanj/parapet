@@ -70,6 +70,12 @@
     B.setPayeeAllowed = function (owner, agent, payee, allowed) { return vaultSend('setPayeeAllowed', [agent, payee, !!allowed], owner); };
     B.approvePayment = function (owner, id) { return vaultSend('approvePayment', [id], owner); };
     B.rejectPayment = function (owner, id) { return vaultSend('rejectPayment', [id], owner); };
+    B.approvePaymentWithCode = function (owner, id, code) { return vaultSend('approvePaymentWithCode', [id, code], owner); };
+    B.withdrawWithCode = function (owner, amount, code) { return vaultSend('withdrawWithCode', [amount, code], owner); };
+    B.setHashLock = function (owner, anchor, length, threshold, code, proof) { return vaultSend('setHashLock', [anchor, length, threshold, code, proof || Core.ZERO32], owner); };
+    B.setAgentWithCode = function (owner, agent, rules, code) { return vaultSend('setAgentWithCode', [agent, ruleTuple(rules), code], owner); };
+    B.updateRulesWithCode = function (owner, agent, rules, code) { return vaultSend('updateRulesWithCode', [agent, ruleTuple(rules), code], owner); };
+    B.setPayeeAllowedWithCode = function (owner, agent, payee, allowed, code) { return vaultSend('setPayeeAllowedWithCode', [agent, payee, !!allowed, code], owner); };
 
     /* ---------------------------------------------------------------- reads */
     function str(v) { return v.toString(); }
@@ -78,6 +84,9 @@
     var windowSec = null;
     B.approvalWindow = function () { if (windowSec != null) return Promise.resolve(windowSec); return vaultR.APPROVAL_WINDOW().then(function (v) { windowSec = Number(v); return windowSec; }, function () { return Core.APPROVAL_WINDOW; }); };
     B.balanceOf = function (owner) { return vaultR.balanceOf(owner).then(str); };
+    /* A vault deployed before T1.15 has no hashLockOf. Then the lock is reported as not supported and nothing else changes. */
+    var NO_LOCK = { supported: false, head: '0x' + '0'.repeat(64), remaining: 0, threshold: '0' };
+    B.hashLockOf = function (owner) { return vaultR.hashLockOf(owner).then(function (r) { return { supported: true, head: String(r[0]).toLowerCase(), remaining: Number(r[1]), threshold: str(r[2]) }; }, function () { return NO_LOCK; }); };
     B.walletToken = function (owner) { return Promise.all([tokenR.balanceOf(owner), tokenR.allowance(owner, cfg.vault.address)]).then(function (r) { return { balance: str(r[0]), allowance: str(r[1]) }; }); };
     B.getAgent = function (owner, agent) { return vaultR.getAgent(owner, agent).then(function (r) { return { rules: rulesOut(r[0]), exists: r[1], revoked: r[2] }; }); };
     B.spentToday = function (owner, agent) { return vaultR.spentToday(owner, agent).then(str); };

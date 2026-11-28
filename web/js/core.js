@@ -240,8 +240,56 @@
   var ERROR_MESSAGES = {
     ApprovalExpired: 'The 24 hour window to approve this payment has passed. It can no longer be approved. You can reject it.',
     SignatureExpired: 'The agent signed this payment, but its deadline has passed. It was not sent. The agent has to sign a new one.',
-    BadSignature: 'The signature on this payment is not valid, so it was not sent. Nothing was spent.'
+    BadSignature: 'The signature on this payment is not valid, so it was not sent. Nothing was spent.',
+    HashLockRequired: 'Your hash lock is on, so this needs a one time code from your codes file. Nothing was sent.',
+    BadHashCode: 'That code is not the next one in your lock, so nothing was sent and the code was not used up. Codes work once, in order. Check that you opened the right file.',
+    InvalidHashLock: 'A hash lock needs between 3 and 1,000 codes.',
+    NoActiveHashLock: 'There is no hash lock on this vault, so a code was not needed.',
+    LastCodeReserved: 'Only the last code is left, and it is kept for renewing or turning off the lock. Renew the lock first, then try again.',
+    AnchorReused: 'This lock was already used once. Make a new lock with a new codes file.',
+    BadHashProof: 'The codes file does not fit this owner and vault, so the lock was not set. Make a new one from this page.'
   };
+
+  /* ---------------------------------------------------------------- hash lock (INTERFACES 1.8 and 1.18)
+     H(x) = keccak256(abi.encodePacked("parapet-hashlock-v1", chainId, vault, owner, x)), c[0] = secret, c[i+1] = H(c[i]),
+     anchor = c[n], first code to reveal is c[n-1]. Same chain the contract checks. The vectors are pinned in tests. */
+  var LOCK_DOMAIN = 'parapet-hashlock-v1';
+  var ZERO32 = '0x' + '0'.repeat(64);
+  function lockStep(chainId, vault, owner, x) {
+    var tag = ''; utf8(LOCK_DOMAIN).forEach(function (b) { tag += ('0' + b.toString(16)).slice(-2); });
+    var enc = tag + pad32(BigInt(chainId).toString(16)) + pad32(vault).slice(24) + pad32(owner).slice(24) + pad32(x);
+    return keccak256Bytes(hexToBytes(enc));
+  }
+  function lockChain(secret, n, chainId, vault, owner) {
+    var c = [String(secret).toLowerCase()];
+    for (var i = 0; i < n; i++) c.push(lockStep(chainId, vault, owner, c[i]));
+    return c;
+  }
+  function randomSecret() {
+    var b = new Uint8Array(32), g = (typeof crypto !== 'undefined' && crypto.getRandomValues) ? crypto : null;
+    if (!g) throw new Error('This browser cannot make a safe random secret.');
+    g.getRandomValues(b); var h = ''; b.forEach(function (x) { h += ('0' + x.toString(16)).slice(-2); }); return '0x' + h;
+  }
+  /* What the vault reports for an owner: { supported, head, remaining, threshold }. remaining counts usable codes, the last one is reserved for renewing. Active means a lock is on. */
+  function lockActive(l) { return !!(l && l.supported !== false && l.head && l.head !== ZERO32); }
+  /* Only the reserved code is left: every action except renewing or turning the lock off is refused. */
+  function lockReservedOnly(l) { return lockActive(l) && Number(l.remaining) === 0; }
+  /* True when approving a payment of this amount (base units) needs a code. Withdrawals and agent or payee changes need one whenever a lock is on. */
+  function lockNeeds(l, amount) { return lockActive(l) && BigInt(amount) >= BigInt(l.threshold); }
+  /* Turns what the person typed or loaded into the code to send, or says what is wrong. Never sends anything anywhere. */
+  function lockPickCode(text, l, chainId, vault, owner) {
+    var t = String(text || '').trim(), code = null;
+    if (!t) return { error: 'Paste a code, or choose your codes file.' };
+    if (t.charAt(0) === '{') {
+      var o; try { o = JSON.parse(t); } catch (e) { return { error: 'That file could not be read. Choose the codes file you downloaded when you set the lock.' }; }
+      if (!o || !Array.isArray(o.codes)) return { error: 'That file has no codes in it. Choose the codes file you downloaded when you set the lock.' };
+      code = o.codes[Number(l.remaining)];
+      if (!code) return { error: 'That file does not have the next code. It may be from an older lock.' };
+    } else if (/^0x[0-9a-fA-F]{64}$/.test(t)) code = t.toLowerCase();
+    else return { error: 'A code is 0x followed by 64 letters and numbers. Paste it exactly, or choose your codes file.' };
+    if (lockStep(chainId, vault, owner, code) !== String(l.head).toLowerCase()) return { error: 'That code does not fit your lock, so it was not sent. Check that you chose the right file for this vault and owner.' };
+    return { code: code.toLowerCase() };
+  }
   function errorMessage(name) { return ERROR_MESSAGES[name] || null; }
   /* "23 h 41 min", "41 min", "less than a minute" */
   function formatLeft(sec) {
@@ -300,6 +348,7 @@
 
   var api = {
     MAX_LOG_RANGE: MAX_LOG_RANGE, pagedLogs: pagedLogs,
+    LOCK_DOMAIN: LOCK_DOMAIN, ZERO32: ZERO32, lockStep: lockStep, lockChain: lockChain, randomSecret: randomSecret, lockActive: lockActive, lockReservedOnly: lockReservedOnly, lockNeeds: lockNeeds, lockPickCode: lockPickCode,
     keccak256Bytes: keccak256Bytes, keccak256Utf8: keccak256Utf8, hexToBytes: hexToBytes,
     receiptId: receiptId, idempotencyKey: idempotencyKey, reasonHash: reasonHash,
     normalizeName: normalizeName, nameHash: nameHash, stripSuffix: stripSuffix, editDistance: editDistance,

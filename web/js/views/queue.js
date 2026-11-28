@@ -31,7 +31,7 @@
       if (!snap.owner) { box.innerHTML = '<p>Connect your wallet to see payments waiting for you.</p><a class="btn primary" href="#/connect">Connect wallet</a>'; return; }
       var a = snap.agent, revoked = !!(a && a.revoked), html = '';
       if (snap.pending.length) {
-        html += '<p class="muted">The agent asked to pay more than the amount you set for automatic payments. Nothing moves until you approve.</p>' + snap.pending.map(function (r) { return card(r, revoked); }).join('');
+        html += '<p class="muted">The agent asked to pay more than the amount you set for automatic payments. Nothing moves until you approve.</p>' + '<div class="queue-grid">' + snap.pending.map(function (r) { return card(r, revoked); }).join('') + '</div>';
       } else {
         html += '<div class="empty">' + Sentry.markup(Store.sentryState() === 'revoked' ? 'revoked' : 'idle') + '<p>Nothing is waiting for you.</p></div>';
       }

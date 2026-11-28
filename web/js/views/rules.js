@@ -34,7 +34,7 @@
 
   function render(el) {
     el.innerHTML = '<h1>Rules</h1><p class="muted">Give an agent a small allowance and say who it may pay. The contract enforces every rule on this page.</p>' +
-      '<div class="stack"><section id="worst" class="card" aria-label="Worst case if the agent key is stolen"></section><section id="funds" class="card" aria-label="Vault funds"></section><section id="lock" class="card" aria-label="Hash lock for large amounts"></section><section id="agent" class="card" aria-label="Agent rules"></section><section id="allow" class="card" aria-label="Payees the agent may pay"></section></div>';
+      '<div class="rules-grid"><section id="worst" class="card" aria-label="Worst case if the agent key is stolen"></section><section id="funds" class="card" aria-label="Vault funds"></section><section id="lock" class="card" aria-label="Hash lock for large amounts"></section><section id="agent" class="card" aria-label="Agent rules"></section><section id="allow" class="card" aria-label="Payees the agent may pay"></section></div>';
     var worst = el.querySelector('#worst'), funds = el.querySelector('#funds'), lockBox = el.querySelector('#lock'), agentBox = el.querySelector('#agent'), allow = el.querySelector('#allow');
     var sig = { funds: '', lock: '', agent: '', allow: '' }, form = null, wallet = { balance: '0', allowance: '0' }, busy = false;
 

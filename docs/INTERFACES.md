@@ -600,3 +600,8 @@ Consequences, all binding:
 - Web: the Rules page has a Hash lock card (create with an amount and 10, 50 or 100 codes; the secret is made in the browser, the codes file downloads BEFORE the lock is sent, nothing secret goes on the network, a test checks it). The Queue and Withdraw ask for a code when the amount is at or above the lock amount. Turning the lock off needs the next code. A vault without `hashLockOf` (the one deployed on 25 Nov) shows "Not on this vault" and nothing else changes.
 - `Core.lockStep`, `lockChain`, `lockPickCode` match the contract and SDK vector. Not tested: the live path against a real chain with the lock (no such vault exists until the second deploy).
 - Still open for the web: the Quantum safety panel (T3.25), a red team page entry for the stolen owner key (T2.23b needs the engine part first).
+
+### 1.24 Ledger room re-skin built (28 Nov 2026, controller)
+
+- `web/css` rewritten to docs/DESIGN.md: graphite tokens with one amber accent, self hosted Geist (`web/fonts`), wall meter, ledger rows, checkpoint line, left navigation rail and a full width multi column layout on desktop (cap about 1680 px), single column with bottom tabs on phones.
+- No behaviour, element id or API change. New tests: `design-lint.test.mjs`, contrast for every token pair in both themes, `browser/ledger.mjs` (5 widths, both themes). Not tested on a real phone, Safari or Firefox.

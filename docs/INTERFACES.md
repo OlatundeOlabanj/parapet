@@ -631,3 +631,9 @@ Tests: `contracts/test/HashLock.t.sol` 45 tests, whole contract suite 271 pass (
 ### 1.22 judge-rerun (27 Nov 2026)
 
 `integration/judge-rerun.sh` (code `integration/src/judge-rerun.mjs`) is a read-only, keyless re-check of `integration/last-live-run.md`: it fetches each listed transaction receipt, decodes vault events and prints MATCH or MISMATCH per case, exit 0 only if all match. Offline test: `integration/test/judge-rerun.test.mjs` (6 tests, fake chain). Run against the real RPC on 27 Nov 2026 on the owner's machine: RESULT MATCH, 13 of 13 rows, 60 transactions (`integration/last-judge-rerun.txt`). It adds no contract or API change.
+
+### 1.23 PayeeKeys and post-quantum payee statements (27 Nov 2026, branch ctl/pq-payee-keys)
+
+New contract `PayeeKeys(registry, changeDelay)`: `commit(nameHash, keyHash)`, `cancelChange(nameHash)`, `lock(nameHash)`, `keyOf(nameHash) -> (active, pending, pendingAt, committedAt, locked)`; events KeyCommitted, KeyChangeProposed, KeyChangeCancelled, KeyLocked; errors NotNameOwner, ZeroKeyHash, KeyLockedForever, NothingToLock, NoPendingChange, SameKey. Only the address the registry lists for the name may call. No change to the vault or registry.
+SDK: `parapet-sdk` (and subpath `parapet-sdk/pq`) exports pqKeygen, pqKeyHash, statementDigest, signStatement, verifyStatement. Digest = keccak256(abi.encodePacked("parapet-payee-statement-v1", chainId, registry, nameHash, payee, notBefore, notAfter)); signed with ML-DSA-65 using context "parapet-payee-v1".
+Engine: `POST /api/payee/statement {statement, publicKey}` (501 if `PAYEE_KEYS_ADDRESS` unset, 400 `statement_rejected` or `no_key_committed`); `GET /api/payee/check` gains optional `pq: {level: none|attested|warning|unknown, status, keyCommitted, keyHash, committedAt, locked, pendingChange, notAfter}` only when the verdict is match and the feature is on. Verdict values unchanged. Full text and scope: docs/PQ_PAYEE_IDENTITY.md.

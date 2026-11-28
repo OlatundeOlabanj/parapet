@@ -21,6 +21,7 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@noble/post-quantum": "0.7.1",
     "ethers": "^6.17.0",
     "parapet-sdk": "file:../sdk",
     "web-push": "^3.6.7"

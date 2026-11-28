@@ -18,7 +18,10 @@ export const VAULT_ABI = [
   `function payBySig(${REQ} req, uint256 deadline, bytes signature) returns (bytes32 receiptId, uint8 status, uint8 reason)`,
   `function approvePaymentWithCode(bytes32 receiptId, bytes32 code)`,
   `function withdrawWithCode(uint256 amount, bytes32 code)`,
-  `function setHashLock(bytes32 anchor, uint32 length, uint128 threshold, bytes32 code)`,
+  `function setHashLock(bytes32 anchor, uint32 length, uint128 threshold, bytes32 code, bytes32 proof)`,
+  `function setAgentWithCode(address agent, ${RULES} rules, bytes32 code)`,
+  `function updateRulesWithCode(address agent, ${RULES} rules, bytes32 code)`,
+  `function setPayeeAllowedWithCode(address agent, address payee, bool allowed, bytes32 code)`,
   `function hashLockOf(address owner) view returns (bytes32 head, uint32 remaining, uint128 threshold)`,
   `function DOMAIN_SEPARATOR() view returns (bytes32)`,
   `function APPROVAL_WINDOW() view returns (uint256)`,
@@ -59,6 +62,9 @@ export const VAULT_ABI = [
   `error BadHashCode()`,
   `error InvalidHashLock()`,
   `error NoActiveHashLock()`,
+  `error LastCodeReserved()`,
+  `error AnchorReused()`,
+  `error BadHashProof()`,
 ];
 
 export const REGISTRY_ABI = [

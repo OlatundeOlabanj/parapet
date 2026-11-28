@@ -601,6 +601,23 @@ Consequences, all binding:
 - `Core.lockStep`, `lockChain`, `lockPickCode` match the contract and SDK vector. Not tested: the live path against a real chain with the lock (no such vault exists until the second deploy).
 - Still open for the web: the Quantum safety panel (T3.25), a red team page entry for the stolen owner key (T2.23b needs the engine part first).
 
+### 1.18.1 Hash lock reworked after an independent review (27 Nov 2026, supersedes the rules in 1.8 and 1.18 where they differ)
+
+A fresh reviewer (a separate agent that had not seen the design reasoning, read only, no compiler) read PR 58 on 27 Nov and reported a critical bypass and a high severity drain. The controller checked each finding against the code before acting. The contract, tests, SDK and ABIs were reworked on branch `t1-15-hash-lock`. **The reworked version has not had a second independent review. Slither has not been run.**
+
+Findings and what changed:
+1. **Critical, fixed.** With only the owner key an attacker could `setAgent` a new key with huge limits, `setPayeeAllowed` his own address, and pay at once, with no code. Now, while a lock is on (`head != 0`), `setAgent`, `updateRules` and `setPayeeAllowed(..., true)` revert `HashLockRequired`. The `...WithCode` variants (`setAgentWithCode`, `updateRulesWithCode`, `setPayeeAllowedWithCode`) take a code. Removing a payee, `revokeAgent`, `rejectPayment` and `deposit` stay free (they only tighten or add funds).
+2. **High, fixed.** The per call threshold on withdrawals allowed draining in pieces. Now `withdraw` reverts `HashLockRequired` for any amount while a lock is on. `withdrawWithCode` is the only way. The threshold now applies to `approvePayment` only.
+3. **Medium, documented, not fixed.** A code shown on the network before it is mined is one time authority for any single action. Whoever holds the owner key and sees it first can use it first, up to the full balance. A commit and reveal step would close this and is not built. Use it only through a path that does not show the code early. Tested as an honest limit.
+4. **Medium, fixed.** A lock could switch itself off by running out of codes, and then be replaced with no code. Now a lock stays on until the owner replaces or disables it with a code. The last code of a chain is reserved for `setHashLock` (`LastCodeReserved` for any other action), so `remaining` counts usable codes only.
+5. **Medium, fixed.** `setHashLock(anchor, length, threshold, code, proof)` now needs the proof `c[n-1]` with `H(proof) == anchor` (`BadHashProof`). A chain derived for the wrong owner, vault or chain is caught when set, not when the owner is already locked out. The proof becomes the head and is public from then on. `length` is now 3 to 1000: one proof, one reserved, the rest usable.
+6. **Low, fixed.** An anchor can be used once per owner (`AnchorReused`), so old revealed codes cannot come back to life.
+7. **Known limit.** An agent payment at or below that agent's own `approvalThreshold` executes without the owner, lock or no lock. That is the agent's existing rule, set before the lock or with a code. Agents keep working under their existing rules while the lock is on.
+
+New honest scope sentence: while a lock is on, someone who holds only the owner's ECDSA key cannot withdraw, add or change an agent, allow a payee, or approve a payment at or above the threshold without a code, unless they can see a code before it is mined. It does not make the owner key post-quantum. Lost codes mean those actions are blocked until the owner rotates with the reserved code, which is why the reserved code must be kept.
+
+Tests: `contracts/test/HashLock.t.sol` 45 tests, whole contract suite 271 pass (Foundry, local, 27 Nov). SDK `sdk/src/hashlock.js`: `setHashLockArgs` now returns five values (the fifth is the proof), `nextCode(chain, remaining)` returns `c[remaining]`, `usableCodes`, `reservedOnly`, `MIN_LOCK_LENGTH` 3. Web screen (PR 59) and docs must follow: the Rules page needs a code for add or change agent and allow payee while a lock is on.
+
 ### 1.21 ERC-4337 and ERC-8004 re-measured (27 Nov 2026)
 
 - `cast code` on rpc-test.qday.info, run by the owner on 26 Nov: code exists at `0xF45E7f39Caba1d2055f613970575a7e7069636Be` (the ERC-8004 registry another team uses) and at the canonical EntryPoint v0.7 `0x0000000071727De22E5E9d8BAf0edAc6f37da032`. This replaces the 18 Nov wording "not live" in sections 9 and 12 for those two addresses. The canonical ERC-8004 addresses still had no code on 18 Nov; not re-checked.

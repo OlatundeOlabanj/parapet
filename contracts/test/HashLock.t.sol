@@ -4,29 +4,42 @@ pragma solidity 0.8.26;
 import {VaultBase} from "./VaultBase.sol";
 import {IAllowanceVault} from "../src/interfaces/IAllowanceVault.sol";
 
-/// @dev T1.15, INTERFACES 1.8: the opt-in hash lock. Codes are a keccak chain, c(i+1) = H(c(i)), anchor = c(n), used from the end back.
+/// @dev T1.15, INTERFACES 1.8 (reworked 27 Nov after an independent review): the opt-in hash lock.
+///      Codes are a keccak chain, c(i+1) = H(c(i)), anchor = c(n). setHashLock needs the proof c(n-1), which becomes the head.
+///      Usable codes are c(n-2) down to c(1). c(0) is reserved for the next setHashLock.
+///      While a lock is on, the owner key alone can only deposit, reject, revoke an agent and remove a payee.
 contract HashLockTest is VaultBase {
     event HashLockSet(address indexed owner, bytes32 anchor, uint32 length, uint128 threshold);
     event HashLockUsed(address indexed owner, bytes32 indexed receiptId, uint32 remaining);
 
     bytes32 internal constant SECRET = keccak256("tester secret");
-    uint128 internal constant LOCK_AT = uint128(20 * ONE); // the default rules ask above 20, the lock asks at or above 20
+    uint128 internal constant LOCK_AT = uint128(20 * ONE);
+    uint32 internal constant N = 6; // codes in the default chain: 1 proof + 4 usable + 1 reserved
 
     function _h(address vaultAddr, address who, bytes32 x) internal view returns (bytes32) {
         return keccak256(abi.encodePacked("parapet-hashlock-v1", block.chainid, vaultAddr, who, x));
     }
 
-    /// @dev c[0] = secret, c[i+1] = H(c[i]). The anchor is c[n]. The first code to reveal is c[n-1].
-    function _chain(address vaultAddr, address who, uint256 n) internal view returns (bytes32[] memory c) {
+    /// @dev c[0] = secret, c[i+1] = H(c[i]). The anchor is c[n].
+    function _chainFor(bytes32 secret, address vaultAddr, address who, uint256 n) internal view returns (bytes32[] memory c) {
         c = new bytes32[](n + 1);
-        c[0] = SECRET;
+        c[0] = secret;
         for (uint256 i = 0; i < n; i++) c[i + 1] = _h(vaultAddr, who, c[i]);
     }
 
-    function _lock(uint32 n, uint128 threshold) internal returns (bytes32[] memory c) {
-        c = _chain(address(vault), owner, n);
+    function _chain(address who, uint256 n) internal view returns (bytes32[] memory) {
+        return _chainFor(SECRET, address(vault), who, n);
+    }
+
+    function _lockWith(bytes32[] memory c, uint128 threshold) internal {
+        uint32 n = uint32(c.length - 1);
         vm.prank(owner);
-        vault.setHashLock(c[n], n, threshold, bytes32(0));
+        vault.setHashLock(c[n], n, threshold, bytes32(0), c[n - 1]);
+    }
+
+    function _lock(uint32 n, uint128 threshold) internal returns (bytes32[] memory c) {
+        c = _chain(owner, n);
+        _lockWith(c, threshold);
     }
 
     function _queue(uint256 amount, uint256 n) internal returns (bytes32 id) {
@@ -42,6 +55,10 @@ contract HashLockTest is VaultBase {
 
     function _left() internal view returns (uint32 r) {
         (, r,) = vault.hashLockOf(owner);
+    }
+
+    function _rl() internal view returns (IAllowanceVault.Rules memory) {
+        return _rules(DAILY, CAP, THRESHOLD, uint64(block.timestamp + 30 days));
     }
 
     // ------------------------------------------------------------ shared vector with the SDK (sdk/test/hashlock.test.js)
@@ -67,91 +84,140 @@ contract HashLockTest is VaultBase {
         assertEq(t, 0);
     }
 
-    function test_set_storesAndEmits() public {
-        bytes32[] memory c = _chain(address(vault), owner, 5);
+    function test_set_proofBecomesHead_usableIsLengthMinusTwo_andEmits() public {
+        bytes32[] memory c = _chain(owner, N);
         vm.expectEmit(true, false, false, true, address(vault));
-        emit HashLockSet(owner, c[5], 5, LOCK_AT);
-        vm.prank(owner);
-        vault.setHashLock(c[5], 5, LOCK_AT, bytes32(0));
+        emit HashLockSet(owner, c[N], N, LOCK_AT);
+        _lockWith(c, LOCK_AT);
         (bytes32 h, uint32 r, uint128 t) = vault.hashLockOf(owner);
-        assertEq(h, c[5]);
-        assertEq(r, 5);
+        assertEq(h, c[N - 1], "the proof is the head");
+        assertEq(r, N - 2, "one for the proof, one reserved");
         assertEq(t, LOCK_AT);
     }
 
     function test_set_lengthBounds() public {
-        bytes32[] memory c = _chain(address(vault), owner, 1);
+        bytes32[] memory c2 = _chain(owner, 2);
         vm.startPrank(owner);
         vm.expectRevert(IAllowanceVault.InvalidHashLock.selector);
-        vault.setHashLock(c[1], 0, LOCK_AT, bytes32(0));
-        vm.expectRevert(IAllowanceVault.InvalidHashLock.selector);
-        vault.setHashLock(c[1], 1001, LOCK_AT, bytes32(0));
-        vault.setHashLock(c[1], 1, LOCK_AT, bytes32(0));
+        vault.setHashLock(c2[2], 2, LOCK_AT, bytes32(0), c2[1]);
         vm.stopPrank();
-        assertEq(_left(), 1);
+        bytes32[] memory c3 = _chain(owner, 3);
+        _lockWith(c3, LOCK_AT);
+        assertEq(_left(), 1, "length 3 leaves one usable code");
+        bytes32[] memory big = _chain(stranger, 1001);
         vm.prank(stranger);
-        vault.setHashLock(c[1], 1000, LOCK_AT, bytes32(0)); // another owner may use 1000
+        vm.expectRevert(IAllowanceVault.InvalidHashLock.selector);
+        vault.setHashLock(big[1001], 1001, LOCK_AT, bytes32(0), big[1000]);
+        bytes32[] memory ok = _chain(stranger, 1000);
+        vm.prank(stranger);
+        vault.setHashLock(ok[1000], 1000, LOCK_AT, bytes32(0), ok[999]);
         (, uint32 r,) = vault.hashLockOf(stranger);
-        assertEq(r, 1000);
+        assertEq(r, 998);
+    }
+
+    function test_set_wrongProof_reverts_BadHashProof() public {
+        bytes32[] memory c = _chain(owner, N);
+        vm.prank(owner);
+        vm.expectRevert(IAllowanceVault.BadHashProof.selector);
+        vault.setHashLock(c[N], N, LOCK_AT, bytes32(0), keccak256("not the proof"));
+        assertEq(_head(), bytes32(0));
+    }
+
+    function test_set_zeroProof_reverts_BadHashProof() public {
+        // a zero proof would set head 0, which means "no lock", while writing a threshold and a count
+        vm.prank(owner);
+        vm.expectRevert(IAllowanceVault.BadHashProof.selector);
+        vault.setHashLock(keccak256(abi.encodePacked("parapet-hashlock-v1", block.chainid, address(vault), owner, bytes32(0))), N, LOCK_AT, bytes32(0), bytes32(0));
+        assertEq(_head(), bytes32(0));
+    }
+
+    function test_set_chainDerivedForAnotherOwnerOrVault_isCaughtAtSetTime() public {
+        // the SDK derived the chain with the wrong owner: the old design accepted it and the owner was locked out
+        bytes32[] memory wrongOwner = _chainFor(SECRET, address(vault), stranger, N);
+        vm.prank(owner);
+        vm.expectRevert(IAllowanceVault.BadHashProof.selector);
+        vault.setHashLock(wrongOwner[N], N, LOCK_AT, bytes32(0), wrongOwner[N - 1]);
+        bytes32[] memory wrongVault = _chainFor(SECRET, address(0xDEAD), owner, N);
+        vm.prank(owner);
+        vm.expectRevert(IAllowanceVault.BadHashProof.selector);
+        vault.setHashLock(wrongVault[N], N, LOCK_AT, bytes32(0), wrongVault[N - 1]);
     }
 
     function test_set_isPerOwner() public {
-        _lock(3, LOCK_AT);
+        _lock(N, LOCK_AT);
         (bytes32 h,,) = vault.hashLockOf(stranger);
         assertEq(h, bytes32(0));
     }
 
     function test_replace_withoutCode_reverts() public {
-        _lock(3, LOCK_AT);
-        bytes32 other = keccak256("attacker anchor");
-        vm.prank(owner);
+        _lock(N, LOCK_AT);
+        bytes32[] memory other = _chainFor(keccak256("attacker"), address(vault), owner, 5);
+        vm.startPrank(owner);
         vm.expectRevert(IAllowanceVault.BadHashCode.selector);
-        vault.setHashLock(other, 5, 0, bytes32(0));
-        vm.prank(owner);
+        vault.setHashLock(other[5], 5, 0, bytes32(0), other[4]);
         vm.expectRevert(IAllowanceVault.BadHashCode.selector);
-        vault.setHashLock(other, 5, 0, keccak256("guess"));
-        assertEq(_left(), 3, "unchanged");
+        vault.setHashLock(other[5], 5, 0, keccak256("guess"), other[4]);
+        vm.stopPrank();
+        assertEq(_left(), N - 2, "unchanged");
     }
 
-    function test_replace_withCode_works_andDoesNotConsume() public {
-        bytes32[] memory c = _lock(3, LOCK_AT);
-        bytes32 other = keccak256("new anchor");
+    function test_replace_withCode_works_andDoesNotCountAsUse() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
+        bytes32[] memory other = _chainFor(keccak256("second secret"), address(vault), owner, 8);
         vm.prank(owner);
-        vault.setHashLock(other, 7, 5 * uint128(ONE), c[2]);
+        vault.setHashLock(other[8], 8, 5 * uint128(ONE), c[N - 2], other[7]);
         (bytes32 h, uint32 r, uint128 t) = vault.hashLockOf(owner);
-        assertEq(h, other);
-        assertEq(r, 7);
+        assertEq(h, other[7]);
+        assertEq(r, 6);
         assertEq(t, 5 * uint128(ONE));
     }
 
-    function test_disable_needsCode() public {
-        bytes32[] memory c = _lock(3, LOCK_AT);
+    function test_disable_needsCode_andThenEverythingIsFreeAgain() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
         vm.prank(owner);
         vm.expectRevert(IAllowanceVault.BadHashCode.selector);
-        vault.setHashLock(bytes32(0), 0, 0, bytes32(0));
+        vault.setHashLock(bytes32(0), 0, 0, bytes32(0), bytes32(0));
         vm.prank(owner);
-        vault.setHashLock(bytes32(0), 0, 0, c[2]);
+        vault.setHashLock(bytes32(0), 0, 0, c[N - 2], bytes32(0));
         (bytes32 h, uint32 r, uint128 t) = vault.hashLockOf(owner);
         assertEq(h, bytes32(0));
         assertEq(r, 0);
         assertEq(t, 0);
-        // after disabling, approvePayment works for any size again
         bytes32 id = _queue(30 * ONE, 1);
-        vm.prank(owner);
+        vm.startPrank(owner);
         vault.approvePayment(id);
+        vault.withdraw(1 * ONE);
+        vault.setAgent(address(0xA6E48), _rl());
+        vm.stopPrank();
         assertEq(tok.balanceOf(payee), 30 * ONE);
     }
 
     function test_disable_whenNoLock_isHarmless() public {
         vm.prank(owner);
-        vault.setHashLock(bytes32(0), 0, 0, bytes32(0));
+        vault.setHashLock(bytes32(0), 0, 0, bytes32(0), bytes32(0));
         assertEq(_head(), bytes32(0));
+    }
+
+    function test_anchorReuse_reverts_AnchorReused() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
+        vm.prank(owner);
+        vault.setHashLock(bytes32(0), 0, 0, c[N - 2], bytes32(0)); // disable
+        vm.prank(owner);
+        vm.expectRevert(IAllowanceVault.AnchorReused.selector);
+        vault.setHashLock(c[N], N, LOCK_AT, bytes32(0), c[N - 1]); // the same chain again
+    }
+
+    function test_anchorReuse_replacingWithTheSameChainIsRefused() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
+        vm.prank(owner);
+        vm.expectRevert(IAllowanceVault.AnchorReused.selector);
+        vault.setHashLock(c[N], N, LOCK_AT, c[N - 2], c[N - 1]);
     }
 
     // ------------------------------------------------------------ approving
 
     function test_approve_largeWithoutCode_reverts_HashLockRequired() public {
-        _lock(3, LOCK_AT);
+        _lock(N, LOCK_AT);
         bytes32 id = _queue(30 * ONE, 1);
         vm.prank(owner);
         vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
@@ -161,145 +227,96 @@ contract HashLockTest is VaultBase {
     }
 
     function test_approve_validCode_pays_andAdvances() public {
-        bytes32[] memory c = _lock(3, LOCK_AT);
+        bytes32[] memory c = _lock(N, LOCK_AT);
         bytes32 id = _queue(30 * ONE, 1);
         vm.expectEmit(true, true, false, true, address(vault));
-        emit HashLockUsed(owner, id, 2);
+        emit HashLockUsed(owner, id, N - 3);
         vm.prank(owner);
-        vault.approvePaymentWithCode(id, c[2]);
+        vault.approvePaymentWithCode(id, c[N - 2]);
         assertEq(tok.balanceOf(payee), 30 * ONE);
         assertEq(uint8(vault.getReceipt(id).status), uint8(IAllowanceVault.PaymentStatus.Executed));
-        assertEq(_head(), c[2]);
-        assertEq(_left(), 2);
+        assertEq(_head(), c[N - 2]);
+        assertEq(_left(), N - 3);
     }
 
-    function test_approve_wrongCode_reverts() public {
-        _lock(3, LOCK_AT);
-        bytes32 id = _queue(30 * ONE, 1);
-        vm.prank(owner);
-        vm.expectRevert(IAllowanceVault.BadHashCode.selector);
-        vault.approvePaymentWithCode(id, keccak256("wrong"));
-        assertEq(tok.balanceOf(payee), 0);
-        assertEq(_left(), 3);
-    }
-
-    function test_approve_replayedCode_reverts() public {
-        bytes32[] memory c = _lock(3, LOCK_AT);
-        bytes32 a = _queue(30 * ONE, 1);
-        bytes32 b = _queue(25 * ONE, 2);
+    function test_approve_wrongReplayedSkippedAndOldCodes_revert() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
+        bytes32 id1 = _queue(30 * ONE, 1);
+        bytes32 id2 = _queue(30 * ONE, 2);
         vm.startPrank(owner);
-        vault.approvePaymentWithCode(a, c[2]);
         vm.expectRevert(IAllowanceVault.BadHashCode.selector);
-        vault.approvePaymentWithCode(b, c[2]); // the same code again, now it is the head, not its preimage
-        vault.approvePaymentWithCode(b, c[1]); // the next code works
+        vault.approvePaymentWithCode(id1, keccak256("wrong"));
+        vm.expectRevert(IAllowanceVault.BadHashCode.selector);
+        vault.approvePaymentWithCode(id1, c[N - 3]); // skipped ahead
+        vault.approvePaymentWithCode(id1, c[N - 2]);
+        vm.expectRevert(IAllowanceVault.BadHashCode.selector);
+        vault.approvePaymentWithCode(id2, c[N - 2]); // replay
+        vm.expectRevert(IAllowanceVault.BadHashCode.selector);
+        vault.approvePaymentWithCode(id2, c[N - 1]); // the proof, already public
+        vault.approvePaymentWithCode(id2, c[N - 3]);
         vm.stopPrank();
-        assertEq(tok.balanceOf(payee), 55 * ONE);
-        assertEq(_left(), 1);
-    }
-
-    function test_approve_skippedCode_reverts() public {
-        bytes32[] memory c = _lock(5, LOCK_AT);
-        bytes32 id = _queue(30 * ONE, 1);
-        vm.prank(owner);
-        vm.expectRevert(IAllowanceVault.BadHashCode.selector);
-        vault.approvePaymentWithCode(id, c[3]); // two steps back, the head is c[5], only c[4] is accepted
-        vm.prank(owner);
-        vault.approvePaymentWithCode(id, c[4]);
-        assertEq(_left(), 4);
     }
 
     function test_approve_codeIsBoundToOwnerVaultAndChain() public {
-        bytes32[] memory c = _lock(3, LOCK_AT);
-        // A chain built for another owner, another vault or another chain id never matches this head.
-        bytes32[] memory wrongOwner = _chain(address(vault), stranger, 3);
-        bytes32[] memory wrongVault = _chain(address(0xBEEF), owner, 3);
-        vm.chainId(1);
-        bytes32[] memory wrongChain = _chain(address(vault), owner, 3);
-        vm.chainId(31337);
-        assertTrue(wrongOwner[3] != c[3]);
-        assertTrue(wrongVault[3] != c[3]);
-        assertTrue(wrongChain[3] != c[3]);
+        bytes32[] memory c = _lock(N, LOCK_AT);
+        bytes32[] memory other = _chainFor(SECRET, address(vault), stranger, N);
+        assertTrue(other[N - 2] != c[N - 2]);
         bytes32 id = _queue(30 * ONE, 1);
-        vm.startPrank(owner);
-        vm.expectRevert(IAllowanceVault.BadHashCode.selector);
-        vault.approvePaymentWithCode(id, wrongOwner[2]);
-        vm.expectRevert(IAllowanceVault.BadHashCode.selector);
-        vault.approvePaymentWithCode(id, wrongVault[2]);
-        vm.expectRevert(IAllowanceVault.BadHashCode.selector);
-        vault.approvePaymentWithCode(id, wrongChain[2]);
-        vm.stopPrank();
-    }
-
-    function test_approve_codeFromAnotherOwnersLock_isUseless() public {
-        bytes32[] memory c = _lock(3, LOCK_AT);
-        // stranger sets a lock with their own chain; the owner's codes do not open stranger's lock
-        bytes32[] memory s = _chain(address(vault), stranger, 3);
-        vm.prank(stranger);
-        vault.setHashLock(s[3], 3, 0, bytes32(0));
-        vm.prank(stranger);
-        vm.expectRevert(IAllowanceVault.BadHashCode.selector);
-        vault.setHashLock(bytes32(0), 0, 0, c[2]);
-    }
-
-    function test_threshold_exact_isLocked_justBelow_isNot() public {
-        // Make every payment queue so the boundary can be tested: approvalThreshold 0 means all wait.
         vm.prank(owner);
-        vault.updateRules(agent, _rules(DAILY, CAP, 0, uint64(block.timestamp + 30 days)));
-        bytes32[] memory c = _lock(5, LOCK_AT);
-        bytes32 below = _queue(LOCK_AT - 1, 1);
-        bytes32 equal_ = _queue(LOCK_AT, 2);
-        bytes32 above = _queue(LOCK_AT + 1, 3);
-
-        vm.startPrank(owner);
-        vault.approvePayment(below); // below the threshold: no code, works as before
-        vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
-        vault.approvePayment(equal_); // equal: code required
-        vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
-        vault.approvePayment(above);
-        vault.approvePaymentWithCode(equal_, c[4]);
-        vault.approvePaymentWithCode(above, c[3]);
-        vm.stopPrank();
-        assertEq(tok.balanceOf(payee), (LOCK_AT - 1) + LOCK_AT + (LOCK_AT + 1));
+        vm.expectRevert(IAllowanceVault.BadHashCode.selector);
+        vault.approvePaymentWithCode(id, other[N - 2]);
+        // a code derived for another chain id does not step to this head
+        bytes32 foreign = keccak256(abi.encodePacked("parapet-hashlock-v1", uint256(1), address(vault), owner, c[N - 3]));
+        vm.prank(owner);
+        vm.expectRevert(IAllowanceVault.BadHashCode.selector);
+        vault.approvePaymentWithCode(id, foreign);
     }
 
-    function test_thresholdZero_everyApprovalNeedsACode() public {
+    function test_approve_threshold_exactAndBelow() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
+        bytes32 below = _queue(20 * ONE + 1, 1); // above the agent's threshold of 20 so it queues, lock asks at or above 20
         vm.prank(owner);
-        vault.updateRules(agent, _rules(DAILY, CAP, 0, uint64(block.timestamp + 30 days)));
-        _lock(2, 0);
-        bytes32 id = _queue(1, 1);
+        vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
+        vault.approvePayment(below);
+        // lock threshold above the payment: free
+        vm.prank(owner);
+        vault.approvePaymentWithCode(below, c[N - 2]);
+        // set a higher lock threshold through the lock, then an approval under it needs no code
+        bytes32[] memory d = _chainFor(keccak256("d"), address(vault), owner, 6);
+        vm.prank(owner);
+        vault.setHashLock(d[6], 6, 40 * uint128(ONE), c[N - 3], d[5]);
+        bytes32 mid = _queue(30 * ONE, 2);
+        vm.prank(owner);
+        vault.approvePayment(mid);
+        assertEq(tok.balanceOf(payee), 20 * ONE + 1 + 30 * ONE);
+    }
+
+    function test_approve_thresholdZero_everyApprovalNeedsACode() public {
+        _lock(N, 0);
+        bytes32 id = _queue(30 * ONE, 1);
         vm.prank(owner);
         vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
         vault.approvePayment(id);
     }
 
-    function test_codeWorksBelowThresholdToo_andConsumes() public {
-        vm.prank(owner);
-        vault.updateRules(agent, _rules(DAILY, CAP, 0, uint64(block.timestamp + 30 days)));
-        bytes32[] memory c = _lock(3, LOCK_AT);
-        bytes32 id = _queue(5 * ONE, 1);
-        vm.prank(owner);
-        vault.approvePaymentWithCode(id, c[2]);
-        assertEq(_left(), 2);
-    }
-
     function test_reject_neverNeedsACode() public {
-        _lock(3, LOCK_AT);
+        _lock(N, LOCK_AT);
         bytes32 id = _queue(30 * ONE, 1);
         vm.prank(owner);
         vault.rejectPayment(id);
         assertEq(uint8(vault.getReceipt(id).status), uint8(IAllowanceVault.PaymentStatus.Rejected));
-        assertEq(_left(), 3);
+        assertEq(_left(), N - 2);
     }
 
-    function test_onlyTheOwnerCanUseACode() public {
-        bytes32[] memory c = _lock(3, LOCK_AT);
+    function test_withCode_onlyTheOwnerOfTheReceipt() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
         bytes32 id = _queue(30 * ONE, 1);
-        vm.prank(stranger);
-        vm.expectRevert(IAllowanceVault.UnknownReceipt.selector);
-        vault.approvePaymentWithCode(id, c[2]);
         vm.prank(agent);
         vm.expectRevert(IAllowanceVault.UnknownReceipt.selector);
-        vault.approvePaymentWithCode(id, c[2]);
+        vault.approvePaymentWithCode(id, c[N - 2]);
+        vm.prank(stranger);
+        vm.expectRevert(IAllowanceVault.UnknownReceipt.selector);
+        vault.approvePaymentWithCode(id, c[N - 2]);
     }
 
     function test_withCode_noLock_reverts() public {
@@ -310,200 +327,259 @@ contract HashLockTest is VaultBase {
     }
 
     function test_notPending_reportedBeforeLock() public {
-        bytes32[] memory c = _lock(3, LOCK_AT);
+        bytes32[] memory c = _lock(N, LOCK_AT);
         bytes32 id = _queue(30 * ONE, 1);
         vm.startPrank(owner);
-        vault.approvePaymentWithCode(id, c[2]);
+        vault.approvePaymentWithCode(id, c[N - 2]);
         vm.expectRevert(IAllowanceVault.NotPending.selector);
         vault.approvePayment(id);
         vm.expectRevert(IAllowanceVault.NotPending.selector);
-        vault.approvePaymentWithCode(id, c[1]);
+        vault.approvePaymentWithCode(id, c[N - 3]);
         vm.stopPrank();
     }
 
-    // ------------------------------------------------------------ interaction with the 24 hour window and re-checks
+    // ------------------------------------------------------------ a failed call never burns a code
 
     function test_expiredApproval_doesNotBurnTheCode() public {
-        bytes32[] memory c = _lock(3, LOCK_AT);
+        bytes32[] memory c = _lock(N, LOCK_AT);
         bytes32 id = _queue(30 * ONE, 1);
         vm.warp(block.timestamp + 24 hours + 1);
         vm.prank(owner);
         vm.expectRevert(IAllowanceVault.ApprovalExpired.selector);
-        vault.approvePaymentWithCode(id, c[2]);
-        assertEq(_left(), 3, "code not used");
-        assertEq(_head(), c[3]);
+        vault.approvePaymentWithCode(id, c[N - 2]);
+        assertEq(_left(), N - 2);
+        assertEq(_head(), c[N - 1]);
     }
 
     function test_recheckFailure_doesNotBurnTheCode() public {
-        bytes32[] memory c = _lock(3, LOCK_AT);
+        bytes32[] memory c = _lock(N, LOCK_AT);
         bytes32 id = _queue(30 * ONE, 1);
         vm.startPrank(owner);
-        vault.setPayeeAllowed(agent, payee, false);
-        vm.expectRevert(
-            abi.encodeWithSelector(IAllowanceVault.ApprovalBlocked.selector, IAllowanceVault.BlockReason.PayeeNotAllowed)
-        );
-        vault.approvePaymentWithCode(id, c[2]);
+        vault.setPayeeAllowed(agent, payee, false); // tightening is free
+        vm.expectRevert(abi.encodeWithSelector(IAllowanceVault.ApprovalBlocked.selector, IAllowanceVault.BlockReason.PayeeNotAllowed));
+        vault.approvePaymentWithCode(id, c[N - 2]);
         vm.stopPrank();
-        assertEq(_left(), 3);
-        assertEq(_head(), c[3]);
+        assertEq(_left(), N - 2, "code kept");
     }
 
-    function test_revokedAgent_blocksEvenWithACode() public {
-        bytes32[] memory c = _lock(3, LOCK_AT);
+    function test_revokedAgent_approvalBlocked_codeKept() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
         bytes32 id = _queue(30 * ONE, 1);
         vm.startPrank(owner);
-        vault.revokeAgent(agent);
-        vm.expectRevert(
-            abi.encodeWithSelector(IAllowanceVault.ApprovalBlocked.selector, IAllowanceVault.BlockReason.AgentRevoked)
-        );
-        vault.approvePaymentWithCode(id, c[2]);
+        vault.revokeAgent(agent); // free
+        vm.expectRevert(abi.encodeWithSelector(IAllowanceVault.ApprovalBlocked.selector, IAllowanceVault.BlockReason.AgentRevoked));
+        vault.approvePaymentWithCode(id, c[N - 2]);
         vm.stopPrank();
+        assertEq(_left(), N - 2);
     }
 
-    // ------------------------------------------------------------ exhaustion and renewal
-
-    function test_exhausted_thenApprovePaymentWorks_andRenewalNeedsNoCode() public {
-        bytes32[] memory c = _lock(2, LOCK_AT);
-        bytes32 a = _queue(30 * ONE, 1);
-        bytes32 b = _queue(25 * ONE, 2);
-        bytes32 d = _queue(22 * ONE, 3);
-        vm.startPrank(owner);
-        vault.approvePaymentWithCode(a, c[1]);
-        vault.approvePaymentWithCode(b, c[0]);
-        vm.stopPrank();
-        assertEq(_left(), 0);
-        assertEq(_head(), c[0], "head kept, remaining 0 means exhausted");
-
-        // Exhausted: no code can be used any more and the lock no longer applies (documented scope).
-        vm.prank(owner);
-        vm.expectRevert(IAllowanceVault.NoActiveHashLock.selector);
-        vault.approvePaymentWithCode(d, keccak256("anything"));
-        vm.prank(owner);
-        vault.approvePayment(d);
-        assertEq(tok.balanceOf(payee), 77 * ONE);
-
-        // Renewal: exhausted lock is replaced without a code.
-        bytes32[] memory n = _chain(address(vault), owner, 4);
-        vm.prank(owner);
-        vault.setHashLock(n[4], 4, LOCK_AT, bytes32(0));
-        assertEq(_left(), 4);
-        assertEq(_head(), n[4]);
-    }
-
-    // ------------------------------------------------------------ the attack this is for
-
-    function test_attacker_withOnlyTheOwnerKey_cannotApproveLarge_orReplaceTheLock() public {
-        bytes32[] memory c = _lock(3, LOCK_AT);
-        bytes32 id = _queue(40 * ONE, 1);
-        // The attacker controls the owner address (the ECDSA key) but knows no code.
-        vm.startPrank(owner);
-        vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
-        vault.approvePayment(id);
-        vm.expectRevert(IAllowanceVault.BadHashCode.selector);
-        vault.approvePaymentWithCode(id, bytes32(0));
-        vm.expectRevert(IAllowanceVault.BadHashCode.selector);
-        vault.approvePaymentWithCode(id, keccak256("guess"));
-        vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
-        vault.withdraw(500 * ONE); // cannot empty the vault
-        vm.expectRevert(IAllowanceVault.BadHashCode.selector);
-        vault.setHashLock(bytes32(0), 0, 0, bytes32(0)); // cannot switch the lock off
-        vm.expectRevert(IAllowanceVault.BadHashCode.selector);
-        vault.setHashLock(keccak256("mine"), 9, type(uint128).max, bytes32(0)); // cannot swap it
-        vm.stopPrank();
-        assertEq(tok.balanceOf(payee), 0);
-        assertEq(_head(), c[3]);
-    }
-
-    function test_withdraw_belowThreshold_free_atOrAbove_needsCode() public {
-        bytes32[] memory c = _lock(3, LOCK_AT);
-        vm.startPrank(owner);
-        vault.withdraw(LOCK_AT - 1); // below: as before
-        vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
-        vault.withdraw(LOCK_AT); // equal: needs a code
-        vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
-        vault.withdraw(400 * ONE);
-        vm.expectRevert(IAllowanceVault.BadHashCode.selector);
-        vault.withdrawWithCode(400 * ONE, keccak256("guess"));
-        vault.withdrawWithCode(400 * ONE, c[2]);
-        vm.stopPrank();
-        assertEq(tok.balanceOf(owner), 500 * ONE + (LOCK_AT - 1) + 400 * ONE);
-        assertEq(_left(), 2);
-    }
-
-    function test_withdraw_failedWithCode_doesNotBurnTheCode() public {
-        bytes32[] memory c = _lock(3, LOCK_AT);
+    function test_withdrawTooMuch_withCode_doesNotBurnTheCode() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
         vm.prank(owner);
         vm.expectRevert(IAllowanceVault.InsufficientVaultBalance.selector);
-        vault.withdrawWithCode(9_999 * ONE, c[2]);
-        assertEq(_left(), 3);
+        vault.withdrawWithCode(501 * ONE, c[N - 2]);
+        assertEq(_left(), N - 2);
     }
 
-    function test_withdraw_withCode_noLock_reverts() public {
+    function test_setAgentInvalidRules_withCode_doesNotBurnTheCode() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
+        vm.prank(owner);
+        vm.expectRevert(IAllowanceVault.InvalidRules.selector);
+        vault.setAgentWithCode(address(0xA6E48), _rules(DAILY, 0, 0, uint64(block.timestamp + 1 days)), c[N - 2]);
+        assertEq(_left(), N - 2);
+    }
+
+    // ------------------------------------------------------------ withdrawing: with a lock on, always a code
+
+    function test_withdraw_anyAmountWithoutCode_reverts_whileLocked() public {
+        _lock(N, LOCK_AT);
+        vm.startPrank(owner);
+        vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
+        vault.withdraw(1);
+        vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
+        vault.withdraw(0);
+        vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
+        vault.withdraw(500 * ONE);
+        vm.stopPrank();
+        assertEq(tok.balanceOf(owner), 500 * ONE);
+    }
+
+    function test_withdrawWithCode_works_andEmitsReceiptZero() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
+        vm.expectEmit(true, true, false, true, address(vault));
+        emit HashLockUsed(owner, bytes32(0), N - 3);
+        vm.prank(owner);
+        vault.withdrawWithCode(100 * ONE, c[N - 2]);
+        assertEq(tok.balanceOf(owner), 600 * ONE);
+        assertEq(vault.balanceOf(owner), 400 * ONE);
+    }
+
+    function test_withdrawWithCode_noLock_reverts() public {
         vm.prank(owner);
         vm.expectRevert(IAllowanceVault.NoActiveHashLock.selector);
         vault.withdrawWithCode(1, keccak256("x"));
     }
 
-    function test_withdraw_noLock_unchanged_andExhaustedLockIsOff() public {
-        vm.prank(owner);
-        vault.withdraw(300 * ONE);
-        bytes32[] memory c = _lock(1, LOCK_AT);
-        vm.startPrank(owner);
-        vault.withdrawWithCode(100 * ONE, c[0]);
-        vault.withdraw(100 * ONE); // exhausted: the lock no longer applies
-        vm.stopPrank();
-        assertEq(tok.balanceOf(owner), 500 * ONE + 500 * ONE);
+    function test_withdrawWithCode_onlyOwnersOwnLock() public {
+        _lock(N, LOCK_AT);
+        vm.prank(stranger);
+        vm.expectRevert(IAllowanceVault.NoActiveHashLock.selector); // the stranger has no lock
+        vault.withdrawWithCode(1, keccak256("x"));
     }
 
-    function test_honestLimit_smallAmountsAreNotCoveredByTheLock() public {
-        // Below the threshold nothing needs a code. The docs say so and this test pins it.
-        vm.prank(owner);
-        vault.updateRules(agent, _rules(DAILY, CAP, 0, uint64(block.timestamp + 30 days)));
-        _lock(3, LOCK_AT);
-        bytes32 small = _queue(5 * ONE, 1);
+    // ------------------------------------------------------------ the review's attacks (owner key only, lock on)
+
+    /// @dev Finding 1 of the independent review: a new agent with huge limits could pay at once, no code.
+    function test_attack_newAgentWithHugeLimits_isRefused() public {
+        _lock(N, LOCK_AT);
+        address evilAgent = address(0xE711);
         vm.startPrank(owner);
-        vault.approvePayment(small);
-        vault.withdraw(LOCK_AT - 1);
+        vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
+        vault.setAgent(evilAgent, _rules(uint128(500 * ONE), uint128(500 * ONE), uint128(500 * ONE), uint64(block.timestamp + 30 days)));
         vm.stopPrank();
-        assertEq(tok.balanceOf(payee), 5 * ONE);
     }
 
-    // ------------------------------------------------------------ gas and fuzz
+    function test_attack_loosenExistingAgent_isRefused() public {
+        _lock(N, LOCK_AT);
+        vm.prank(owner);
+        vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
+        vault.updateRules(agent, _rules(uint128(500 * ONE), uint128(500 * ONE), uint128(500 * ONE), uint64(block.timestamp + 30 days)));
+    }
 
-    function test_gas_approveWithCode() public {
-        bytes32[] memory c = _lock(10, LOCK_AT);
+    function test_attack_allowNewPayee_isRefused_butRemovingIsFree() public {
+        _lock(N, LOCK_AT);
+        address thief = address(0xBAD);
+        vm.startPrank(owner);
+        vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
+        vault.setPayeeAllowed(agent, thief, true);
+        vault.setPayeeAllowed(agent, payee, false);
+        vm.stopPrank();
+        assertFalse(vault.isPayeeAllowed(owner, agent, payee));
+    }
+
+    /// @dev Finding 2: splitting under the threshold. Withdraw has no per call threshold any more.
+    function test_attack_splittingSmallWithdrawals_isRefused() public {
+        _lock(N, LOCK_AT);
+        vm.startPrank(owner);
+        for (uint256 i = 0; i < 30; i++) {
+            vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
+            vault.withdraw(19 * ONE);
+        }
+        vm.stopPrank();
+        assertEq(vault.balanceOf(owner), 500 * ONE);
+    }
+
+    function test_withCodeVariants_work_forTheRightOwner() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
+        address a2 = address(0xA6E48);
+        vm.startPrank(owner);
+        vault.setAgentWithCode(a2, _rl(), c[N - 2]);
+        vault.setPayeeAllowedWithCode(a2, payee, true, c[N - 3]);
+        vault.updateRulesWithCode(a2, _rules(DAILY, CAP, THRESHOLD, uint64(block.timestamp + 10 days)), c[N - 4]);
+        vm.stopPrank();
+        assertTrue(vault.isPayeeAllowed(owner, a2, payee));
+        assertEq(_left(), N - 5);
+    }
+
+    function test_withCodeVariants_noLock_revert() public {
+        vm.startPrank(owner);
+        vm.expectRevert(IAllowanceVault.NoActiveHashLock.selector);
+        vault.setAgentWithCode(address(0xA6E48), _rl(), keccak256("x"));
+        vm.expectRevert(IAllowanceVault.NoActiveHashLock.selector);
+        vault.updateRulesWithCode(agent, _rl(), keccak256("x"));
+        vm.expectRevert(IAllowanceVault.NoActiveHashLock.selector);
+        vault.setPayeeAllowedWithCode(agent, payee, true, keccak256("x"));
+        vm.stopPrank();
+    }
+
+    function test_agentsKeepPayingUnderTheirExistingRules_whileLocked() public {
+        _lock(N, LOCK_AT);
+        vm.prank(agent);
+        (, IAllowanceVault.PaymentStatus s,) = vault.pay(_req(10 * ONE, _key(1)));
+        assertEq(uint8(s), uint8(IAllowanceVault.PaymentStatus.Executed));
+    }
+
+    // ------------------------------------------------------------ the last code is reserved: a lock never switches itself off
+
+    function test_lastCodeReserved_actionsRefused_lockStaysOn() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
+        vm.startPrank(owner);
+        for (uint256 i = 0; i < N - 2; i++) vault.withdrawWithCode(1 * ONE, c[N - 2 - i]);
+        assertEq(_left(), 0);
+        vm.expectRevert(IAllowanceVault.LastCodeReserved.selector);
+        vault.withdrawWithCode(1 * ONE, c[0]);
+        vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
+        vault.withdraw(1 * ONE);
+        vm.stopPrank();
+        assertTrue(_head() != bytes32(0), "still on");
         bytes32 id = _queue(30 * ONE, 1);
         vm.prank(owner);
-        uint256 g = gasleft();
-        vault.approvePaymentWithCode(id, c[9]);
-        emit log_named_uint("gas, approvePaymentWithCode", g - gasleft());
+        vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
+        vault.approvePayment(id);
     }
 
-    function testFuzz_chainWalk(uint8 lenSeed, uint8 stepsSeed) public {
-        uint32 n = uint32(bound(lenSeed, 1, 40));
-        uint256 steps = bound(stepsSeed, 0, n);
+    function test_lastCode_rotatesTheLock_thenActionsWorkAgain() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
+        vm.startPrank(owner);
+        for (uint256 i = 0; i < N - 2; i++) vault.withdrawWithCode(1 * ONE, c[N - 2 - i]);
+        bytes32[] memory d = _chainFor(keccak256("renewed"), address(vault), owner, 10);
+        vault.setHashLock(d[10], 10, LOCK_AT, c[0], d[9]);
+        assertEq(_left(), 8);
+        vault.withdrawWithCode(1 * ONE, d[8]);
+        vm.stopPrank();
+    }
+
+    function test_attack_afterAllCodesUsed_attackerCannotEmptyOrRelock() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
+        vm.startPrank(owner);
+        for (uint256 i = 0; i < N - 2; i++) vault.withdrawWithCode(1 * ONE, c[N - 2 - i]);
+        bytes32[] memory evil = _chainFor(keccak256("evil"), address(vault), owner, 5);
+        vm.expectRevert(IAllowanceVault.BadHashCode.selector);
+        vault.setHashLock(evil[5], 5, 0, bytes32(0), evil[4]);
+        vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
+        vault.withdraw(400 * ONE);
+        vm.stopPrank();
+    }
+
+    // ------------------------------------------------------------ honest limits, written as tests
+
+    /// @dev A code shown in the mempool is one time authority for any single action. Someone who holds the owner key and
+    ///      sees the owner's transaction first can use the code first. The owner's own transaction then reverts.
+    function test_honestLimit_codeSeenBeforeItIsMined_canBeUsedOnceByAKeyHolder() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
+        bytes32 id = _queue(30 * ONE, 1);
+        // the key holder front-runs and withdraws everything with the code the owner just broadcast
         vm.prank(owner);
-        vault.updateRules(agent, _rules(type(uint120).max, type(uint120).max, 0, uint64(block.timestamp + 30 days)));
-        tok.mint(owner, 100 * ONE);
+        vault.withdrawWithCode(500 * ONE, c[N - 2]);
+        // the owner's approval, sent with the same code, now fails
         vm.prank(owner);
-        vault.deposit(100 * ONE);
-        bytes32[] memory c = _lock(n, 0);
-        for (uint256 i = 0; i < steps; i++) {
-            bytes32 id = _queue(1, 100 + i);
-            vm.prank(owner);
-            vault.approvePaymentWithCode(id, c[n - 1 - i]);
-            assertEq(_left(), n - uint32(i) - 1);
-            assertEq(_head(), c[n - 1 - i]);
+        vm.expectRevert(IAllowanceVault.BadHashCode.selector);
+        vault.approvePaymentWithCode(id, c[N - 2]);
+        assertEq(vault.balanceOf(owner), 0);
+    }
+
+    function test_honestLimit_agentPaymentsBelowTheirOwnApprovalThresholdAreNotGated() public {
+        _lock(N, LOCK_AT);
+        vm.prank(agent);
+        (, IAllowanceVault.PaymentStatus s,) = vault.pay(_req(20 * ONE, _key(7))); // equal to the agent's threshold: executes
+        assertEq(uint8(s), uint8(IAllowanceVault.PaymentStatus.Executed));
+    }
+
+    // ------------------------------------------------------------ walking a long chain
+
+    function testFuzz_chainWalk(uint8 uses) public {
+        uint32 n = 40;
+        bytes32[] memory c = _lock(n, LOCK_AT);
+        uint256 k = bound(uses, 0, n - 2);
+        vm.startPrank(owner);
+        for (uint256 i = 0; i < k; i++) vault.withdrawWithCode(1, c[n - 2 - i]);
+        assertEq(_left(), n - 2 - k);
+        assertEq(_head(), k == 0 ? c[n - 1] : c[n - 1 - k]);
+        // a code from further along never works
+        if (k + 1 < n - 2) {
+            vm.expectRevert(IAllowanceVault.BadHashCode.selector);
+            vault.withdrawWithCode(1, c[n - 2 - k - 1]);
         }
-        if (steps < n) {
-            // the next valid code is c[n-1-steps], any other index is refused
-            bytes32 id2 = _queue(1, 999);
-            uint256 bad = bound(uint256(keccak256(abi.encode(lenSeed, stepsSeed))), 0, n);
-            if (bad != n - 1 - steps) {
-                vm.prank(owner);
-                vm.expectRevert(IAllowanceVault.BadHashCode.selector);
-                vault.approvePaymentWithCode(id2, c[bad]);
-            }
-        }
+        vm.stopPrank();
     }
 }

@@ -51,3 +51,8 @@ Regenerate or verify the files in this folder with `bash contracts/script/export
 - Show a countdown from `createdAt + 24 hours` on each pending payment. After it, hide or disable Approve, keep Reject.
 - An approval can now fail because the payee was removed from the allowlist or the name changed hands after the payment was queued (`ApprovalBlocked` with reason 5 or 7). Say which, and offer Reject.
 - `DOMAIN_SEPARATOR()` and `APPROVAL_WINDOW()` are views, no need to hard code 24 hours.
+
+
+## 27 Nov 2026: hash lock rework (branch t1-15-hash-lock)
+
+Added: `setAgentWithCode`, `updateRulesWithCode`, `setPayeeAllowedWithCode`, errors `LastCodeReserved`, `AnchorReused`, `BadHashProof`. Changed: `setHashLock` has a fifth argument `bytes32 proof`. Behaviour: with a lock on, `withdraw`, `setAgent`, `updateRules` and `setPayeeAllowed(true)` revert `HashLockRequired`. See docs/INTERFACES.md 1.18.1.

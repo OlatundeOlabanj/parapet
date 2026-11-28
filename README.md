@@ -53,7 +53,7 @@ This document is long on purpose. It is the technical record of the project and 
 | Language model step of the agent | Never run (tested with a fake `fetch`). Without a key the agent uses a fixed rule. | `agent/README.md` |
 | Payee Shield, engine and SDK side (`shieldCheck`, `GET /api/shield/check`) | Built and tested on fixtures and the fake chain (T2.19, merged 25 Nov). Not run against the real chain, where the zero value transfer history will first be read. | `engine/API.md`, `sdk/test/shield.test.js` |
 | RPC retry on connection reset, explorer first log reader in the SDK and engine | Built and tested against fakes (T2.16, merged 25 Nov). Never met the real explorer. | `sdk/test/retry.test.js`, `sdk/test/log-reader.test.js` |
-| Hash lock approvals (contract part) | **Built in the contract and tested (35 tests), not deployed, not independently reviewed, Slither not re-run.** SDK, web screen and the red team attack for it are still queued (`docs/INTERFACES.md` 1.18). |  `contracts/test/HashLock.t.sol` |
+| Hash lock (contract part, reworked 27 Nov) | **Built and tested (45 tests), not deployed, Slither not run.** A fresh reviewer read the first version on 27 Nov and found it could be bypassed by adding an agent, or drained in small withdrawals. Both are fixed and tested. The reworked version has NOT had a second review. See `docs/INTERFACES.md` 1.18.1. |  `contracts/test/HashLock.t.sol` |
 | Notifications, MCP server, invoice and batch checks, three settlement states | **Decided, specified and queued, not built.** Each is described under "Decided and queued features". | `docs/INTERFACES.md` sections 1.5 to 1.12, `docs/TASKS.md` |
 | ERC-4337, x402, ERC-8004, post-quantum signatures | **Not integrated.** Roadmap only. | |
 
@@ -852,7 +852,7 @@ Decisions are recorded in `docs/INTERFACES.md` section 13 and its numbered block
 
 **Can the agent steal the funds?** The agent can only call `pay`, and `pay` pays only a registered, allowlisted payee within the caps and the daily budget. A stolen agent key can spend up to the daily budget (up to twice across UTC midnight) to payees the owner already allowed, until the owner revokes it. It cannot withdraw, change rules or add payees.
 
-**Can the owner be stolen from?** If the owner's key is stolen, yes: the owner key can do everything the owner can. The queued hash lock protects *large approvals* against an attacker with only that key. It does not protect smaller payments or make the key post-quantum.
+**Can the owner be stolen from?** If the owner's key is stolen, yes: the owner key can do everything the owner can. With the hash lock on (built, not deployed), an attacker holding only that key cannot withdraw, add or change an agent, allow a new payee, or approve a large payment without a one time code. Agents keep paying under the rules they already had. A code visible on the network before it is mined can be used once by whoever sees it first. It does not make the key post-quantum.
 
 **Why does a blocked payment succeed as a transaction?** On purpose. A revert leaves nothing to read. A recorded `PaymentBlocked` event with a reason is evidence that the contract refused, and it costs an attacker gas. The cost is that "the transaction was mined" never means "the payment was made"; read the status.
 

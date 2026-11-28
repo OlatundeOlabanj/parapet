@@ -27,6 +27,13 @@
     })(t0);
   }
 
+  /* The wall meter: 20 merlon notches, each worth 5 percent of the daily budget (DESIGN.md section 1). */
+  function wallMeter(pct) {
+    var filled = Math.min(20, Math.ceil(Math.min(100, pct) / 5)), out = '';
+    for (var i = 0; i < 20; i++) out += '<i' + (i < filled ? ' class="f"' : '') + '></i>';
+    return out;
+  }
+
   function timelineHtml(p) {
     if (!p) return '';
     var idx = TL_INDEX[p.state] != null ? TL_INDEX[p.state] : 0, failed = p.state === 'failed';
@@ -62,14 +69,14 @@
   function render(el) {
     el.innerHTML = '<h1 class="sr">Home</h1><p class="tagline">Confirmation of Payee for stablecoin payments: check who you are paying before the money moves, then cap how much.</p>' +
       '<div class="cols two">' +
-      '<section aria-label="Status"><div class="hero" id="hero"></div><div id="status" class="stack"></div></section>' +
+      '<section aria-label="Status" class="panel"><div class="hero" id="hero"></div><div id="status" class="stack"></div></section>' +
       '<section aria-label="Activity"><div id="runbox"></div><div class="section" id="recent"></div></section></div>';
     var chaosMode = null, scenarios = [];
 
     function paintHero() {
       var st = Store.sentryState(), hero = el.querySelector('#hero'), svg = hero.querySelector('svg');
       var note = Store.sentry.note || UI_NOTE[st];
-      if (!svg) { hero.innerHTML = Sentry.markup(st) + '<div class="hero-word" id="hw"></div><div class="small muted" id="hn"></div>'; svg = hero.querySelector('svg'); }
+      if (!svg) { hero.innerHTML = Sentry.markup(st) + '<div class="hero-text"><div class="hero-word" id="hw"></div><div class="small muted" id="hn"></div></div>'; svg = hero.querySelector('svg'); }
       Sentry.set(svg, st);
       hero.querySelector('#hw').innerHTML = Sentry.wordHtml(st);
       hero.querySelector('#hn').textContent = note;
@@ -86,7 +93,7 @@
       var html = '<div><div class="small muted">Vault balance</div><div class="big" id="bal"></div></div>';
       if (a) {
         html += '<div><div class="row"><span>Spent today</span><span class="num">' + Core.formatAmount(a.spentToday) + ' of ' + Core.tusd(a.rules.dailyBudget) + '</span></div>' +
-          '<div class="bar" role="progressbar" aria-label="Spent today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.min(100, pct) + '"><i style="width:' + Math.min(100, pct) + '%"></i></div></div>' +
+          '<div class="bar" role="progressbar" aria-label="Spent today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.min(100, pct) + '">' + wallMeter(pct) + '</div></div>' +
           '<div><div class="row"><span>Agent <span class="num">' + UI.esc(Core.shortHex(a.agent, 6, 4)) + '</span></span><span>' + UI.status(s.kind, s.word) + '</span></div>' +
           '<p class="small muted">' + UI.esc(rulesSentence(a.rules)) + ' Time limit: ' + UI.esc(Core.formatTime(a.rules.expiry)) + '.</p></div>';
       } else {

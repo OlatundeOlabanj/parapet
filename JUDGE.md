@@ -8,7 +8,7 @@ Test network and test tokens only. Nothing here has had an external audit.
 
 | # | Do this | What you should see | Time |
 |---|---|---|---|
-| 1 | Open the **proof page** (`web/proof.html`, hosted link in the BUIDL page) | Real vault receipts and blocked attempts read straight from chain 44005, each with an explorer link. No wallet needed. | 1 min |
+| 1 | Open the **proof page** (`web/proof.html`, hosted at https://parapet-payee-check.netlify.app/proof.html?mode=live) | Real vault receipts and blocked attempts read straight from chain 44005, each with an explorer link. No wallet needed. | 1 min |
 | 2 | `bash integration/judge-rerun.sh` (Node 22, no key, sends nothing) | `RESULT: MATCH 13 of 13 rows, 60 transactions read`. It re-reads every transaction of our live run and checks the vault events against what the report says (for example `PaymentBlocked(ExceedsDailyBudget)`). Our own run of it is saved in `integration/last-judge-rerun.txt`. | 1 min |
 | 3 | `bash contracts/script/verify-bytecode.sh` | The deployed vault and registry bytecode match a clean build of this repository. | 2 min |
 | 4 | Open the **owner app** (`web/index.html`) and the guided tour (`web/tour.html`) | Plain words, no jargon: why a payment was blocked, what the owner can do. The Rules, Queue and Shield screens. Mock data is labelled "Demo data". | 3 min |

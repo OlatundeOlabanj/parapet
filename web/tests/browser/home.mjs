@@ -17,7 +17,7 @@ for (const w of [360, 768, 1100]) {
     badge: document.querySelector('.tabs a[data-route=queue]').getAttribute('aria-label'),
     small: [...document.querySelectorAll('a,button,input:not([type=checkbox]),label.check,select')].filter(e => e.offsetParent !== null).map(e => ({ n: (e.textContent || e.id || '').trim().slice(0, 20), r: e.getBoundingClientRect() })).filter(x => x.r.height < 43.5).map(x => x.n + ' ' + Math.round(x.r.height))
   }));
-  check(t + 'sentry is 160 px and idle on load', Math.round(m.sentry) === 160 && m.state === 'idle', m.sentry + ' ' + m.state);
+  check(t + 'sentry is 64 px (Ledger room) and idle on load', Math.round(m.sentry) === 64 && m.state === 'idle', m.sentry + ' ' + m.state);
   check(t + 'balance 4.10 tUSD8', m.bal === '4.10 tUSD8', m.bal);
   check(t + 'spent today 0.80 of 3.00 tUSD8', m.text.includes('0.80 of 3.00 tUSD8'), m.text.slice(0, 160));
   check(t + 'agent Active, rules sentence in words', m.text.includes('Active') && m.text.includes('May pay up to 1.00 tUSD8 per payment and 3.00 tUSD8 per day. Payments over 0.50 tUSD8 wait for you.'));

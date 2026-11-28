@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="css/sentry.css">
 <link rel="stylesheet" href="css/app.css">
 </head>
-<body>
+<body class="app">
 <a class="skip" href="#view">Skip to content</a>
 
 <header class="top">
@@ -27,6 +27,7 @@
 </header>
 <div id="mode-banner" class="banner" role="status" hidden></div>
 
+<div class="rail"><div class="rail-in">
 <nav class="tabs" aria-label="Main">
   <a href="#/home" data-route="home"></a>
   <a href="#/queue" data-route="queue"></a>
@@ -35,6 +36,10 @@
   <a href="#/shield" data-route="shield"></a>
   <a href="#/redteam" data-route="redteam"></a>
 </nav>
+<div class="rail-sep"></div>
+<a class="rail-link" href="proof.html">Proof page</a>
+<a class="rail-link" href="tour.html">Guided tour</a>
+</div></div>
 
 <main id="view" class="page" tabindex="-1" aria-live="polite"></main>
 

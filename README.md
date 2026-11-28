@@ -4,6 +4,8 @@
 
 Parapet is a vault contract, a payee registry and the software around them (an engine, an agent runner, a merchant, an SDK and an owner app) for the QDay Aevum testnet (chain 44005). The owner funds a vault with tUSD8 and gives each payer, human script or AI agent, a key with rules: a daily budget, a most-per-payment, an amount above which the owner must approve, a time limit and a list of payees. Before any money moves, the payee's name is checked against a registry and the address is checked against the owner's list. **The contract enforces both checks and the limits. The software around it only helps the owner see and the agent behave.**
 
+**Judges: start with [`JUDGE.md`](JUDGE.md)** (five minutes, five checks). How this differs from similar entries: [`docs/COMPARISON.md`](docs/COMPARISON.md).
+
 Test network and test tokens only. Built for the QDay Aevum Builder Challenge. Made by TJS Code.
 
 **Proof page: [`web/proof.html`](web/proof.html)** reads the vault straight from the chain over HTTPS, no wallet needed, and lets anyone verify a blocked attack or a receipt. Open `web/proof.html?demo=1` to see it on labelled demo data.
@@ -46,12 +48,13 @@ This document is long on purpose. It is the technical record of the project and 
 | Guided tour | Built: `web/tour.html`, six steps, no wallet, ends with the feedback questions. The feedback link is empty until the owner sets `feedbackUrl` in `web/config.js`. | `web/tests/results/t3-14-tour.txt` |
 | Payee Shield (`web/`, screen "Shield") | Built. The pure logic (flags lookalike, zero_value_poison, unknown, registry_match, verdict safe, caution or block) is tested with fixtures. Live mode asks the engine's Shield (T2.19, **not on main yet**, so its answer shape is assumed) and falls back to the in-page check, which says transfer history was **not checked**. The zero value transfer history shown on the mock is demo data. | `web/tests/results/t3-18-shield.txt` |
 | Gasless payments (relayer) | **Simulated.** A toggle on the mock Home screen shows a labelled "Simulated" relayer step. Nothing gasless runs on the chain, and live mode hides the toggle. | `web/tests/results/t3-3-home.txt` |
-| Hosted demo | Built as a recipe, **not deployed anywhere**: `web/` is plain files for any static host, with no secrets (a lint test enforces it). If the engine is unreachable the app switches to a labelled **Read only** mode that still shows the vault from the chain, and `?owner=0x...` shows one vault without a wallet. I could not reach Netlify or GitHub Pages. | `web/HOSTING.md`, `web/tests/results/t3-15-hosted.txt` |
+| Hosted demo | **Deployed on Netlify (static, labelled Demo data):** https://parapet-payee-check.netlify.app/ . Proof page on the real vault: https://parapet-payee-check.netlify.app/proof.html?mode=live . `web/` is plain files for any static host, with no secrets (a lint test enforces it). If the engine is unreachable the app switches to a labelled **Read only** mode that still shows the vault from the chain, and `?owner=0x...` shows one vault without a wallet. The Netlify deploy is a manual upload of `web/` without its tests. | `web/HOSTING.md`, `web/tests/results/t3-15-hosted.txt` |
 | Explorer source verification | **Works** (QDay's starter kit says it does not). Proven on the smoke contract; to be repeated for the two real contracts after the deploy. A bytecode match script is the backup. | `docs/DEPLOYMENTS.md`, `docs/QDAY_FEEDBACK.md` |
 | Language model step of the agent | Never run (tested with a fake `fetch`). Without a key the agent uses a fixed rule. | `agent/README.md` |
 | Payee Shield, engine and SDK side (`shieldCheck`, `GET /api/shield/check`) | Built and tested on fixtures and the fake chain (T2.19, merged 25 Nov). Not run against the real chain, where the zero value transfer history will first be read. | `engine/API.md`, `sdk/test/shield.test.js` |
 | RPC retry on connection reset, explorer first log reader in the SDK and engine | Built and tested against fakes (T2.16, merged 25 Nov). Never met the real explorer. | `sdk/test/retry.test.js`, `sdk/test/log-reader.test.js` |
-| Hash lock approvals, notifications, MCP server, invoice and batch checks, three settlement states | **Decided, specified and queued, not built.** Each is described under "Decided and queued features". | `docs/INTERFACES.md` sections 1.5 to 1.12, `docs/TASKS.md` |
+| Hash lock (contract part, reworked 27 Nov) | **Built and tested (46 tests), merged, not deployed, Slither not run.** A fresh reviewer read the first version on 27 Nov and found it could be bypassed by adding an agent, or drained in small withdrawals. Both are fixed and tested. A second fresh AI reviewer then read the reworked version and found no high or medium issue (one low fix applied: an all-zero proof is refused); this is not a human audit. See `docs/INTERFACES.md` 1.18.1. |  `contracts/test/HashLock.t.sol` |
+| Notifications, MCP server, invoice and batch checks, three settlement states | **Decided, specified and queued, not built.** Each is described under "Decided and queued features". | `docs/INTERFACES.md` sections 1.5 to 1.12, `docs/TASKS.md` |
 | Post-quantum payee identity (ML-DSA-65 statements checked off chain, key hash committed in `PayeeKeys`) | **Built and tested on a mock chain, not deployed, not independently reviewed.** The chain does not verify ML-DSA; the payer's engine does. Protects payees that opt in. | `docs/PQ_PAYEE_IDENTITY.md`, `contracts/src/PayeeKeys.sol`, `sdk/src/pq.js`, `engine/src/pq-attest.js` |
 | ERC-4337, x402, ERC-8004, post-quantum signatures | **Not integrated.** Roadmap only. | |
 
@@ -130,7 +133,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Simulated.** Every screen runs on "Demo data" until live mode is pointed at the deployed contracts, and says so at the top. Live mode has only been shown against a fake node.
 
-**Not done.** No test on a real phone, Safari, Firefox or a screen reader. No usability test with real people. The hosted demo is a recipe in `web/HOSTING.md` and has not been deployed or opened on a real phone.
+**Not done.** No test on a real phone, Safari, Firefox or a screen reader. No usability test with real people. The hosted demo is deployed on Netlify (manual upload) and has been opened once on a phone browser; it has not been tested on other devices.
 
 ## Technical quality and platform integration
 
@@ -138,7 +141,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Tested.**
 - Frozen interface and parity: the browser ABI is compared with the two `.sol` files, every selector, event topic and indexed field (`web/tests/unit/abi.test.mjs`); the mock is compared with the enums, structs and events in the `.sol` files (`mock.test.mjs`).
-- Totals: **228** contract test functions (**226** in the Foundry 1.9.0 summary, which counts the three invariant functions as one; re-run on 25 Nov 2026, `contracts/TEST_INDEX.md`), **277** engine, agent and merchant tests (the controller's run), **60** web unit tests, the document checks and **478** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
+- Totals: **263** contract test functions (**261** in the Foundry 1.9.0 summary, which counts the three invariant functions as one; re-run on 25 Nov 2026, `contracts/TEST_INDEX.md`), **277** engine, agent and merchant tests and **95** SDK tests (the controller's run), **68** web unit tests, the document checks and **494** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
 - Chain facts: log paging against a node that rejects ranges above 1,000 blocks (`unit/live.test.mjs`); a lint test fails if `WebSocket`, `ws://` or `eth_subscribe` appears in `web/` (`unit/lint.test.mjs`); owner transactions are legacy type 0 sent after a dry run (`unit/live.test.mjs`, "owner writes").
 - Shanghai: `foundry.toml` sets `evm_version = "shanghai"`; `node tools/check-opcodes.mjs contracts/out` (after `forge build`) looks for Cancun opcodes. Results so far are in `docs/SECURITY.md`.
 
@@ -563,7 +566,7 @@ Plain HTML, CSS and JavaScript in `web/`, no build step, works from a file or an
 | Proof (`web/proof.html`) | Public, no wallet: the red team results and the latest receipts straight from the chain |
 | Messages (`web/messages.html`) | All ten block sentences, checked word for word against the interface document |
 
-**Design.** "Ledger room": a quiet dense control room, dark by default with a true light counterpart; graphite surfaces and one amber accent used only for the coin, the current step, the focus ring and the single Approve button; Geist Sans and Geist Mono self hosted; rows not cards; mono for data; hairlines not shadows; no gradients, glow, blur, purple, emoji or count-up numbers, enforced by a lint test. One original character, the Sentry, appears only on real events. See `docs/DESIGN.md`. The app ends every page with "Made by TJS Code". (The Ledger room re-skin is queued as T3.20; the screens in `web/screens/` show the previous theme until it lands.)
+**Design.** "Ledger room": a quiet dense control room, dark by default with a true light counterpart; graphite surfaces and one amber accent used only for the coin, the current step, the focus ring and the single Approve button; Geist Sans and Geist Mono self hosted; rows not cards; mono for data; hairlines not shadows; no gradients, glow, blur, purple, emoji or count-up numbers, enforced by a lint test. One original character, the Sentry, appears only on real events. See `docs/DESIGN.md`. The app ends every page with "Made by TJS Code". The re-skin (T3.20) is built: tokens, Geist fonts, wall meter, ledger rows, a left rail and a full-width grid on desktop, checked at 360, 768, 1100, 1440 and 1920 px in both themes by `web/tests/browser/ledger.mjs`. Not tested on a real phone, Safari or Firefox.
 
 **Accessibility and layout checks, in every browser suite:** no sideways scroll at 360, 768 and 1100 px, every tap target at least 44 px, no console errors, light and dark, reduced motion shows the final pose, a visible focus ring. Contrast was measured on the design tokens (`web/tests/results/t3-1-contrast.txt`).
 
@@ -635,11 +638,11 @@ Every receipt in the engine, the proof feed and the web will carry the order or 
 Each command below was run from a clean copy. The numbers are what it printed; the web counts are the committed results and the contract, engine and SDK counts were re-run on 23 November 2026.
 
 ```bash
-# the owner app: unit tests (60 tests), the document checks, and the browser suites in a real Chromium (478 checks)
+# the owner app: unit tests (68 tests), the document checks, and the browser suites in a real Chromium (494 checks)
 cd web/tests && npm install
 npx playwright install chromium     # once, downloads a browser
-npm test                            # expect: # pass 60, # fail 0, then # fail 0 for the document checks
-npm run browser                     # expect: ALL 14 SUITES PASSED (478 checks)
+npm test                            # expect: # pass 68, # fail 0, then # fail 0 for the document checks
+npm run browser                     # expect: ALL 15 SUITES PASSED (494 checks)
 
 # engine, agent runner and merchant (251 tests)
 cd ../../engine && npm ci && npm test      # expect: ℹ pass 251, ℹ fail 0
@@ -648,7 +651,7 @@ cd ../../engine && npm ci && npm test      # expect: ℹ pass 251, ℹ fail 0
 cd ../sdk && npm ci && npm test            # expect: ℹ pass 77, ℹ fail 0
 
 # contracts (needs Foundry 1.9.0 or newer)
-cd .. && bash contracts/install-deps.sh && forge test     # expect: 226 tests passed, 0 failed (Foundry 1.9.0)
+cd .. && bash contracts/install-deps.sh && forge test     # expect: 261 tests passed, 0 failed (Foundry 1.9.0)
 
 # the opcode scan, before any deploy
 make -C contracts check-opcodes                            # expect: OK, 0 Cancun opcodes
@@ -842,6 +845,7 @@ Decisions are recorded in `docs/INTERFACES.md` section 13 and its numbered block
 | 25 Nov | T1.14 merged: `payBySig` and the approval hardening are in the contract; approval payee errors use `ApprovalBlocked(reason)` (1.15). Tests now 228 functions, 226 in the Foundry 1.9.0 summary | Gasless agents and a safer approval queue, built |
 | 25 Nov | Vault and registry deployed to chain 44005 (block 4107944) and source verified with the Blockscout verifier; tUSD8 confirmed as a legacy proxy | First real addresses |
 | 25 Nov | Live integration run on chain 44005: 12 PASS, 0 FAIL; the bytecode match needed the chain id and domain separator allowed as immutables | The first evidence from the real chain; payments, refusals, replay, lost response and restart all behaved |
+| 26 Nov | Hash lock (T1.15) built in the vault by the controller: large approvals and large withdrawals need a one time code. Withdrawals are gated too, otherwise a stolen owner key could empty the vault. 263 test functions, 261 in the Foundry 1.9.0 summary. Not deployed, needs a review | The one second factor that does not depend on the owner's signature, with its limits stated |
 
 ## Frequently asked questions
 
@@ -849,7 +853,7 @@ Decisions are recorded in `docs/INTERFACES.md` section 13 and its numbered block
 
 **Can the agent steal the funds?** The agent can only call `pay`, and `pay` pays only a registered, allowlisted payee within the caps and the daily budget. A stolen agent key can spend up to the daily budget (up to twice across UTC midnight) to payees the owner already allowed, until the owner revokes it. It cannot withdraw, change rules or add payees.
 
-**Can the owner be stolen from?** If the owner's key is stolen, yes: the owner key can do everything the owner can. The queued hash lock protects *large approvals* against an attacker with only that key. It does not protect smaller payments or make the key post-quantum.
+**Can the owner be stolen from?** If the owner's key is stolen, yes: the owner key can do everything the owner can. With the hash lock on (built, not deployed), an attacker holding only that key cannot withdraw, add or change an agent, allow a new payee, or approve a large payment without a one time code. Agents keep paying under the rules they already had. A code visible on the network before it is mined can be used once by whoever sees it first. It does not make the key post-quantum.
 
 **Why does a blocked payment succeed as a transaction?** On purpose. A revert leaves nothing to read. A recorded `PaymentBlocked` event with a reason is evidence that the contract refused, and it costs an attacker gas. The cost is that "the transaction was mined" never means "the payment was made"; read the status.
 

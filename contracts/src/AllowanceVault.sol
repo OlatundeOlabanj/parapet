@@ -59,6 +59,21 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
     mapping(address owner => mapping(address agent => mapping(address payee => bool))) private _allowed;
     mapping(bytes32 receiptId => Receipt) private _receipts;
 
+    /// @dev One hash lock per owner. head 0 = no lock. A lock stays on until the owner replaces or disables it with a
+    ///      code (setHashLock). `remaining` counts the codes usable for actions. The last code is reserved for
+    ///      setHashLock, so a lock can never switch itself off by running out.
+    struct HashLock {
+        bytes32 head;
+        uint32 remaining;
+        uint128 threshold;
+    }
+
+    mapping(address owner => HashLock) private _locks;
+    /// @dev Anchors an owner has used before. A reused anchor would make codes that were already revealed valid again.
+    mapping(address owner => mapping(bytes32 anchor => bool)) private _usedAnchors;
+
+    uint32 private constant _MAX_LOCK_LENGTH = 1000;
+
     constructor(address token_, address registry_) {
         if (token_ == address(0) || registry_ == address(0)) revert ZeroAddress();
         _token = IERC20(token_);
@@ -80,7 +95,21 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
     }
 
     /// @inheritdoc IAllowanceVault
+    /// @dev With an active hash lock any withdrawal reverts HashLockRequired, whatever the amount. Use withdrawWithCode.
+    ///      (A per call threshold would let an attacker holding the owner key drain the vault in small pieces.)
     function withdraw(uint256 amount) external nonReentrant {
+        _requireNoLock();
+        _withdraw(amount);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    /// @dev The code is checked and consumed first. A revert later rolls the code back.
+    function withdrawWithCode(uint256 amount, bytes32 code) external nonReentrant {
+        _useCode(code, bytes32(0));
+        _withdraw(amount);
+    }
+
+    function _withdraw(uint256 amount) private {
         uint256 bal = _balances[msg.sender];
         if (amount > bal) revert InsufficientVaultBalance();
         unchecked {
@@ -95,6 +124,17 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
     /// @inheritdoc IAllowanceVault
     /// @dev Calling it again for a live agent replaces its rules, same as updateRules.
     function setAgent(address agent, Rules calldata rules) external {
+        _requireNoLock();
+        _setAgent(agent, rules);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    function setAgentWithCode(address agent, Rules calldata rules, bytes32 code) external {
+        _useCode(code, bytes32(0));
+        _setAgent(agent, rules);
+    }
+
+    function _setAgent(address agent, Rules calldata rules) private {
         AgentData storage a = _agents[msg.sender][agent];
         if (a.revoked) revert AgentAlreadyRevoked();
         _validate(rules);
@@ -105,6 +145,17 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
 
     /// @inheritdoc IAllowanceVault
     function updateRules(address agent, Rules calldata rules) external {
+        _requireNoLock();
+        _updateRules(agent, rules);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    function updateRulesWithCode(address agent, Rules calldata rules, bytes32 code) external {
+        _useCode(code, bytes32(0));
+        _updateRules(agent, rules);
+    }
+
+    function _updateRules(address agent, Rules calldata rules) private {
         AgentData storage a = _agents[msg.sender][agent];
         if (!a.exists) revert UnknownAgent();
         if (a.revoked) revert AgentAlreadyRevoked();
@@ -124,6 +175,17 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
 
     /// @inheritdoc IAllowanceVault
     function setPayeeAllowed(address agent, address payee, bool allowed) external {
+        if (allowed) _requireNoLock(); // removing a payee is a tightening and never needs a code
+        _setPayeeAllowed(agent, payee, allowed);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    function setPayeeAllowedWithCode(address agent, address payee, bool allowed, bytes32 code) external {
+        _useCode(code, bytes32(0));
+        _setPayeeAllowed(agent, payee, allowed);
+    }
+
+    function _setPayeeAllowed(address agent, address payee, bool allowed) private {
         if (!_agents[msg.sender][agent].exists) revert UnknownAgent();
         _allowed[msg.sender][agent][payee] = allowed;
         emit PayeeAllowed(msg.sender, agent, payee, allowed);
@@ -214,26 +276,89 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
         Receipt storage r = _receipts[receiptId];
         if (r.status == PaymentStatus.None || r.owner != msg.sender) revert UnknownReceipt();
         if (r.status != PaymentStatus.Pending) revert NotPending();
+        HashLock storage lock = _locks[msg.sender];
+        if (lock.head != bytes32(0) && r.amount >= lock.threshold) revert HashLockRequired();
+        _approve(receiptId, r);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    /// @dev Same checks and effects as approvePayment. The code is checked and consumed first. A revert anywhere after
+    ///      that rolls the whole call back, so a failed approval never burns a code. Works below the threshold too.
+    function approvePaymentWithCode(bytes32 receiptId, bytes32 code) external nonReentrant {
+        Receipt storage r = _receipts[receiptId];
+        if (r.status == PaymentStatus.None || r.owner != msg.sender) revert UnknownReceipt();
+        if (r.status != PaymentStatus.Pending) revert NotPending();
+        _useCode(code, receiptId);
+        _approve(receiptId, r);
+    }
+
+    /// @inheritdoc IAllowanceVault
+    /// @dev Opt in. While a lock is on, replacing or disabling it needs the next valid code (even the reserved last one),
+    ///      so an attacker with only the ECDSA key cannot swap it out. The code is not counted, the lock it belonged to is
+    ///      gone. anchor 0 disables. A new lock must come with `proof`, the code just before the anchor (H(proof) == anchor).
+    ///      That proves the owner derived the chain for this chain, vault and owner. The proof becomes the head, so it is
+    ///      public from this moment and counts as the first code spent. length is the number of codes in the chain
+    ///      (3 to 1000): one is the proof, one is reserved for the next setHashLock, the rest are usable.
+    function setHashLock(bytes32 anchor, uint32 length, uint128 threshold, bytes32 code, bytes32 proof) external {
+        HashLock storage lock = _locks[msg.sender];
+        if (lock.head != bytes32(0) && _hashStep(msg.sender, code) != lock.head) revert BadHashCode();
+        if (anchor == bytes32(0)) {
+            delete _locks[msg.sender];
+            emit HashLockSet(msg.sender, bytes32(0), 0, 0);
+            return;
+        }
+        if (length < 3 || length > _MAX_LOCK_LENGTH) revert InvalidHashLock();
+        if (_usedAnchors[msg.sender][anchor]) revert AnchorReused();
+        if (proof == bytes32(0) || _hashStep(msg.sender, proof) != anchor) revert BadHashProof();
+        _usedAnchors[msg.sender][anchor] = true;
+        lock.head = proof;
+        lock.remaining = length - 2;
+        lock.threshold = threshold;
+        emit HashLockSet(msg.sender, anchor, length, threshold);
+    }
+
+    /// @dev Reverts HashLockRequired while the owner has a lock on.
+    function _requireNoLock() private view {
+        if (_locks[msg.sender].head != bytes32(0)) revert HashLockRequired();
+    }
+
+    /// @dev Checks and consumes one code for an action. Needs a lock and a usable code (the last one is reserved for
+    ///      setHashLock). Whatever the caller does afterwards reverts the whole call, code included.
+    function _useCode(bytes32 code, bytes32 receiptId) private {
+        HashLock storage lock = _locks[msg.sender];
+        if (lock.head == bytes32(0)) revert NoActiveHashLock();
+        if (lock.remaining == 0) revert LastCodeReserved();
+        if (_hashStep(msg.sender, code) != lock.head) revert BadHashCode();
+        uint32 left = lock.remaining - 1;
+        lock.head = code;
+        lock.remaining = left;
+        emit HashLockUsed(msg.sender, receiptId, left);
+    }
+
+    /// @dev The shared body of both approval functions. The caller has already checked ownership and the lock.
+    function _approve(bytes32 receiptId, Receipt storage r) private {
+        if (r.status != PaymentStatus.Pending) revert NotPending();
+        address owner_ = msg.sender;
         if (block.timestamp > uint256(r.createdAt) + APPROVAL_WINDOW) revert ApprovalExpired();
 
-        AgentData storage a = _agents[msg.sender][r.agent];
+        AgentData storage a = _agents[owner_][r.agent];
         if (a.revoked) revert ApprovalBlocked(BlockReason.AgentRevoked);
-        if (!_allowed[msg.sender][r.agent][r.payee]) revert ApprovalBlocked(BlockReason.PayeeNotAllowed);
+        if (!_allowed[owner_][r.agent][r.payee]) revert ApprovalBlocked(BlockReason.PayeeNotAllowed);
         IPayeeRegistry.PayeeStatus ps = _registry.check(r.payeeNameHash, r.payee);
         if (ps == IPayeeRegistry.PayeeStatus.NoRecord) revert ApprovalBlocked(BlockReason.PayeeNotRegistered);
         if (ps == IPayeeRegistry.PayeeStatus.Mismatch) revert ApprovalBlocked(BlockReason.PayeeNameMismatch);
         uint256 day = block.timestamp / 1 days;
-        uint256 spent = _spent[msg.sender][r.agent][day];
+        uint256 spent = _spent[owner_][r.agent][day];
         if (spent + r.amount > a.rules.dailyBudget) revert ApprovalBlocked(BlockReason.ExceedsDailyBudget);
-        if (_balances[msg.sender] < r.amount) revert ApprovalBlocked(BlockReason.InsufficientBalance);
+        if (_balances[owner_] < r.amount) revert ApprovalBlocked(BlockReason.InsufficientBalance);
 
         // Effects.
         r.status = PaymentStatus.Executed;
         r.executedAt = uint64(block.timestamp);
-        _spent[msg.sender][r.agent][day] = spent + r.amount;
-        _balances[msg.sender] -= r.amount;
-        emit PaymentApproved(receiptId, msg.sender);
-        emit PaymentExecuted(receiptId, msg.sender, r.agent, r.payee, r.amount, r.invoiceId, r.reasonHash);
+        _spent[owner_][r.agent][day] = spent + r.amount;
+        _balances[owner_] -= r.amount;
+        emit PaymentApproved(receiptId, owner_);
+        emit PaymentExecuted(receiptId, owner_, r.agent, r.payee, r.amount, r.invoiceId, r.reasonHash);
 
         // Interaction.
         _token.safeTransfer(r.payee, r.amount);
@@ -288,6 +413,12 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
     }
 
     /// @inheritdoc IAllowanceVault
+    function hashLockOf(address owner) external view returns (bytes32 head, uint32 remaining, uint128 threshold) {
+        HashLock storage l = _locks[owner];
+        return (l.head, l.remaining, l.threshold);
+    }
+
+    /// @inheritdoc IAllowanceVault
     function getReceipt(bytes32 receiptId) external view returns (Receipt memory) {
         return _receipts[receiptId];
     }
@@ -315,6 +446,11 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
     }
 
     // ------------------------------------------------------------------ internals
+
+    /// @dev H(x) for the hash lock. Bound to the chain, this vault and the owner, so a code cannot be replayed anywhere else.
+    function _hashStep(address owner, bytes32 x) private view returns (bytes32) {
+        return keccak256(abi.encodePacked("parapet-hashlock-v1", block.chainid, address(this), owner, x));
+    }
 
     function _buildDomainSeparator() private view returns (bytes32) {
         return keccak256(abi.encode(_DOMAIN_TYPEHASH, _NAME_HASH, _VERSION_HASH, block.chainid, address(this)));

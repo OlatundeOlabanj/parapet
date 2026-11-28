@@ -44,7 +44,7 @@ test('enums and struct fields come from the .sol file, not from memory', () => {
 test('every event the UI reads has exactly the field names of the .sol event', async () => {
   const defs = {};
   for (const src of [sol, regSol]) for (const m of src.matchAll(/event (\w+)\(([^)]*)\)/g)) defs[m[1]] = [...m[2].matchAll(/(\w+)\s*(?:,|$)/g)].map(x => x[1]).filter(x => !/^(address|uint\d+|bytes32|string|indexed|BlockReason)$/.test(x)).sort();
-  assert.equal(Object.keys(defs).length, 12, 'ten vault events and two registry events');
+  assert.equal(Object.keys(defs).length, 14, 'ten vault events, two hash lock events (T1.15) and two registry events');
   const M = fresh(), S = M._state(), seen = {};
   const run = async fn => { await fn(); };
   await M.approveToken(C.OWNER, '1000000'); await M.deposit(C.OWNER, '1000000'); await M.withdraw(C.OWNER, '500000');
@@ -57,7 +57,8 @@ test('every event the UI reads has exactly the field names of the .sol event', a
   await M.revokeAgent(C.OWNER, Core.toChecksum(extra));
   for (const e of await M.getEvents(C.OWNER)) seen[e.name] = e;
   void S; void run;
-  const used = Object.keys(defs).filter(k => k !== 'PayeeTransferred'); // transferName is not used by any screen
+  // transferName is not used by any screen. The hash lock events (T1.15) are not shown by any screen yet, so the mock does not emit them until T3.25.
+  const used = Object.keys(defs).filter(k => !['PayeeTransferred', 'HashLockSet', 'HashLockUsed'].includes(k));
   assert.deepEqual(Object.keys(seen).sort(), used.sort(), 'the mock emitted the ten vault events and PayeeRegistered');
   for (const [name, e] of Object.entries(seen)) assert.deepEqual(Object.keys(e.args).sort(), defs[name], name);
 });

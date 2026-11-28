@@ -51,7 +51,7 @@
 
   function render(el) {
     el.innerHTML = '<h1>Red team</h1><p class="muted">Five attacks against your agent\'s rules. Each one is sent to the contract and should be blocked. A blocked attack moves no tUSD8. The agent pays a little gas for the transaction that records the refusal.</p>' +
-      '<div id="rt" class="stack"></div>';
+      '<div id="rt" class="stack rt-grid"></div>';
     var box = el.querySelector('#rt'), all = false, failedHtml = null;
 
     function paint() {

@@ -6,11 +6,11 @@
   function render(el) {
     var b = Api.backend, owner = Api.owner(), loadedFor = null, demo = b && b.info && b.info.demoShield, known = { names: {}, allow: [] }, history = null, ready = false;
     el.innerHTML = '<h1>Payee Shield</h1><p class="muted">Check an address before you pay it. The Shield compares it with the registry and your approved list, and looks for lookalike addresses. It only reads, nothing is sent.</p>' +
-      '<form id="sf" class="stack" novalidate><label class="field"><span>Pick a known payee</span><select id="pick"><option value="">Choose, or paste below</option></select></label>' +
+      '<div class="cols two"><div><form id="sf" class="stack" novalidate><label class="field"><span>Pick a known payee</span><select id="pick"><option value="">Choose, or paste below</option></select></label>' +
       '<label class="field"><span>Or paste an address</span><input id="saddr" autocomplete="off" spellcheck="false" placeholder="0x..." aria-describedby="serr"></label><div class="err" id="serr" role="alert"></div>' +
       '<button class="btn primary block" type="submit">Check this address</button></form>' +
       (demo ? '<div class="section"><h2>Try these</h2><div class="filters">' + [['safe', 'A registered payee'], ['lookalike', 'A lookalike address'], ['poison', 'A zero value sender'], ['unknown', 'An unknown address']].map(function (s) { return '<button class="btn" type="button" data-s="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div></div>' : '') +
-      '<div id="sres" class="section" aria-live="polite"></div>';
+      '</div><div id="sres" aria-live="polite"></div></div>';
     var f = el.querySelector('#sf'), res = el.querySelector('#sres'), err = el.querySelector('#serr'), pick = el.querySelector('#pick');
 
     function load() {

@@ -94,3 +94,7 @@ For a non-technical judge: "It is the check your bank does when it says the name
 2. Ask the organisers privately about the payout timeline and the camera rule.
 3. Find two outside testers (a friend, a shop owner, a classmate). One phone, ten minutes each.
 4. Rest. The build does not need him awake.
+
+
+## 27 Nov addition: market frame
+See docs/MARKET_FRAME.md (a16z Frontier, 17 Nov 2026). Lead the pitch with the delegation task (agent pays invoices safely), not with payments or quantum. Prepare the five customer questions. Add an audit export as a small build.

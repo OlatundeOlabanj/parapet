@@ -9,7 +9,7 @@ export const here = path.dirname(fileURLToPath(import.meta.url));
 export const webDir = path.resolve(here, '../..');
 const ethersFile = path.resolve(here, '../node_modules/ethers/dist/ethers.umd.min.js');
 const CDN = 'https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js';
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json' };
 
 export function serve() {
   return new Promise(resolve => {

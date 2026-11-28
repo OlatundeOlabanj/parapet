@@ -140,7 +140,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Tested.**
 - Frozen interface and parity: the browser ABI is compared with the two `.sol` files, every selector, event topic and indexed field (`web/tests/unit/abi.test.mjs`); the mock is compared with the enums, structs and events in the `.sol` files (`mock.test.mjs`).
-- Totals: **263** contract test functions (**261** in the Foundry 1.9.0 summary, which counts the three invariant functions as one; re-run on 25 Nov 2026, `contracts/TEST_INDEX.md`), **277** engine, agent and merchant tests and **95** SDK tests (the controller's run), **60** web unit tests, the document checks and **478** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
+- Totals: **263** contract test functions (**261** in the Foundry 1.9.0 summary, which counts the three invariant functions as one; re-run on 25 Nov 2026, `contracts/TEST_INDEX.md`), **277** engine, agent and merchant tests and **95** SDK tests (the controller's run), **68** web unit tests, the document checks and **494** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
 - Chain facts: log paging against a node that rejects ranges above 1,000 blocks (`unit/live.test.mjs`); a lint test fails if `WebSocket`, `ws://` or `eth_subscribe` appears in `web/` (`unit/lint.test.mjs`); owner transactions are legacy type 0 sent after a dry run (`unit/live.test.mjs`, "owner writes").
 - Shanghai: `foundry.toml` sets `evm_version = "shanghai"`; `node tools/check-opcodes.mjs contracts/out` (after `forge build`) looks for Cancun opcodes. Results so far are in `docs/SECURITY.md`.
 
@@ -565,7 +565,7 @@ Plain HTML, CSS and JavaScript in `web/`, no build step, works from a file or an
 | Proof (`web/proof.html`) | Public, no wallet: the red team results and the latest receipts straight from the chain |
 | Messages (`web/messages.html`) | All ten block sentences, checked word for word against the interface document |
 
-**Design.** "Ledger room": a quiet dense control room, dark by default with a true light counterpart; graphite surfaces and one amber accent used only for the coin, the current step, the focus ring and the single Approve button; Geist Sans and Geist Mono self hosted; rows not cards; mono for data; hairlines not shadows; no gradients, glow, blur, purple, emoji or count-up numbers, enforced by a lint test. One original character, the Sentry, appears only on real events. See `docs/DESIGN.md`. The app ends every page with "Made by TJS Code". (The Ledger room re-skin is queued as T3.20; the screens in `web/screens/` show the previous theme until it lands.)
+**Design.** "Ledger room": a quiet dense control room, dark by default with a true light counterpart; graphite surfaces and one amber accent used only for the coin, the current step, the focus ring and the single Approve button; Geist Sans and Geist Mono self hosted; rows not cards; mono for data; hairlines not shadows; no gradients, glow, blur, purple, emoji or count-up numbers, enforced by a lint test. One original character, the Sentry, appears only on real events. See `docs/DESIGN.md`. The app ends every page with "Made by TJS Code". The re-skin (T3.20) is built: tokens, Geist fonts, wall meter, ledger rows, a left rail and a full-width grid on desktop, checked at 360, 768, 1100, 1440 and 1920 px in both themes by `web/tests/browser/ledger.mjs`. Not tested on a real phone, Safari or Firefox.
 
 **Accessibility and layout checks, in every browser suite:** no sideways scroll at 360, 768 and 1100 px, every tap target at least 44 px, no console errors, light and dark, reduced motion shows the final pose, a visible focus ring. Contrast was measured on the design tokens (`web/tests/results/t3-1-contrast.txt`).
 
@@ -637,11 +637,11 @@ Every receipt in the engine, the proof feed and the web will carry the order or 
 Each command below was run from a clean copy. The numbers are what it printed; the web counts are the committed results and the contract, engine and SDK counts were re-run on 23 November 2026.
 
 ```bash
-# the owner app: unit tests (60 tests), the document checks, and the browser suites in a real Chromium (478 checks)
+# the owner app: unit tests (68 tests), the document checks, and the browser suites in a real Chromium (494 checks)
 cd web/tests && npm install
 npx playwright install chromium     # once, downloads a browser
-npm test                            # expect: # pass 60, # fail 0, then # fail 0 for the document checks
-npm run browser                     # expect: ALL 14 SUITES PASSED (478 checks)
+npm test                            # expect: # pass 68, # fail 0, then # fail 0 for the document checks
+npm run browser                     # expect: ALL 15 SUITES PASSED (494 checks)
 
 # engine, agent runner and merchant (251 tests)
 cd ../../engine && npm ci && npm test      # expect: ℹ pass 251, ℹ fail 0

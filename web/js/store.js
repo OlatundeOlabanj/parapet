@@ -67,7 +67,7 @@
     var b = api.backend, owner = api.owner();
     if (!owner) { Store.snap = { owner: null }; notify(); return Promise.resolve(Store.snap); }
     Store.loading = true; Store.error = null;
-    return Promise.all([b.balanceOf(owner), b.getAgents(owner), b.getEvents(owner), b.getPayeeNames(), b.approvalWindow ? b.approvalWindow() : Core.APPROVAL_WINDOW]).then(function (r) {
+    return Promise.all([b.balanceOf(owner), b.getAgents(owner), b.getEvents(owner), b.getPayeeNames(), b.approvalWindow ? b.approvalWindow() : Core.APPROVAL_WINDOW, b.hashLockOf ? b.hashLockOf(owner).catch(function () { return { supported: false, head: Core.ZERO32, remaining: 0, threshold: '0' }; }) : Promise.resolve({ supported: false, head: Core.ZERO32, remaining: 0, threshold: '0' })]).then(function (r) {
       Store.approvalWindow = r[4] || Core.APPROVAL_WINDOW;
       var balance = r[0], agents = r[1], events = r[2], names = r[3];
       var keys = {};
@@ -76,7 +76,7 @@
         var notes = {}; pairs.forEach(function (p) { if (p[1]) notes[p[0]] = p[1]; });
         var rows = buildRows(events, names, notes), agent = primaryAgent(agents, events);
         var pending = rows.filter(function (x) { return x.kind === 'Waiting'; });
-        Store.snap = { owner: owner, balance: balance, agents: agents, agent: agent, events: events, rows: rows, pending: pending, names: names, loadedAt: Date.now() };
+        Store.snap = { owner: owner, balance: balance, agents: agents, agent: agent, events: events, rows: rows, pending: pending, names: names, lock: r[5], loadedAt: Date.now() };
         Store.loading = false;
         if (root.App && root.App.setBadge) root.App.setBadge('queue', pending.length || 0);
         notify();
@@ -166,18 +166,37 @@
   Store.approve = function (row) {
     if (root.UI.needWallet()) return Promise.resolve(false);
     var snap = Store.snap, a = snap.agent, after = BigInt(snap.balance) - BigInt(row.amount), spent = BigInt(a.spentToday), spentAfter = spent + BigInt(row.amount);
+    var needCode = Core.lockNeeds(snap.lock, row.amount);
     return root.UI.confirmSheet({
-      title: 'Approve this payment?',
+      title: needCode ? 'Approve this payment with a code?' : 'Approve this payment?',
       lines: ['You are about to send ' + money(row.amount) + ' to ' + whoOf(row) + '.',
         'Your vault balance goes from ' + money(snap.balance) + ' to ' + (after < 0n ? 'less than zero, so the contract will refuse it' : money(after.toString())) + '.',
-        'It counts toward today\'s budget: ' + Core.formatAmount(spent.toString()) + ' of ' + money(a.rules.dailyBudget) + ' becomes ' + Core.formatAmount(spentAfter.toString()) + '. This cannot be undone.'],
-      confirm: 'Approve and send', cancel: 'Not now'
+        'It counts toward today\'s budget: ' + Core.formatAmount(spent.toString()) + ' of ' + money(a.rules.dailyBudget) + ' becomes ' + Core.formatAmount(spentAfter.toString()) + '. This cannot be undone.'].concat(needCode ? ['This amount is at or above your lock amount of ' + money(snap.lock.threshold) + ', so the next step asks for one of your one time codes.'] : []),
+      confirm: needCode ? 'Continue' : 'Approve and send', cancel: 'Not now'
     }).then(function (yes) {
       if (!yes) return false;
-      return root.Api.backend.approvePayment(root.Api.owner(), row.receiptId).then(function () {
+      var send = needCode ? Store.askCode('Enter your code to approve', function (code) { return root.Api.backend.approvePaymentWithCode(root.Api.owner(), row.receiptId, code); })
+        : root.Api.backend.approvePayment(root.Api.owner(), row.receiptId);
+      return send.then(function (res) { if (res === false) return false; return res; }).then(function (res) {
+        if (res === false) return false;
         root.UI.toast('Approved. ' + money(row.amount) + ' sent to ' + whoOf(row) + '.');
         return Store.load().then(function () { Store.setSentry('approved', 'You approved a payment of ' + money(row.amount) + '.'); return true; });
       }).catch(function (e) { root.UI.toast(Store.explainError(e), 7000); return Store.load().then(function () { return false; }); });
+    });
+  };
+
+  /* Asks for the next hash lock code, checks it against the lock in this browser, then runs send(code). Resolves false when the person backs out. */
+  Store.askCode = function (title, send) {
+    var snap = Store.snap, l = snap.lock, info = root.Api.backend.info, UI = root.UI;
+    return UI.codeSheet({
+      title: title,
+      lines: ['Your hash lock has ' + l.remaining + (l.remaining === 1 ? ' code' : ' codes') + ' left. Each code works once and the file is read only in this browser.'],
+      confirm: 'Use this code', cancel: 'Not now'
+    }).then(function (text) {
+      if (text === null) return false;
+      var pick = Core.lockPickCode(text, l, info.chainId, info.vault, root.Api.owner());
+      if (pick.error) { UI.toast(pick.error, 7000); return false; }
+      return send(pick.code);
     });
   };
 

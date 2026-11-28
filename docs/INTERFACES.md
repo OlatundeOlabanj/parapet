@@ -595,6 +595,17 @@ Consequences, all binding:
 
 - T2.23(a) is in `main`: `sdk/src/net.js` sets IPv4 first and turns off address auto selection from code (same effect as `NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection"`). Importing the SDK applies it; the engine start, `probe-chain.mjs` and `integration/src/main.mjs` call it too. A connect timeout that survives the retries carries the plain hint. The owner no longer needs the NODE_OPTIONS line. Tested with a fake timeout; not yet run against the real RPC from the owner's machine.
 
+### 1.20 Hash lock screen built (26 Nov 2026, controller)
+
+- Web: the Rules page has a Hash lock card (create with an amount and 10, 50 or 100 codes; the secret is made in the browser, the codes file downloads BEFORE the lock is sent, nothing secret goes on the network, a test checks it). The Queue and Withdraw ask for a code when the amount is at or above the lock amount. Turning the lock off needs the next code. A vault without `hashLockOf` (the one deployed on 25 Nov) shows "Not on this vault" and nothing else changes.
+- `Core.lockStep`, `lockChain`, `lockPickCode` match the contract and SDK vector. Not tested: the live path against a real chain with the lock (no such vault exists until the second deploy).
+- Still open for the web: the Quantum safety panel (T3.25), a red team page entry for the stolen owner key (T2.23b needs the engine part first).
+
+### 1.24 Ledger room re-skin built (28 Nov 2026, controller)
+
+- `web/css` rewritten to docs/DESIGN.md: graphite tokens with one amber accent, self hosted Geist (`web/fonts`), wall meter, ledger rows, checkpoint line, left navigation rail and a full width multi column layout on desktop (cap about 1680 px), single column with bottom tabs on phones.
+- No behaviour, element id or API change. New tests: `design-lint.test.mjs`, contrast for every token pair in both themes, `browser/ledger.mjs` (5 widths, both themes). Not tested on a real phone, Safari or Firefox.
+
 ### 1.18.1 Hash lock reworked after an independent review (27 Nov 2026, supersedes the rules in 1.8 and 1.18 where they differ)
 
 A fresh reviewer (a separate agent that had not seen the design reasoning, read only, no compiler) read PR 58 on 27 Nov and reported a critical bypass and a high severity drain. The controller checked each finding against the code before acting. The contract, tests, SDK and ABIs were reworked on branch `t1-15-hash-lock`. **The reworked version has not had a second independent review. Slither has not been run.**

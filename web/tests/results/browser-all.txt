@@ -1,7 +1,3 @@
-
-> browser
-> node browser/all.mjs
-
 PASS sentry   46 checks, ALL PASSED
 PASS shell    50 checks, ALL PASSED (50 checks)
 PASS home     49 checks, ALL PASSED (49 checks)
@@ -16,4 +12,5 @@ PASS proof    35 checks, ALL PASSED (35 checks)
 PASS tour     37 checks, ALL PASSED (37 checks)
 PASS shield   18 checks, ALL PASSED (18 checks)
 PASS hosted   35 checks, ALL PASSED (35 checks)
-ALL 14 SUITES PASSED (478 checks)
+PASS lock     16 checks, ALL PASSED (16 checks)
+ALL 15 SUITES PASSED (494 checks)

@@ -9,8 +9,9 @@ Test network and test tokens only. Nothing here has had an external audit.
 | # | Do this | What you should see | Time |
 |---|---|---|---|
 | 1 | Open the **proof page** (`web/proof.html`, hosted at https://parapet-payee-check.netlify.app/proof.html?mode=live) | Real vault receipts and blocked attempts read straight from chain 44005, each with an explorer link. No wallet needed. | 1 min |
-| 2 | `bash integration/judge-rerun.sh` (Node 22, no key, sends nothing) | `RESULT: MATCH 13 of 13 rows, 60 transactions read`. It re-reads every transaction of our live run and checks the vault events against what the report says (for example `PaymentBlocked(ExceedsDailyBudget)`). Our own run of it is saved in `integration/last-judge-rerun.txt`. | 1 min |
-| 3 | `bash contracts/script/verify-bytecode.sh` | The deployed vault and registry bytecode match a clean build of this repository. | 2 min |
+| 2 | `bash integration/judge-rerun.sh` (Node 22, no key, sends nothing) | `RESULT: MATCH 13 of 13 rows, 60 transactions read`. It re-reads every transaction of our live run on the current vault (hash lock, `integration/last-live-run-v2.md`) and checks the vault events against what the report says (for example `PaymentBlocked(ExceedsDailyBudget)`). The first vault's run is still checkable with `--file integration/last-live-run.md`. | 1 min |
+| 2b | Read `integration/last-lock-run-v2.md` and open its transactions on the explorer | Four attacks with the owner key and no right code are **mined as Reverted** (`HashLockRequired`, `BadHashCode`), a replayed code fails, and the owner's own code works. 12 PASS, 0 FAIL. | 2 min |
+| 3 | `bash contracts/script/verify-bytecode.sh` | The deployed vault and registry bytecode match a clean build of this repository. The vault (`0xa7e10A06D1a333BA7437712833595Fb4aeBfC288`) and `PayeeKeys` are also source verified on the explorer. | 2 min |
 | 4 | Open the **owner app** (`web/index.html`) and the guided tour (`web/tour.html`) | Plain words, no jargon: why a payment was blocked, what the owner can do. The Rules, Queue and Shield screens. Mock data is labelled "Demo data". | 3 min |
 | 5 | Run the tests: `cd contracts && forge test`, `cd engine && npm ci && npm test`, `cd sdk && npm ci && npm test`, `cd web/tests && npm ci && npm test` | Counts are in `README.md`. The contract suite includes fuzz and invariant tests. | 3 min |
 
@@ -18,8 +19,8 @@ Test network and test tokens only. Nothing here has had an external audit.
 
 - **It blocks on chain.** The vault asks the registry at the moment of payment. A name that is close but not equal ("Acme Data Limited", a Cyrillic "А" for "A") is not the registered name, so it does not pay, and the app says why in plain words.
 - **Payee Shield** flags lookalike addresses (same first and last digits), zero-value "poison" transfers and unknown addresses before an owner allows them.
-- **Hash lock** (built, in review): large approvals and withdrawals need a one-time code from a hash chain, so someone holding only the owner's wallet key cannot approve them.
-- **Post-quantum payee identity** (built on a mock chain, not deployed): a payee can sign "this name pays to this address" with ML-DSA-65 and commit the key hash on chain. Our engine checks the signature off chain. See `docs/PQ_PAYEE_IDENTITY.md`.
+- **Hash lock** (deployed on the current vault, tested live): while it is on, every withdrawal, adding or loosening an agent, allowing a payee and any approval at or above the threshold need a one-time code from a hash chain, so someone holding only the owner's wallet key cannot do them. The last code is reserved for renewing, and the lock never switches itself off. It had two independent AI reviews (no high or medium finding left); it has not had a human audit.
+- **Post-quantum payee identity** (`PayeeKeys` deployed on the testnet with a 120 second change delay for demos, 48 hours is the production default; signatures are checked off chain by our engine): a payee can sign "this name pays to this address" with ML-DSA-65 and commit the key hash on chain. Our engine checks the signature off chain. See `docs/PQ_PAYEE_IDENTITY.md`.
 - **Exactly once.** Idempotency keys, one nonce manager and restart recovery in the engine, tested with injected failures.
 - **Gasless approval path** (`payBySig`) and a 24 hour approval window with the allowlist and the registry re-checked at approval time.
 
@@ -29,8 +30,8 @@ Test network and test tokens only. Nothing here has had an external audit.
 2. The chain has no post-quantum signature verifier today (QDay plans native ML-DSA-65 accounts for Q2 2027). Parapet does **not** make the chain, the vault or the owner's keys quantum safe. The hash lock and the payee statements are narrower, stated protections. Their scope is written in `docs/SECURITY.md` and `docs/PQ_PAYEE_IDENTITY.md`.
 3. The vault pays only addresses the owner allowed, and checks the name hash with the registry. If the owner allows a wrong address, the vault cannot know.
 4. The registry is first come, first served. We do not verify real-world identity of a name. Parapet is a check against a list, not a legal identity check, and claims no regulatory compliance.
-5. Amounts below the hash lock threshold are not covered by it.
-6. A stolen owner key can do everything the owner can, except what the hash lock gates.
+5. Approvals below the hash lock threshold are not gated, and agents keep paying under the rules the owner set before the lock. A code seen on the network before it is mined can be used once by whoever sees it first.
+6. A stolen owner key can do everything the owner can, except what the hash lock gates. Someone with only the key could also put their own lock on an unlocked owner (an annoyance, not a theft).
 7. The relayer for gasless payments is simulated in the app. Live mode hides it.
 
 ## Where things are

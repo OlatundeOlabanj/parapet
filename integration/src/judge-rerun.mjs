@@ -12,7 +12,7 @@ import { VAULT_ABI, BLOCK_REASON } from '../../sdk/src/abi.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_RPC = 'https://rpc-test.qday.info';
-export const DEFAULT_FILE = resolve(HERE, '../last-live-run.md');
+export const DEFAULT_FILE = resolve(HERE, '../last-live-run-v2.md');
 export const CHAIN_ID = 44005n;
 
 // What the run report says each case produced on chain. "blocked" lists reasons that must each appear in a

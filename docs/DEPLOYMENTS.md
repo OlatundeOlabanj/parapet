@@ -11,7 +11,7 @@ QDay Aevum Testnet, chain id 44005. Test tokens only. Explorer: https://explorer
 | Contract | Address | Deploy block | Deploy transaction | Full hash |
 |---|---|---|---|---|
 | PayeeRegistry | [`0xF756983908E96f4EcAb19DB22338290FaFCE83bF`](https://explorer-test.qday.info/address/0xF756983908E96f4EcAb19DB22338290FaFCE83bF) | 4107944 | [0xae65ddde...ab1dca](https://explorer-test.qday.info/tx/0xae65ddde1b5ffbcee4d2474b66d6482bd4751fca43c7b9facf11e2c634ab1dca) | `0xae65ddde1b5ffbcee4d2474b66d6482bd4751fca43c7b9facf11e2c634ab1dca` |
-| AllowanceVault | [`0x2123A93083f6c7bb351296d0aBa33A18caEFC3BE`](https://explorer-test.qday.info/address/0x2123A93083f6c7bb351296d0aBa33A18caEFC3BE) | 4107944 | [0x8210a7f6...b5ea60](https://explorer-test.qday.info/tx/0x8210a7f605b951d9aa04276bae538e6f5978374fee077130052b5c4d78b5ea60) | `0x8210a7f605b951d9aa04276bae538e6f5978374fee077130052b5c4d78b5ea60` |
+| AllowanceVault v1 (first vault, no hash lock, kept as proof history) | [`0x2123A93083f6c7bb351296d0aBa33A18caEFC3BE`](https://explorer-test.qday.info/address/0x2123A93083f6c7bb351296d0aBa33A18caEFC3BE) | 4107944 | [0x8210a7f6...b5ea60](https://explorer-test.qday.info/tx/0x8210a7f605b951d9aa04276bae538e6f5978374fee077130052b5c4d78b5ea60) | `0x8210a7f605b951d9aa04276bae538e6f5978374fee077130052b5c4d78b5ea60` |
 
 Token the vault holds: tUSD8 [`0x456569838f1d43009A91ebA4263147Afd7233483`](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483), organiser token, not ours. It is a legacy (zos style) proxy: the implementation slot `0x7050c9e0...f8c3` held `0xd6be708f41b07b2f4a7b48889b8e16626e317597` when read on 25 Nov 2026, so the organisers can change its logic, and it may be able to blacklist or pause (not confirmed).
 
@@ -73,6 +73,9 @@ Chain 44005, legacy transactions, shanghai build, `make -C contracts check-opcod
 - AllowanceVault v2 (hash lock): `0xa7e10A06D1a333BA7437712833595Fb4aeBfC288`, tx `0x9bdad81fa2e8a2b11a2b31eba0478156f16f733f07754bce92c13c8a2e379ad3`, block 4369287, 2,731,951 gas
 - PayeeKeys: `0xEF1229470eb3E859733228cdC058Fc7BCDeDfE35`, tx `0x2328913a01808f8ce81a4f050cbd5b2ff1f5bb9a079c12bf41a6e8babca529d2`, block 4369288, 497,460 gas, **CHANGE_DELAY 120 seconds (testnet demo value; production default 48 hours)**
 - Total paid 0.003229411 tQDAY at 1 gwei.
-- Source verification, the live lock test, the attack corpus and the judge re-run on v2 are still to do. The first vault stays in place as proof history.
+- **Source verified** on the explorer (both contracts, `Pass - Verified`, 29 Nov 2026).
+- **Live integration run on v2: 12 PASS, 0 FAIL** (`integration/last-live-run-v2.md`); `integration/judge-rerun.sh` prints `MATCH 13 of 13 rows, 60 transactions`.
+- **Live hash lock test on v2: 12 PASS, 0 FAIL** (`integration/last-lock-run-v2.md`): four attacks mined as Reverted, a replayed code refused.
+- v2 is now the vault of record in `config/addresses.json` and the proof page. The attack corpus on v2 is still to do. The first vault stays as proof history (`AllowanceVaultV1`).
 
 Made by TJS Code

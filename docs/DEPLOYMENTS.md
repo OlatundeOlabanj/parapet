@@ -54,6 +54,10 @@ QDay's guide says this does not work yet; with the Blockscout verifier it does. 
 
 tUSD8 `0x456569838f1d43009A91ebA4263147Afd7233483` is a legacy OpenZeppelin (zos slots, solc 0.6.12) transparent proxy. Read with `cast storage` on the `org.zeppelinos.proxy.*` slots: implementation `0xd6be708f41b07b2f4a7b48889b8e16626e317597`, admin `0x6032e6e660d5c05846b7f305f8a186fa59c6fb88`. The EIP-1967 slots are empty, which is expected for this proxy generation. The token is QDay's, not ours. Its admin can upgrade it, so this is listed in `JUDGE.md` honest limits.
 
+## Groq model gate, live check (29 Nov 2026, run by the owner)
+
+`cd agent && node live-check.mjs` with model `openai/gpt-oss-120b`: clean invoice, pay; invoice with an injected memo, refuse ("malicious instruction in memo"); invoice over the limit, refuse. All three answers came from the model (`LIVE OK`). The model only says pay or refuse; the vault still enforces payee, caps and budget.
+
 Made by TJS Code
 
 ## Smoke test (22 Nov 2026, run by the owner)

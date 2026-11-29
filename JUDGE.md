@@ -33,6 +33,7 @@ Test network and test tokens only. Nothing here has had an external audit.
 5. Approvals below the hash lock threshold are not gated, and agents keep paying under the rules the owner set before the lock. A code seen on the network before it is mined can be used once by whoever sees it first.
 6. A stolen owner key can do everything the owner can, except what the hash lock gates. Someone with only the key could also put their own lock on an unlocked owner (an annoyance, not a theft).
 7. The relayer for gasless payments is simulated in the app. Live mode hides it.
+8. The token the vault pays in, tUSD8, is run by QDay and is an admin-upgradeable proxy (admin `0x6032e6e660d5c05846b7f305f8a186fa59c6fb88`, implementation `0xd6be708f41b07b2f4a7b48889b8e16626e317597`, read from chain on 29 Nov 2026). Whoever holds that admin key can change the token's code. The vault trusts the token it was deployed with.
 
 ## Where things are
 `contracts/` vault, registry, tests · `engine/` payment engine and HTTP API · `sdk/` JavaScript SDK · `agent/` and `merchant/` demo parties · `web/` owner app, proof page, tour · `integration/` live run and judge re-run · `docs/` interfaces, security, deployments, demo script · `docs/COMPARISON.md` how it differs from similar entries.

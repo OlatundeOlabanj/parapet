@@ -50,6 +50,10 @@ QDay's guide says this does not work yet; with the Blockscout verifier it does. 
 - Owner attempt, 25 Nov 2026, with `forge verify-contract ... --verifier blockscout --verifier-url https://explorer-test.qday.info/api/ --compiler-version 0.8.26`: **`Pass - Verified` for both PayeeRegistry and AllowanceVault** (the vault with `--constructor-args $(cast abi-encode "constructor(address,address)" $TOKEN_ADDRESS $REGISTRY)`). The bytecode match script stays as the backup proof.
 - Fallback if it fails: `contracts/verify/standard-input.json` (made by `contracts/script/make-standard-input.py`, compiles to the same bytecode as `forge build`) can be uploaded in the explorer's Standard JSON form.
 
+## tUSD8 proxy check (29 Nov 2026, run by the owner)
+
+tUSD8 `0x456569838f1d43009A91ebA4263147Afd7233483` is a legacy OpenZeppelin (zos slots, solc 0.6.12) transparent proxy. Read with `cast storage` on the `org.zeppelinos.proxy.*` slots: implementation `0xd6be708f41b07b2f4a7b48889b8e16626e317597`, admin `0x6032e6e660d5c05846b7f305f8a186fa59c6fb88`. The EIP-1967 slots are empty, which is expected for this proxy generation. The token is QDay's, not ours. Its admin can upgrade it, so this is listed in `JUDGE.md` honest limits.
+
 Made by TJS Code
 
 ## Smoke test (22 Nov 2026, run by the owner)

@@ -280,3 +280,53 @@ code{font-size:13px}
 .disp{font-family:"Unbounded","Geist",system-ui,sans-serif;font-weight:600;letter-spacing:-.01em}
 .accent-serif{font-family:"Instrument Serif",Georgia,"Times New Roman",serif;font-style:italic;font-weight:400;letter-spacing:0}
 .meter-label{font-family:"Unbounded","Geist",system-ui,sans-serif;font-weight:500;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--t2)}
+
+/* ---- Check before you pay (home hero) and Try an attack (DESIGN.md section 3b). No gradients, glow or shadows. ---- */
+.cop,.atk{margin-bottom:20px}
+.cop-title{font-size:clamp(20px,3.2vw,34px);line-height:1.15;margin:6px 0 16px;color:var(--t)}
+.cop-title .accent-serif{color:var(--t2);font-size:1.15em;white-space:nowrap}
+.cop-form{display:grid;gap:12px;grid-template-columns:1fr}
+.cop-form .btn{min-height:48px}
+@media (min-width:900px){.cop-form{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;align-items:end}}
+.cop .filters{margin:12px 0 4px}
+.cp{position:relative;height:2px;background:var(--line);margin:14px 0;overflow:hidden;border-radius:1px}
+.cp i{position:absolute;left:0;top:0;height:2px;width:0;background:var(--accent)}
+.cp.run i{animation:sweep .65s cubic-bezier(.2,.7,.2,1) 1 forwards}
+@keyframes sweep{from{width:0}to{width:100%}}
+.cop-out:empty{display:none}
+.verdict{font-size:clamp(28px,6vw,56px);line-height:1.05;margin:4px 0 10px;text-transform:uppercase}
+.verdict.ok{color:var(--ok)}.verdict.stop{color:var(--stop)}.verdict.wait{color:var(--accent)}
+.cop-cap{font-size:15px;color:var(--t);margin:10px 0}
+.cop-more{margin:8px 0}
+.cop-more summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--t2)}
+.cop-more .card{border:0;padding:8px 0}
+@media (min-width:1100px){.cop-out{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 32px}.cop-out>.verdict,.cop-out>#cop-msg,.cop-out>#cop-cap{grid-column:1}.cop-out>.stacked{grid-column:2;grid-row:1 / span 3}.cop-out>.cop-more,.cop-out>p.small{grid-column:1 / -1}}
+
+.atk-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
+.atk-btns{margin:8px 0}
+.atk-btns .btn{min-height:44px}
+.stage{position:relative;height:64px;margin:6px 0 10px;border-bottom:1px solid var(--line);overflow:hidden}
+.atk.compact .stage{height:48px}
+.stage .pline{position:absolute;left:0;top:50%;height:2px;width:0;background:var(--t2);opacity:0}
+.stage .wallbar{position:absolute;right:18%;top:8px;bottom:0;width:6px;background:var(--t);opacity:.85}
+.stage .parts b{position:absolute;right:18%;top:50%;width:4px;height:4px;background:var(--stop);opacity:0;border-radius:50%}
+.stage .seal{position:absolute;right:calc(18% + 20px);top:50%;transform:translateY(-50%) rotate(-6deg) scale(1.3);padding:4px 10px;border:2px solid var(--stop);color:var(--stop);border-radius:6px;font-family:"Geist Mono",ui-monospace,monospace;font-size:12px;font-weight:600;letter-spacing:.06em;opacity:0}
+.stage.go .pline{animation:shoot .52s cubic-bezier(.5,0,.9,.5) 1 forwards}
+@keyframes shoot{0%{width:0;opacity:1}100%{width:82%;opacity:1}}
+.stage.hit .pline{opacity:0;width:82%}
+.stage.hit .parts b{animation:burst .5s ease-out 1 forwards}
+@keyframes burst{0%{opacity:1;transform:rotate(var(--a)) translateX(0)}100%{opacity:0;transform:rotate(var(--a)) translateX(22px)}}
+.stage.sealed .seal{opacity:1;transform:translateY(-50%) rotate(-6deg) scale(1);transition:transform .16s cubic-bezier(.2,.7,.2,1),opacity .16s}
+.atk-out{min-height:20px}
+
+/* ---- micro interactions ---- */
+.copy-btn{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin:-10px 0 -10px 2px;border:0;background:none;color:var(--t3);cursor:pointer;border-radius:6px;vertical-align:middle}
+.copy-btn:hover{color:var(--t);background:var(--s3)}
+.ico-sm{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6}
+.skel{display:block;height:14px;margin:8px 0;border-radius:2px;background:var(--s3)}
+.skel.w60{width:60%}.skel.w40{width:40%}.skel.tall{height:40px}
+@keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
+.skel{animation:pulse 1.2s ease-in-out infinite}
+.btn,.chip,.rail-link,.tabs a,.card.row{transition:background-color .12s,border-color .12s,color .12s}
+.bar>i.f{animation:notch .24s cubic-bezier(.2,.7,.2,1) 1 backwards;animation-delay:calc(var(--i,0) * 18ms)}
+@keyframes notch{from{transform:scaleY(.2);opacity:0}to{transform:scaleY(1);opacity:1}}

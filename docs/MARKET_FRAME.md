@@ -27,3 +27,9 @@ Source: Christian Crowley, "Enterprises need more than payments to put agents to
 1. **Audit export**: download receipts and blocked attempts as CSV and JSON from the owner app and from `/api/proof`, "return a record to its existing audit tools". (Task for Builder 2 or 3.)
 2. **Revocation proof**: show in the proof page the time an agent was revoked and the first blocked attempt after it (events already exist).
 3. **One-sentence pitch to use first**: "Parapet lets a company hand an AI agent the job of paying invoices without handing it the company's money: the agent can only pay registered names, within limits, and anything big waits for a human."
+
+## QDay article, 23 Nov 2026: "Agent Payments Protocol (AP2) Compared With x402, MPP, ACP" (owner shared the PDF)
+
+The article's frame is four jobs, not competing protocols: (1) is this a legitimate agent (Visa Trusted Agent Protocol, Mastercard Agent Pay), (2) did the user authorize this (AP2 mandates, Verifiable Intent), (3) how does checkout work (ACP, UCP), (4) how does the money move (x402, MPP, card tokens). It says these are layers to combine, and AP2's own site lists accountability as unsettled ("if an agent's purchase goes wrong, who is responsible?").
+
+Use for the pitch (the article is public QDay writing, so it is safe to echo): none of the four jobs answers "is this the payee the user meant, and is the amount inside the owner's limits, at the moment the money moves?" That is Parapet. One line: **AP2 records consent, x402 moves the money, Parapet checks the payee and caps the amount at settlement, on chain.** Our merchant flow already uses the HTTP 402 pattern (C01: 402, pay, receipt, data), so Parapet sits under an x402 style payment rather than competing with it. Do not claim AP2, x402 or MPP support: we have not built or tested either.

@@ -273,7 +273,7 @@
     };
     B.notifyConfig = function () { return call(engine, '/api/notify/config'); };
     B.notifySubscribe = function (sub) { return post(engine, '/api/notify/subscribe', sub); };
-    B.notifyUnsubscribe = function () { return call(engine, '/api/notify/subscribe', { method: 'DELETE' }); };
+    B.notifyUnsubscribe = function (endpoint) { return call(engine, '/api/notify/subscribe', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ endpoint: endpoint }) }); };
     B.notifyTest = function () { return post(engine, '/api/notify/test', {}); };
     B.catalog = function () { return call(cfg.merchantUrl, '/api/catalog'); };
     B.startRun = function (r) { return post(engine, '/api/agent/runs', { owner: r.owner, merchantUrl: r.merchantUrl || cfg.merchantUrl, resource: r.resource, hostile: !!r.hostile }); };

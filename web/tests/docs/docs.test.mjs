@@ -124,3 +124,8 @@ test('the README hosted demo row and web/HOSTING.md are honest about what was an
   const h = read('web/HOSTING.md');
   assert.ok(/no build step, no server code, no environment variable and no secret/.test(h) && /I have not deployed this to Netlify or GitHub Pages/.test(h) && /Read only/.test(h) && /&owner=0xOWNER/.test(h));
 });
+
+test('the README ends with the line Made by TJS Code', () => {
+  const lines = readme.split('\n').map(l => l.trimEnd()).filter(Boolean);
+  assert.equal(lines.at(-1), 'Made by TJS Code');
+});

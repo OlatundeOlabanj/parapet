@@ -43,6 +43,7 @@ This document is long on purpose. It is the technical record of the project and 
 | Wallet connect | Tested with a fake wallet that records every call. No real wallet app tried. | `web/tests/results/t3-4-connect.txt` |
 | Log reader (explorer first, RPC fallback) | Built. Tested against a fake explorer: 1,250+ events in 2 explorer calls, the newest blocks filled over RPC, fallback when the explorer is down, empty, broken or off. The real explorer's response shape and CORS are **assumed, not verified**. | `web/tests/results/t3-17-explorer.txt` |
 | Proof page | Built. Tested against a fake node. It is now configured with the deployed addresses but has not been opened against them yet. | `web/tests/results/t3-13-proof.txt` |
+| Notifications (`web/`, screen "Notifications") | Built: web app manifest, a service worker that shows a push and opens the right screen on a tap, a Notifications screen (what you will be told, which channels the engine has on, turn on or off on this device, a test), and a dot on the Queue tab while something needs approval. Tested with stubs that count every permission request and registration, and against a fake engine in the notifier's real API shape (`engine/API.md`). **No real push has been delivered**: nothing here ran on a real push service, a real phone or an iPhone. Permission is asked only after a tap, never on load (a test visits 13 pages and counts zero requests). The hosted demo is Simulated. The icon is the current logo as a placeholder until the T3.19 colour work. | `web/tests/results/t3-21-notifications.txt` |
 | Guided tour | Built: `web/tour.html`, six steps, no wallet, ends with the feedback questions. The feedback link is empty until the owner sets `feedbackUrl` in `web/config.js`. | `web/tests/results/t3-14-tour.txt` |
 | Payee Shield (`web/`, screen "Shield") | Built. The pure logic (flags lookalike, zero_value_poison, unknown, registry_match, verdict safe, caution or block) is tested with fixtures. Live mode asks the engine's Shield (T2.19, **not on main yet**, so its answer shape is assumed) and falls back to the in-page check, which says transfer history was **not checked**. The zero value transfer history shown on the mock is demo data. | `web/tests/results/t3-18-shield.txt` |
 | Gasless payments (relayer) | **Simulated.** A toggle on the mock Home screen shows a labelled "Simulated" relayer step. Nothing gasless runs on the chain, and live mode hides the toggle. | `web/tests/results/t3-3-home.txt` |
@@ -125,6 +126,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 - Design rules and the character: `docs/DESIGN.md`. Screenshots at 360 and 1100 px, light and dark, in `web/screens/` (for example `home-blocked-360-dark.png`, `payee-lookalike-360-light.png`, `redteam-360-dark.png`, `queue-sheet-360-light.png`).
 - In every browser suite: no sideways scroll at 360, 768 and 1100 px, every tap target at least 44 px, no console errors, light and dark, reduced motion shows the final pose, a visible focus ring.
 - Contrast measured on the real tokens (`web/tests/results/t3-1-contrast.txt`): body text 15.10:1, secondary text 6.86:1, Paid word 4.81:1, Blocked word 4.61:1, text on amber 9.92:1 in the light theme. The amber focus ring alone is 1.52:1 on stone, so it carries a 1 px ink outer edge (15.10:1).
+- Every HTML page ends with the line `Made by TJS Code` at 12 px, no link, no logo, and so does this README (`web/tests/unit/lint.test.mjs`). The brief asks for the colour token `--text-3`, which belongs to the palette that is on hold, so it uses the existing `--muted` for now.
 - Every confirmation says the effect in tUSD8 before the button. No emoji, one icon set, no gradients (lint test `unit/lint.test.mjs`).
 
 **Simulated.** Every screen runs on "Demo data" until live mode is pointed at the deployed contracts, and says so at the top. Live mode has only been shown against a fake node.
@@ -137,7 +139,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Tested.**
 - Frozen interface and parity: the browser ABI is compared with the two `.sol` files, every selector, event topic and indexed field (`web/tests/unit/abi.test.mjs`); the mock is compared with the enums, structs and events in the `.sol` files (`mock.test.mjs`).
-- Totals: **228** contract test functions (**226** in the Foundry 1.9.0 summary, which counts the three invariant functions as one; re-run on 25 Nov 2026, `contracts/TEST_INDEX.md`), **277** engine, agent and merchant tests (the controller's run), **60** web unit tests, the document checks and **478** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
+- Totals: **228** contract test functions (**226** in the Foundry 1.9.0 summary, which counts the three invariant functions as one; re-run on 25 Nov 2026, `contracts/TEST_INDEX.md`), **277** engine, agent and merchant tests (the controller's run), **66** web unit tests, the document checks and **510** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
 - Chain facts: log paging against a node that rejects ranges above 1,000 blocks (`unit/live.test.mjs`); a lint test fails if `WebSocket`, `ws://` or `eth_subscribe` appears in `web/` (`unit/lint.test.mjs`); owner transactions are legacy type 0 sent after a dry run (`unit/live.test.mjs`, "owner writes").
 - Shanghai: `foundry.toml` sets `evm_version = "shanghai"`; `node tools/check-opcodes.mjs contracts/out` (after `forge build`) looks for Cancun opcodes. Results so far are in `docs/SECURITY.md`.
 
@@ -634,11 +636,11 @@ Every receipt in the engine, the proof feed and the web will carry the order or 
 Each command below was run from a clean copy. The numbers are what it printed; the web counts are the committed results and the contract, engine and SDK counts were re-run on 23 November 2026.
 
 ```bash
-# the owner app: unit tests (60 tests), the document checks, and the browser suites in a real Chromium (478 checks)
+# the owner app: unit tests (66 tests), the document checks, and the browser suites in a real Chromium (510 checks)
 cd web/tests && npm install
 npx playwright install chromium     # once, downloads a browser
-npm test                            # expect: # pass 60, # fail 0, then # fail 0 for the document checks
-npm run browser                     # expect: ALL 14 SUITES PASSED (478 checks)
+npm test                            # expect: # pass 66, # fail 0, then # fail 0 for the document checks
+npm run browser                     # expect: ALL 15 SUITES PASSED (510 checks)
 
 # engine, agent runner and merchant (251 tests)
 cd ../../engine && npm ci && npm test      # expect: ℹ pass 251, ℹ fail 0

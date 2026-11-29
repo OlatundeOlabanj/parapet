@@ -41,14 +41,15 @@
     }
     function disable() { N.disable(b).then(function () { subscribed = false; UI.toast('Notifications are off for this device.'); paint(); }).catch(function (e) { UI.toast('Could not turn them off: ' + ((e && e.message) || 'unknown error'), 7000); }); }
     function local(res) {
-      return N.local('Parapet test', 'A payment of 0.25 tUSD8 to Acme Data Ltd is waiting for your approval.', 'approval_needed').then(function (r) { res.innerHTML = r.shown ? UI.status('wait', 'Simulated') + ' A notification was shown by this page. Nothing was sent by the engine.' : '<span class="err">No notification was shown: permission is ' + UI.esc(r.permission) + '.</span>'; });
+      return N.local('Parapet test', 'A payment of 0.25 tUSD8 to Acme Data Ltd is waiting for your approval.', 'queue').then(function (r) { res.innerHTML = r.shown ? UI.status('wait', 'Simulated') + ' A notification was shown by this page. Nothing was sent by the engine.' : '<span class="err">No notification was shown: permission is ' + UI.esc(r.permission) + '.</span>'; });
     }
     function test() {
       var res = box.querySelector('#nres'); res.textContent = 'Sending...';
       if (!cfg || cfg.simulated || cfgErr) return local(res).catch(function (e) { res.innerHTML = '<span class="err">' + UI.esc((e && e.message) || 'The test failed.') + '</span>'; });
       b.notifyTest().then(function (r) {
-        var m = r && (r.results || r.channels) || {}, keys = Object.keys(m);
-        res.innerHTML = keys.length ? keys.map(function (k) { var ok = m[k] === true || m[k] === 'ok' || m[k] === 'sent'; return '<div>' + UI.status(ok ? 'ok' : 'idle', ok ? 'Sent' : 'Not sent') + ' ' + UI.esc(k) + '</div>'; }).join('') : 'The engine answered, but no channel is on.';
+        var names = function (x) { return Array.isArray(x) ? x.map(function (i) { return typeof i === 'string' ? [i, ''] : [i.channel || i.name || '?', i.reason || i.error || '']; }) : Object.keys(x || {}).map(function (k) { return [k, typeof x[k] === 'string' ? x[k] : '']; }); };
+        var sent = names(r && r.sent), failed = names(r && r.failed);
+        res.innerHTML = sent.length || failed.length ? sent.map(function (s) { return '<div>' + UI.status('ok', 'Sent') + ' ' + UI.esc(s[0]) + '</div>'; }).concat(failed.map(function (f) { return '<div>' + UI.status('stop', 'Not sent') + ' ' + UI.esc(f[0]) + (f[1] ? ', ' + UI.esc(f[1]) : '') + '</div>'; })).join('') : 'The engine answered, but no channel is on.';
       }, function (e) { res.innerHTML = '<span class="err">The test could not run: ' + UI.esc((e && e.message) || 'no answer') + '</span>'; });
     }
     paint();

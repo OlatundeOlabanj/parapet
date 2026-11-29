@@ -72,3 +72,12 @@ What each one has that we do not, and what we have that they do not. Private fil
 4. An evidence/ folder with machine-readable results (Brake) plus the large attack corpus (Clerk).
 5. One payment per invoice reference regardless of amount (Leash). We have idempotency keys; check whether an invoice-reference guard is worth adding on the second vault.
 6. Optional: per-payee daily cap (PaySure); ERC-8004 identity link (Leash, Clerk, Brake).
+
+## Signatory (found 29 Nov 2026, Discord #hackathon-chat; Invoice Payments track)
+Repo github.com/a252937166/signatory (1 commit, MIT). BUIDL dorahacks.io/buidl/52124 (page not fetchable by us). Live demo signatory.axiqo.xyz/app.
+- What: business payment account whose spending key is ML-DSA-65, verified ON CHAIN (eth-act/ml-dsa-fv verifier, unmodified), via ERC-1271 on tUSD8. One PQ signature approves a Merkle root of bills; each line settles later. Pins to the starter-kit Checkout. ECDSA "brake" key can only stop. "100x amount test": original passes simulation, contract rejects higher charge.
+- Claims: 40 contract tests, 6 fork tests, 22 TS tests, 19 recorded txs, gas ~3.71M per ML-DSA check, ~24M for a 96-line run.
+- Their stated limits: only spending authority is PQ; verifier is third party; explorer verification not working for them; no audit.
+- Where we differ: they prove WHO SIGNED a batch (authority); they do not check WHO IS BEING PAID (no payee registry, no name-to-address match, no per-agent caps/expiry, no hash lock). Different track (Invoice Payments vs Confirmation of Payee).
+- Where they beat us: real on-chain post-quantum verification (our ML-DSA check is off chain in the engine) and a polished guided demo. QDay's theme is post-quantum, so this is the sharpest threat.
+- Our answer: keep the CoP frame; show that approving a bill does not prove the address is the supplier (payee check closes that gap); consider on-chain ML-DSA verification of PayeeKeys statements using the same verifier (spike, gas permitting).

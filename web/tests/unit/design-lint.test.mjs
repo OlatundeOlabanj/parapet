@@ -66,3 +66,13 @@ test('no page loads a script or style from a host other than the pinned ethers C
     for (const u of urls) assert.ok(/^https:\/\/cdn\.jsdelivr\.net\/npm\/ethers@6\.13\.4\//.test(u), f + ' ' + u);
   }
 });
+
+test('Unbounded and Instrument Serif are self hosted, subset, licensed, and used only for their roles', () => {
+  assert.ok(/font-family:"Unbounded";src:url\(\.\.\/fonts\/display-latin\.woff2\)/.test(css));
+  assert.ok(/font-family:"Instrument Serif";src:url\(\.\.\/fonts\/serif-latin\.woff2\)/.test(css) && /serif-italic-latin\.woff2/.test(css));
+  for (const f of ['display-latin.woff2', 'serif-latin.woff2', 'serif-italic-latin.woff2', 'OFL-Unbounded.txt', 'OFL-InstrumentSerif.txt']) assert.ok(fs.existsSync(path.join(web, 'fonts', f)), f);
+  assert.ok(fs.statSync(path.join(web, 'fonts/display-latin.woff2')).size < 90000, 'display font is the Latin subset');
+  // Unbounded may be named only in the display rules, never on data classes.
+  const uses = [...appCss.matchAll(/([^{}]+)\{[^}]*font-family:"Unbounded"/g)].map(m => m[1].trim().replace(/\s+/g, ' '));
+  for (const sel of uses) assert.ok(!/\.(num|mono|addr|nm|addrnm|code)\b/.test(sel), 'Unbounded on a data selector: ' + sel);
+});

@@ -32,7 +32,7 @@
 
     function paint(snap) {
       if (Store.error) { box.innerHTML = '<p class="err">' + UI.esc(Store.error) + '</p>'; return; }
-      if (!snap) { box.innerHTML = '<p class="muted">Loading...</p>'; return; }
+      if (!snap) { box.innerHTML = UI.skeleton('Loading'); return; }
       if (!snap.owner) { box.innerHTML = '<p>Connect your wallet to see receipts.</p><a class="btn primary" href="#/connect">Connect wallet</a>'; return; }
       var counts = {}; snap.rows.forEach(function (r) { counts[r.kind] = (counts[r.kind] || 0) + 1; });
       var rows = snap.rows.filter(function (r) { return filter === 'all' || r.kind === filter; });

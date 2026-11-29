@@ -35,5 +35,8 @@ Test network and test tokens only. Nothing here has had an external audit.
 7. The relayer for gasless payments is simulated in the app. Live mode hides it.
 8. The token the vault pays in, tUSD8, is run by QDay and is an admin-upgradeable proxy (admin `0x6032e6e660d5c05846b7f305f8a186fa59c6fb88`, implementation `0xd6be708f41b07b2f4a7b48889b8e16626e317597`, read from chain on 29 Nov 2026). Whoever holds that admin key can change the token's code. The vault trusts the token it was deployed with.
 
+## Post-quantum, plainly
+The site has a page for it (`quantum.html`): the chain has no post-quantum verifier today; Parapet does not make the chain, vault or keys quantum safe; payees can publish an ML-DSA-65 identity statement that our engine checks off chain, shown as one word after a Match. A live attested example is not recorded yet.
+
 ## Where things are
 `contracts/` vault, registry, tests · `engine/` payment engine and HTTP API · `sdk/` JavaScript SDK · `agent/` and `merchant/` demo parties · `web/` owner app, proof page, tour · `integration/` live run and judge re-run · `docs/` interfaces, security, deployments, demo script · `docs/COMPARISON.md` how it differs from similar entries.

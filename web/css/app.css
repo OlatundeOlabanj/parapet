@@ -25,6 +25,7 @@ small,.small{font-size:13px}
 .top{border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:10;padding-top:env(safe-area-inset-top,0px)}
 .top-in{width:100%;margin:0 auto;padding:6px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:56px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px;letter-spacing:-.01em;text-decoration:none;min-height:44px}
+.brand span{font-family:"Unbounded","Geist",system-ui,sans-serif;font-weight:600;font-size:14px;letter-spacing:.02em}
 .logo{width:34px;height:34px;color:var(--t)}
 .top-tools{display:flex;align-items:center;gap:8px}
 .pill{display:inline-flex;align-items:center;min-height:28px;padding:2px 12px;border:1px solid var(--line2);border-radius:999px;font-size:12px;font-weight:500;color:var(--t2)}
@@ -268,8 +269,90 @@ code{font-size:13px}
   #p>#s-verify{grid-column:span 7;order:2}
   #p>#s-prog{order:3}
   #p>#s-att{order:4}
-  #p>#s-rec{grid-column:span 8;order:5}
-  #p>#s-how{grid-column:span 4;order:6}
+  #p>#s-lock{order:5}
+  #p>#s-rec{grid-column:span 8;order:6}
+  #p>#s-how{grid-column:span 4;order:7}
   #att{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;align-items:start}
   #att>*{margin-top:0}
 }
+
+/* type roles (docs/DESIGN.md section 3): Unbounded for the wordmark, big headlines, verdict words and the wall meter label only;
+   Instrument Serif italic for one short accent phrase per page; Geist for words; Geist Mono for every number, address and hash. */
+.disp{font-family:"Unbounded","Geist",system-ui,sans-serif;font-weight:600;letter-spacing:-.01em}
+.accent-serif{font-family:"Instrument Serif",Georgia,"Times New Roman",serif;font-style:italic;font-weight:400;letter-spacing:0}
+.meter-label{font-family:"Unbounded","Geist",system-ui,sans-serif;font-weight:500;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--t2)}
+
+/* ---- Check before you pay (home hero) and Try an attack (DESIGN.md section 3b). No gradients, glow or shadows. ---- */
+.cop,.atk{margin-bottom:20px}
+.cop-title{font-size:clamp(20px,3.2vw,34px);line-height:1.15;margin:6px 0 16px;color:var(--t)}
+.cop-title .accent-serif{color:var(--t2);font-size:1.15em;white-space:nowrap}
+.cop-form{display:grid;gap:12px;grid-template-columns:1fr}
+.cop-form .btn{min-height:48px}
+@media (min-width:900px){.cop-form{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;align-items:end}}
+.cop .filters{margin:12px 0 4px}
+.cp{position:relative;height:2px;background:var(--line);margin:14px 0;overflow:hidden;border-radius:1px}
+.cp i{position:absolute;left:0;top:0;height:2px;width:0;background:var(--accent)}
+.cp.run i{animation:sweep .65s cubic-bezier(.2,.7,.2,1) 1 forwards}
+@keyframes sweep{from{width:0}to{width:100%}}
+.cop-out:empty{display:none}
+.verdict{font-size:clamp(28px,6vw,56px);line-height:1.05;margin:4px 0 10px;text-transform:uppercase}
+.verdict.ok{color:var(--ok)}.verdict.stop{color:var(--stop)}.verdict.wait{color:var(--accent)}
+.cop-cap{font-size:15px;color:var(--t);margin:10px 0}
+.cop-more{margin:8px 0}
+.cop-more summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--t2)}
+.cop-more .card{border:0;padding:8px 0}
+@media (min-width:1100px){.cop-out{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 32px}.cop-out>.verdict,.cop-out>#cop-msg,.cop-out>#cop-cap{grid-column:1}.cop-out>.stacked{grid-column:2;grid-row:1 / span 3}.cop-out>.cop-more,.cop-out>p.small{grid-column:1 / -1}}
+
+.atk-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
+.atk-btns{margin:8px 0}
+.atk-btns .btn{min-height:44px}
+.stage{position:relative;height:64px;margin:6px 0 10px;border-bottom:1px solid var(--line);overflow:hidden}
+.atk.compact .stage{height:48px}
+.stage .pline{position:absolute;left:0;top:50%;height:2px;width:0;background:var(--t2);opacity:0}
+.stage .wallbar{position:absolute;right:18%;top:8px;bottom:0;width:6px;background:var(--t);opacity:.85}
+.stage .parts b{position:absolute;right:18%;top:50%;width:4px;height:4px;background:var(--stop);opacity:0;border-radius:50%}
+.stage .seal{position:absolute;right:calc(18% + 20px);top:50%;transform:translateY(-50%) rotate(-6deg) scale(1.3);padding:4px 10px;border:2px solid var(--stop);color:var(--stop);border-radius:6px;font-family:"Geist Mono",ui-monospace,monospace;font-size:12px;font-weight:600;letter-spacing:.06em;opacity:0}
+.stage.go .pline{animation:shoot .52s cubic-bezier(.5,0,.9,.5) 1 forwards}
+@keyframes shoot{0%{width:0;opacity:1}100%{width:82%;opacity:1}}
+.stage.hit .pline{opacity:0;width:82%}
+.stage.hit .parts b{animation:burst .5s ease-out 1 forwards}
+@keyframes burst{0%{opacity:1;transform:rotate(var(--a)) translateX(0)}100%{opacity:0;transform:rotate(var(--a)) translateX(22px)}}
+.stage.sealed .seal{opacity:1;transform:translateY(-50%) rotate(-6deg) scale(1);transition:transform .16s cubic-bezier(.2,.7,.2,1),opacity .16s}
+.atk-out{min-height:20px}
+
+/* ---- micro interactions ---- */
+.copy-btn{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin:-10px 0 -10px 2px;border:0;background:none;color:var(--t3);cursor:pointer;border-radius:6px;vertical-align:middle}
+.copy-btn:hover{color:var(--t);background:var(--s3)}
+.ico-sm{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6}
+.skel{display:block;height:14px;margin:8px 0;border-radius:2px;background:var(--s3)}
+.skel.w60{width:60%}.skel.w40{width:40%}.skel.tall{height:40px}
+@keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
+.skel{animation:pulse 1.2s ease-in-out infinite}
+.btn,.chip,.rail-link,.tabs a,.card.row{transition:background-color .12s,border-color .12s,color .12s}
+.bar>i.f{animation:notch .24s cubic-bezier(.2,.7,.2,1) 1 backwards;animation-delay:calc(var(--i,0) * 18ms)}
+@keyframes notch{from{transform:scaleY(.2);opacity:0}to{transform:scaleY(1);opacity:1}}
+
+/* anchors and focus never hide under the sticky header */
+html{scroll-padding-top:72px}
+.page h1,.page h2,.page section{scroll-margin-top:72px}
+.lock-grid{display:grid;gap:12px;grid-template-columns:1fr}
+@media (min-width:900px){.lock-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.lock-sum{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline;margin:8px 0 12px}
+.lock-sum .num{font-size:15px}
+
+/* post-quantum page */
+.lead{font-size:16px;color:var(--t2);max-width:72ch}
+.lead .accent-serif{font-size:1.3em;color:var(--t)}
+.page>section{margin-top:20px}
+.q-three{grid-template-columns:1fr}
+@media (min-width:1100px){.q-three{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.q-row{display:grid;gap:4px;padding:12px 0;border-bottom:1px solid var(--line)}
+@media (min-width:900px){.q-row{grid-template-columns:minmax(0,1.2fr) 200px minmax(0,2fr);gap:20px;align-items:start}}
+.q-t{font-weight:500}
+.atk-head .btn{min-width:160px}
+.pq{margin:10px 0;padding:10px 0;border-top:1px solid var(--line)}
+.pq p{margin:4px 0}
+.foot a{display:inline-flex;align-items:center;min-height:44px;color:var(--t2)}
+.cpi{position:relative;display:inline-block;width:11px;height:11px;border:1.5px solid currentColor;border-radius:2px;margin:3px 0 0 3px}
+.cpi:before{content:"";position:absolute;left:-5px;top:-5px;width:11px;height:11px;border:1.5px solid currentColor;border-radius:2px;border-right-color:transparent;border-bottom-color:transparent}
+.plain{list-style:none;margin:8px 0;padding:0}.plain li{padding:6px 0}.lock-grid>.card{margin-top:0}

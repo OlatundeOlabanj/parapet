@@ -27,7 +27,7 @@
 
     function paint(snap) {
       if (Store.error) { box.innerHTML = '<p class="err">' + UI.esc(Store.error) + '</p>'; return; }
-      if (!snap) { box.innerHTML = '<p class="muted">Loading...</p>'; return; }
+      if (!snap) { box.innerHTML = UI.skeleton('Loading'); return; }
       if (!snap.owner) { box.innerHTML = '<p>Connect your wallet to see payments waiting for you.</p><a class="btn primary" href="#/connect">Connect wallet</a>'; return; }
       var a = snap.agent, revoked = !!(a && a.revoked), html = '';
       if (snap.pending.length) {

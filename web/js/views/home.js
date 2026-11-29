@@ -30,7 +30,7 @@
   /* The wall meter: 20 merlon notches, each worth 5 percent of the daily budget (DESIGN.md section 1). */
   function wallMeter(pct) {
     var filled = Math.min(20, Math.ceil(Math.min(100, pct) / 5)), out = '';
-    for (var i = 0; i < 20; i++) out += '<i' + (i < filled ? ' class="f"' : '') + '></i>';
+    for (var i = 0; i < 20; i++) out += '<i' + (i < filled ? ' class="f"' : '') + ' style="--i:' + i + '"></i>';
     return out;
   }
 
@@ -68,7 +68,7 @@
 
   function render(el) {
     el.innerHTML = '<h1 class="sr">Home</h1><p class="tagline">Confirmation of Payee for stablecoin payments: check who you are paying before the money moves, then cap how much.</p>' +
-      '<div class="cols two">' +
+      '<div id="cop"></div><div id="atk"></div><div class="cols two">' +
       '<section aria-label="Status" class="panel"><div class="hero" id="hero"></div><div id="status" class="stack"></div></section>' +
       '<section aria-label="Activity"><div id="runbox"></div><div class="section" id="recent"></div></section></div>';
     var chaosMode = null, scenarios = [];
@@ -86,7 +86,7 @@
     function paintStatus(snap) {
       var box = el.querySelector('#status');
       if (Store.error) { box.innerHTML = '<p class="err">' + UI.esc(Store.error) + '</p><button class="btn" type="button" id="retry">Try again</button>'; box.querySelector('#retry').onclick = function () { Store.load(); }; return; }
-      if (!snap) { box.innerHTML = '<p class="muted">Loading your vault...</p>'; return; }
+      if (!snap) { box.innerHTML = UI.skeleton('Loading'); return; }
       if (!snap.owner) { box.innerHTML = '<h1>Connect your wallet</h1><p>Parapet reads your vault from the chain. Connect the wallet that owns it.</p><a class="btn primary" href="#/connect">Connect wallet</a>'; return; }
       var a = snap.agent, s = Store.agentStatus(a), spent = a ? BigInt(a.spentToday) : 0n, daily = a ? BigInt(a.rules.dailyBudget) : 0n;
       var pct = daily > 0n ? Number(spent * 100n / daily) : 0;
@@ -156,9 +156,11 @@
     }
     function paintAll() { paintHero(); paintStatus(Store.snap); paintRecent(Store.snap); paintRun(); maybeCatalog(); }
     var unsub = Store.subscribe(paintAll);
+    var stopCop = root.CheckHero ? root.CheckHero.mount(el.querySelector('#cop')) : null;
+    var stopAtk = root.AttackStrip ? root.AttackStrip.mount(el.querySelector('#atk'), { compact: true }) : null;
     paintAll();
     Store.load();
-    return function () { unsub(); };
+    return function () { unsub(); if (stopCop) stopCop(); if (stopAtk) stopAtk(); };
   }
 
   root.App.register('home', { title: 'Home', render: render });

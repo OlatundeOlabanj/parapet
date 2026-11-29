@@ -25,3 +25,6 @@
 }
 @font-face{font-family:"Geist";src:url(../fonts/sans.woff2) format("woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:"Geist Mono";src:url(../fonts/mono.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Unbounded";src:url(../fonts/display-latin.woff2) format("woff2");font-weight:200 900;font-display:swap}
+@font-face{font-family:"Instrument Serif";src:url(../fonts/serif-latin.woff2) format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Instrument Serif";src:url(../fonts/serif-italic-latin.woff2) format("woff2");font-weight:400;font-style:italic;font-display:swap}

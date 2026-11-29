@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Post-quantum, Parapet</title>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/sentry.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<a class="skip" href="#view">Skip to content</a>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="index.html" aria-label="Parapet, open the app">
+      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><g fill="currentColor"><path fill-rule="evenodd" d="M16 50 V30 Q16 10 32 10 Q48 10 48 30 V50 Z M22 24 H42 a5 5 0 0 1 0 10 H22 a5 5 0 0 1 0 -10 Z"/><path d="M4 52 H14 V46 H24 V52 H40 V46 H50 V52 H60 V62 H4 Z"/></g><circle cx="36" cy="29" r="3.6" fill="var(--amber)"/></svg>
+      <span>Parapet</span>
+    </a>
+    <div class="top-tools"><a class="chip" href="index.html">Open the app</a></div>
+  </div>
+</header>
+<main id="view" class="page" tabindex="-1">
+  <h1 class="disp">What is and is not post-quantum here</h1>
+  <p class="lead"><span class="accent-serif">Said plainly.</span> Quantum computers are the reason this chain is called QDay. Here is exactly what Parapet does about them, and what it does not.</p>
+
+  <section class="card" aria-labelledby="q-chain">
+    <h2 id="q-chain">The chain</h2>
+    <p>The QDay Aevum testnet has no post-quantum signature verifier today. QDay plans native ML-DSA-65 accounts in Q2 2027. Until then every transaction on this chain, ours included, is signed with an ordinary elliptic curve key.</p>
+  </section>
+
+  <section class="card" aria-labelledby="q-not">
+    <h2 id="q-not">What Parapet does not do</h2>
+    <p><strong>Parapet does not make the chain, the vault, the owner's keys, the agent's keys or the token quantum safe.</strong> It has had no external audit, and it is a testnet project with test tokens.</p>
+  </section>
+
+  <section aria-labelledby="q-do">
+    <h2 id="q-do">What Parapet adds</h2>
+    <div class="lock-grid q-three">
+      <article class="card">
+        <h3>A payee identity statement</h3>
+        <p class="small">A payee can publish the hash of an ML-DSA-65 public key for their registered name in the <span class="num">PayeeKeys</span> contract (on the testnet at <span class="num addr">0xEF1229470eb3E859733228cdC058Fc7BCDeDfE35</span>). The payee then signs a statement: this name pays to this address, from this time until that time. The payer's engine checks the signature <strong>off chain</strong>. The chain does not verify ML-DSA.</p>
+        <p class="small">A change to a committed key waits for a delay: 120 seconds on this testnet so it can be shown, 48 hours as the production default. It only protects payees who opted in, and only payers who run the engine. A live attested example is not recorded yet.</p>
+      </article>
+      <article class="card">
+        <h3>What the payee check shows</h3>
+        <p class="small">After a Match, the check can add one word about the payee's post-quantum identity:</p>
+        <ul class="plain small">
+          <li><strong>Attested</strong>: a valid statement for this name and address, against the committed key.</li>
+          <li><strong>Warning</strong>: a key is committed but no valid statement fits this address, or a key change is waiting. Take care.</li>
+          <li><strong>None</strong>: the payee has not committed a key. Nothing is claimed.</li>
+          <li><strong>Unknown</strong>: the engine could not read the chain.</li>
+        </ul>
+        <p class="small">It never changes the verdict. Only the vault blocks a payment.</p>
+      </article>
+      <article class="card">
+        <h3>The hash lock</h3>
+        <p class="small">An optional one time code lock. While it is on, withdrawals and rule changes need the next code. Codes come from a chain of hashes, so the check does not rely on a signature. But the transaction that carries the code is still signed with the owner's normal key, so we do not call this post-quantum security. It is a narrower, stated protection. A code seen on the network before it is mined can be used once by whoever sees it first.</p>
+        <p class="small"><a href="proof.html?mode=live">See the recorded lock test</a>.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="q-toggle">
+    <div class="atk-head"><h2 id="q-toggle">If a quantum computer breaks the owner's keys</h2>
+      <button class="btn" type="button" id="q-sw" aria-pressed="false">Show what changes</button></div>
+    <p class="small muted" id="q-state">Today: ordinary keys. Press the button to see each part if keys could be forged.</p>
+    <ul class="list" id="q-rows"></ul>
+    <p class="small muted">Nothing on this page is a promise of quantum safety. The tests behind each row are in the repository: docs/SECURITY.md and docs/PQ_PAYEE_IDENTITY.md.</p>
+  </section>
+</main>
+<footer class="foot"><p>Test network and test tokens only.</p><p>Made by TJS Code</p></footer>
+<script src="js/ui.js"></script>
+<script src="js/quantum.js"></script>
+</body>
+</html>

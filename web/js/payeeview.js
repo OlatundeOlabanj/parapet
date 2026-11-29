@@ -14,8 +14,21 @@
     }).join(', ');
   }
 
+  /* The pq field (INTERFACES.md 1.23): one plain sentence after a Match. It never changes the verdict. */
+  var PQ = {
+    attested: ['ok', 'Post-quantum identity: attested', 'The payee signed a statement for this name and address with an ML-DSA-65 key whose hash is committed on chain. Our engine checked it off chain. The chain itself does not verify it.'],
+    warning: ['stop', 'Post-quantum identity: warning', 'A key is committed for this name, but no valid statement fits this address, or a key change is waiting. Take care and confirm with the payee another way.'],
+    none: ['idle', 'Post-quantum identity: none', 'This payee has not committed a post-quantum key. Nothing is claimed about it.'],
+    unknown: ['idle', 'Post-quantum identity: unknown', 'The engine could not read the key record from the chain.']
+  };
+  function pqHtml(r) {
+    var p = r && r.pq, w = p && PQ[p.level]; if (!w) return '';
+    return '<div class="pq" id="pq" data-level="' + UI.esc(p.level) + '"><div>' + UI.status(w[0], w[1]) + '</div><p class="small">' + UI.esc(w[2]) + (r.demoPq ? ' <span class="pill">Demo</span>' : '') + '</p>' +
+      (p.level === 'attested' && p.notAfter ? '<p class="small muted">Statement valid until ' + UI.esc(Core.formatTime(p.notAfter)) + '.</p>' : '') + '<p class="small"><a href="quantum.html">What is and is not post-quantum here</a></p></div>';
+  }
+
   function resultHtml(r, typed) {
-    var w = WORDS[r.verdict] || WORDS.none, html = '<div class="card enter" id="out"><div class="hero-word" style="justify-content:flex-start">' + UI.status(w[0], w[1]) + '</div><p>' + UI.esc(r.message) + '</p>';
+    var w = WORDS[r.verdict] || WORDS.none, html = '<div class="card enter" id="out"><div class="hero-word" style="justify-content:flex-start">' + UI.status(w[0], w[1]) + '</div><p>' + UI.esc(r.message) + '</p>' + pqHtml(r);
     if (r.lookalike) html += '<p><span class="pill">Mixed alphabets</span> <span class="small">A name that mixes alphabets can look the same on screen and still be a different name.</span></p>';
     var reg = r.registered;
     if (reg && reg.displayName !== typed) {
@@ -33,5 +46,5 @@
     return html + '</div>';
   }
 
-  root.PayeeView = { html: resultHtml };
+  root.PayeeView = { html: resultHtml, pq: pqHtml };
 })(window);

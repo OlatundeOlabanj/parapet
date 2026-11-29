@@ -58,7 +58,7 @@
     function paint() {
       var rt = Store.redteam, attacks = rt.attacks;
       if (failedHtml) { box.innerHTML = failedHtml; return; }
-      if (!attacks) { box.innerHTML = '<p class="muted">Loading...</p>'; return; }
+      if (!attacks) { box.innerHTML = UI.skeleton('Loading'); return; }
       if (!root.Api.owner()) { box.innerHTML = '<p>Connect your wallet to run the attacks against your agent.</p><a class="btn primary" href="#/connect">Connect wallet</a>'; return; }
       var done = attacks.filter(function (a) { return rt.results[a.id]; }).length, pass = attacks.filter(function (a) { return rt.results[a.id] && rt.results[a.id].passed; }).length;
       var busy = Object.keys(rt.running).some(function (k) { return rt.running[k]; });

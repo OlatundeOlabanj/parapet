@@ -86,7 +86,7 @@
     function paintStatus(snap) {
       var box = el.querySelector('#status');
       if (Store.error) { box.innerHTML = '<p class="err">' + UI.esc(Store.error) + '</p><button class="btn" type="button" id="retry">Try again</button>'; box.querySelector('#retry').onclick = function () { Store.load(); }; return; }
-      if (!snap) { box.innerHTML = '<p class="muted">Loading your vault...</p>'; return; }
+      if (!snap) { box.innerHTML = UI.skeleton('Loading'); return; }
       if (!snap.owner) { box.innerHTML = '<h1>Connect your wallet</h1><p>Parapet reads your vault from the chain. Connect the wallet that owns it.</p><a class="btn primary" href="#/connect">Connect wallet</a>'; return; }
       var a = snap.agent, s = Store.agentStatus(a), spent = a ? BigInt(a.spentToday) : 0n, daily = a ? BigInt(a.rules.dailyBudget) : 0n;
       var pct = daily > 0n ? Number(spent * 100n / daily) : 0;

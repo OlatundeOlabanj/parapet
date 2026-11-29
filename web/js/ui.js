@@ -112,7 +112,47 @@
     return false;
   }
 
-  var api = { needWallet: needWallet, icon: icon, esc: esc, toast: toast, confirmSheet: confirmSheet, codeSheet: codeSheet, status: status, ICON_PATHS: ICON_PATHS };
+  /* Loading placeholder: grey bars with a polite label for screen readers. */
+  function skeleton(label) {
+    return '<div class="skel-box" role="status" aria-label="' + esc(label || 'Loading') + '"><i class="skel tall"></i><i class="skel w60"></i><i class="skel w40"></i></div>';
+  }
+
+  /* Copy button after every full address or hash. No text inside the button, so nothing that reads textContent changes.
+     Truncated forms (with ...) are skipped, because the full value is not on the page. */
+  var COPY_ICON = '<span class="cpi" aria-hidden="true"></span>'; /* drawn in CSS, so no svg is added next to the Sentry */
+  function copyText(t) {
+    if (root.navigator && root.navigator.clipboard && root.navigator.clipboard.writeText) return root.navigator.clipboard.writeText(t);
+    return new Promise(function (ok, no) {
+      try { var a = document.createElement('textarea'); a.value = t; a.setAttribute('readonly', ''); a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select(); var r = document.execCommand('copy'); document.body.removeChild(a); r ? ok() : no(new Error('copy')); } catch (e) { no(e); }
+    });
+  }
+  function enhanceCopy(scope) {
+    var spans = (scope || document).querySelectorAll ? (scope || document).querySelectorAll('.addr:not([data-cp])') : [];
+    Array.prototype.forEach.call(spans, function (sp) {
+      sp.setAttribute('data-cp', '1');
+      var v = (sp.textContent || '').trim();
+      if (!/^0x[0-9a-fA-F]{40}$|^0x[0-9a-fA-F]{64}$/.test(v)) return;
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'copy-btn'; b.setAttribute('data-copy', v);
+      b.setAttribute('aria-label', 'Copy ' + (v.length === 42 ? 'address' : 'hash') + ' ' + v.slice(0, 8));
+      b.innerHTML = COPY_ICON;
+      var host = sp.closest ? sp.closest('a') : null;
+      (host || sp).insertAdjacentElement('afterend', b);
+    });
+  }
+  function installCopy() {
+    if (typeof document === 'undefined' || root.__copyInstalled) return; root.__copyInstalled = true;
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-copy]'); if (!b) return;
+      copyText(b.getAttribute('data-copy')).then(function () { toast('Copied'); }, function () { toast('Could not copy. Select the text and copy it.'); });
+    });
+    var pending = false;
+    new MutationObserver(function () { if (pending) return; pending = true; (root.requestAnimationFrame || setTimeout)(function () { pending = false; enhanceCopy(document); }); }).observe(document.documentElement, { childList: true, subtree: true });
+    enhanceCopy(document);
+  }
+  if (typeof document !== 'undefined') { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', installCopy); else installCopy(); }
+
+  var api = { skeleton: skeleton, enhanceCopy: enhanceCopy, needWallet: needWallet, icon: icon, esc: esc, toast: toast, confirmSheet: confirmSheet, codeSheet: codeSheet, status: status, ICON_PATHS: ICON_PATHS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.UI = api;
 })(typeof window !== 'undefined' ? window : globalThis);

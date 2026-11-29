@@ -42,4 +42,28 @@ for (const w of [360, 1100]) {
   check('red team: no console errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
+{ // pq word, copy buttons, quantum page
+  const { ctx, page, errors } = await newPage(browser, { width: 1440, scheme: 'dark' });
+  await page.goto(URL); await page.waitForSelector('#cop-chips button');
+  await page.click('#cop-chips button:has-text("A good payee")'); await page.waitForSelector('#cop-verdict');
+  check('pq word shows after a Match and never changes the verdict', (await page.textContent('#cop-out #pq')).includes('attested') && (await page.getAttribute('#cop-verdict', 'data-verdict')) === 'match');
+  await page.click('.cop-more summary'); await page.waitForSelector('.cop-out .copy-btn', { state: 'attached' });
+  const cp = await page.$$('.cop-out .copy-btn');
+  check('full addresses get a copy button with an accessible name, no text inside', cp.length > 0 && (await cp[0].getAttribute('aria-label')).match(/^Copy (address|hash) 0x/) && (await cp[0].textContent()) === '');
+  await ctx.grantPermissions?.(['clipboard-read', 'clipboard-write']).catch(() => {});
+  await cp[0].click(); await page.waitForSelector('.toast');
+  check('copy shows a toast', (await page.textContent('.toast')).length > 0);
+  await page.goto(base + 'quantum.html'); await page.waitForSelector('#q-rows li');
+  const q = async () => page.evaluate(() => ({ rows: document.querySelectorAll('#q-rows li').length, text: document.getElementById('q-rows').textContent, h1: document.querySelector('h1').textContent, ser: document.querySelectorAll('.accent-serif').length }));
+  let a = await q();
+  check('quantum page: title, one serif accent, four rows', a.h1 === 'What is and is not post-quantum here' && a.ser === 1 && a.rows === 4, a.rows + ' ' + a.ser);
+  await page.click('#q-sw'); const b = await q();
+  check('toggle changes the rows to what holds and what does not', b.text !== a.text && /Does not hold/.test(b.text) && /Holds, with limits/.test(b.text) && (await page.getAttribute('#q-sw', 'aria-pressed')) === 'true');
+  const txt = await page.textContent('main');
+  check('quantum page makes no claim of safety, audit or other standards', !/AP2|x402|MPP/.test(txt) && !/audited/i.test(txt.replace(/no external audit/i, '')) && (txt.match(/quantum[ -]safe\b/gi) || []).length === 1 && /does not make the chain, the vault, the owner's keys, the agent's keys or the token quantum safe/.test(txt) && /ML-DSA-65 accounts in Q2 2027/.test(txt));
+  const sw = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  check('quantum page: no sideways scroll at 1440', sw);
+  check('no console errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
 await browser.close(); srv.close(); done();

@@ -74,6 +74,7 @@
         var d = Core.diffMarks(reg.displayName, name);
         html += '<div class="stacked" id="cop-diff" aria-label="The two names, with the differing characters marked"><div class="small muted">Registered name</div><div class="nm">' + charsHtml(d.a) + '</div><div class="small muted">Name you typed</div><div class="nm">' + charsHtml(d.b) + '</div></div>';
       }
+      if (r.verdict === 'match' && root.PayeeView && root.PayeeView.pq) html += root.PayeeView.pq(r);
       html += '<p class="cop-cap num" id="cop-cap">' + UI.esc(capLine()) + '</p>' +
         '<details class="cop-more"><summary class="small">Show the details</summary>' + (root.PayeeView ? root.PayeeView.html(r, name) : '') + '</details>' +
         '<p class="small muted">Nothing was sent. This check only reads.</p>';

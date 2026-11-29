@@ -306,7 +306,10 @@
         else if (onChain === 'Mismatch') msg = 'This name is registered to a different address. Payment would be blocked.';
         else msg = 'No registered payee looks like this name.';
         if (mixed) msg += ' The name mixes alphabets, which is a common trick.';
-        return { verdict: verdict, nameHash: h, registered: reg, onChainStatus: onChain, lookalike: mixed, message: msg };
+        var out = { verdict: verdict, nameHash: h, registered: reg, onChainStatus: onChain, lookalike: mixed, message: msg };
+        /* Demo only: the engine adds pq after a Match when PayeeKeys is configured. Here Acme is shown as attested so the display can be seen. */
+        if (verdict === 'match') out.pq = { level: 'attested', status: 'demo', keyCommitted: true, locked: false, notAfter: now() + 86400 * 30 }, out.demoPq = true;
+        return out;
       });
     };
     B.setChaos = function (c) { return lat().then(function () { S.chaos = { enabled: !!c.enabled, mode: c.enabled ? c.mode : null }; return { enabled: S.chaos.enabled, mode: S.chaos.mode, simulated: true }; }); };

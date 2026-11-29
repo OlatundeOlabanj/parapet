@@ -19,6 +19,8 @@
     if (demo) return '<span class="num addr">' + UI.esc(hash) + '</span> <span class="small muted">(demo hash, no real page)</span>';
     return '<a href="' + UI.esc(Core.explorerTx(cfg.chain.explorer, hash)) + '" target="_blank" rel="noopener"><span class="num addr">' + UI.esc(hash) + '</span>' + UI.icon('external') + '</a>';
   }
+  /* The recorded lock run is real even when the rest of the page shows demo data, so its links always go to the explorer. */
+  function realLink(hash) { return '<a href="' + UI.esc(Core.explorerTx(cfg.chain.explorer, hash)) + '" target="_blank" rel="noopener"><span class="num addr">' + UI.esc(hash) + '</span>' + UI.icon('external') + '</a>'; }
   function addrLink(a) { return demo ? '<span class="num addr">' + UI.esc(a) + '</span>' : '<a href="' + UI.esc(Core.explorerAddr(cfg.chain.explorer, a)) + '" target="_blank" rel="noopener"><span class="num addr">' + UI.esc(a) + '</span>' + UI.icon('external') + '</a>'; }
   function who(a) { var n = S.names[String(a).toLowerCase()]; return (n ? UI.esc(n) + '<br>' : '') + '<span class="num addr">' + UI.esc(a) + '</span>'; }
 
@@ -58,7 +60,7 @@
       var ex = r.nodeSaid && r.nodeSaid !== 'no error' && r.nodeSaid !== r.mined ? r.nodeSaid : '';
       return '<li><div class="small">' + UI.status(tone, word) + ' ' + UI.esc(r.step.replace(/^\d+b?\.\s*/, '')) + '</div>' +
         (ex ? '<div class="small muted">Reason: <span class="num">' + UI.esc(ex) + '</span>. ' + UI.esc(Core.messageFor(ex) || '') + '</div>' : '') +
-        '<div class="small">' + (r.tx ? link(r.tx) : '') + '</div></li>';
+        '<div class="small">' + (r.tx ? realLink(r.tx) : '') + '</div></li>';
     }
     return '<div class="lock-sum"><span>' + UI.status('ok', LOCK.pass + ' of ' + (LOCK.pass + LOCK.fail) + ' steps passed') + '</span><span class="small muted">Recorded ' + UI.esc(Core.formatTime(Math.floor(Date.parse(LOCK.ranAt) / 1000))) + ' on the v2 vault. The owner key was used on purpose without the code, so each attack is a real mined transaction that reverted.</span></div>' +
       '<div class="lock-grid"><div class="card"><h3>Attacks without the code</h3><ul class="list">' + attacks.map(function (r) { return txRow(r, 'stop', 'Reverted'); }).join('') + '</ul></div>' +

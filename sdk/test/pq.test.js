@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { nameHash } from '../src/index.js';
-import { pqKeygen, pqKeyHash, statementDigest, signStatement, verifyStatement, PUBLIC_KEY_BYTES, SIGNATURE_BYTES } from '../src/pq.js';
+import { pqKeygen, pqKeyHash, statementDigest, signStatement, signStatementOnChain, verifyStatement, PUBLIC_KEY_BYTES, SIGNATURE_BYTES } from '../src/pq.js';
 
 const seed = '0x' + '07'.repeat(32);
 const key = pqKeygen(seed);
@@ -81,5 +81,16 @@ test('the signing context is part of the signature (a bare ML-DSA signature of t
   const sig = ml_dsa65.sign(bytes, sk); // no context
   const hex = '0x' + [...sig].map((x) => x.toString(16).padStart(2, '0')).join('');
   const r = verifyStatement({ statement: { ...base, scheme: 'ML-DSA-65', signature: hex }, publicKey: key.publicKey }, exp());
+  assert.equal(r.status, 'bad_signature');
+});
+
+test('signStatementOnChain signs the same digest with an EMPTY context: valid for the on chain verifier, not for the off chain check', async () => {
+  const { ml_dsa65 } = await import('@noble/post-quantum/ml-dsa.js');
+  const h = (x) => Uint8Array.from(x.slice(2).match(/../g).map((b) => parseInt(b, 16)));
+  const s = signStatementOnChain(base, key.secretKey);
+  assert.equal(s.digest, statementDigest(base));
+  assert.equal((s.signature.length - 2) / 2, SIGNATURE_BYTES);
+  assert.equal(ml_dsa65.verify(h(s.signature), h(s.digest), h(key.publicKey), { context: new Uint8Array(0) }), true);
+  const r = verifyStatement({ statement: { ...base, scheme: 'ML-DSA-65', signature: s.signature }, publicKey: key.publicKey }, exp());
   assert.equal(r.status, 'bad_signature');
 });

@@ -14,10 +14,10 @@ Flow of one run: `fetch_invoice`, `decide`, `payee_check`, `preview`, `send`, `w
 
 ## Language model key
 
-Only the environment variable `GROQ_API_KEY` is read. It is never logged, never written to a run record, and never put in an error message. Optional: `GROQ_MODEL` (default `llama-3.3-70b-versatile`, a guess that has not been run live).
+Only the environment variable `GROQ_API_KEY` is read. It is never logged, never written to a run record, and never put in an error message. Optional: `GROQ_MODEL` (default `openai/gpt-oss-120b`). One live check: `cd agent && node live-check.mjs` (prints decisions, never the key).
 
 Without a key, or if the call fails, the run uses a fixed rule (pay a clean invoice within the per-purchase limit) and the `decide` step says so.
 
 ## Not tested
 
-The real Groq call has never run: the build sandbox has no route to it. It is tested with a fake `fetch` for the request shape, the answer parsing and the fallback. Run one live run with a key before relying on the model step.
+The real Groq call has not run from the build sandbox (no network route). Run `node live-check.mjs` once with a key and record the result in docs/DEPLOYMENTS.md.

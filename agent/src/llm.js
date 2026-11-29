@@ -6,7 +6,7 @@
 // Without a key (or when the call fails) the runner uses a fixed rule instead and says so in the run steps.
 // The Groq call below could not be run from the build sandbox (no network route), so it is tested with a
 // fake fetch only. The model name is configurable and is a guess until an owner runs it live.
-export const DEFAULT_MODEL = 'llama-3.3-70b-versatile';
+export const DEFAULT_MODEL = 'openai/gpt-oss-120b'; // largest text model in the owner's Groq console on 29 Nov 2026
 const URL_CHAT = 'https://api.groq.com/openai/v1/chat/completions';
 
 const SYSTEM = [
@@ -56,7 +56,8 @@ export function createLlm({ env = process.env, fetch: fetchImpl = globalThis.fet
           body: JSON.stringify({
             model: modelName,
             temperature: 0,
-            max_tokens: 120,
+            max_tokens: 800, // room for the model's own reasoning before the short JSON answer
+            reasoning_effort: 'low',
             response_format: { type: 'json_object' },
             messages: [
               { role: 'system', content: SYSTEM },

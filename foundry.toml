@@ -17,6 +17,7 @@ remappings = [
 fs_permissions = [
   { access = "read-write", path = "./config" },
   { access = "read-write", path = "./contracts/deployments" },
+  { access = "read", path = "./contracts/test/fixtures" },
 ]
 
 [fuzz]

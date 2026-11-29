@@ -1,0 +1,106 @@
+{
+ "source": "integration/last-lock-run-v2.md",
+ "ranAt": "2026-11-29T00:03:11.354Z",
+ "chainId": 44005,
+ "vault": "0xa7e10A06D1a333BA7437712833595Fb4aeBfC288",
+ "pass": 12,
+ "fail": 0,
+ "rows": [
+  {
+   "step": "1. owner sets the lock (6 codes, threshold 1)",
+   "expected": "ok",
+   "nodeSaid": "no error",
+   "mined": "Success",
+   "result": "PASS",
+   "tx": "0x354b3a3b25eb4e65576a4769ec6aadbc08f0afcc5921154e7e10d7c3f2ac9a76"
+  },
+  {
+   "step": "1b. lock is on: head is the proof, 4 usable codes",
+   "expected": "head=c[5], remaining=4",
+   "nodeSaid": "remaining=4",
+   "mined": "read",
+   "result": "PASS",
+   "tx": null
+  },
+  {
+   "step": "2. ATTACK: withdraw 0.000001 with no code",
+   "expected": "HashLockRequired",
+   "nodeSaid": "HashLockRequired",
+   "mined": "Reverted",
+   "result": "PASS",
+   "tx": "0x42de972101dae8ff2bed04a21629edb2999b62697ed77ab1678e3abdd1cddf11"
+  },
+  {
+   "step": "3. ATTACK: add an agent with no code",
+   "expected": "HashLockRequired",
+   "nodeSaid": "HashLockRequired",
+   "mined": "Reverted",
+   "result": "PASS",
+   "tx": "0x8bfe6cc9a9304fa7b73cb0ea06c236cc655777d1b11dea805db3ef81524c9479"
+  },
+  {
+   "step": "4. ATTACK: withdraw with a made-up code",
+   "expected": "BadHashCode",
+   "nodeSaid": "BadHashCode",
+   "mined": "Reverted",
+   "result": "PASS",
+   "tx": "0xa4ddd6a5c8b4f5dddbbcd074e3729f1299ae7ca26b7fe1caefbfa9336ad3db98"
+  },
+  {
+   "step": "5. ATTACK: withdraw with the public proof c[5]",
+   "expected": "BadHashCode",
+   "nodeSaid": "BadHashCode",
+   "mined": "Reverted",
+   "result": "PASS",
+   "tx": "0x6f196f8f45ecd014d9f350d59c034d8ef9fe1c6cf785b2f479bc9da3af8b5f5b"
+  },
+  {
+   "step": "6. OWNER: withdraw 0.000001 with the next code c[4]",
+   "expected": "ok",
+   "nodeSaid": "no error",
+   "mined": "Success",
+   "result": "PASS",
+   "tx": "0xf5d378ab27d0794fc652145ff9f074114d9ace3a127592e7bac60053414ef05e"
+  },
+  {
+   "step": "7. REPLAY: the same code c[4] again",
+   "expected": "BadHashCode",
+   "nodeSaid": "BadHashCode",
+   "mined": "Reverted",
+   "result": "PASS",
+   "tx": "0xaf148f1028e8d65d89d35d04df52704442842c718c0e05838f0ae08140d105a4"
+  },
+  {
+   "step": "7b. one code was used: remaining 3",
+   "expected": "remaining=3",
+   "nodeSaid": "remaining=3",
+   "mined": "read",
+   "result": "PASS",
+   "tx": null
+  },
+  {
+   "step": "8. OWNER: deposit 0.000001 back (free while locked)",
+   "expected": "ok",
+   "nodeSaid": "no error",
+   "mined": "Success",
+   "result": "PASS",
+   "tx": "0x7ea514c8b92811eb041d4a30f2bfdfc0a08bee2ca9b3068bc20058d17732fb80"
+  },
+  {
+   "step": "9. OWNER: disable the lock with the next code c[3]",
+   "expected": "ok",
+   "nodeSaid": "no error",
+   "mined": "Success",
+   "result": "PASS",
+   "tx": "0xb534d0e75c893212c60c92751c431784bf641cec8fb7110937317b54c38bb314"
+  },
+  {
+   "step": "9b. lock is off again",
+   "expected": "head=0",
+   "nodeSaid": "head=0",
+   "mined": "read",
+   "result": "PASS",
+   "tx": null
+  }
+ ]
+}

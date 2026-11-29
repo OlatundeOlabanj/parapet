@@ -330,3 +330,11 @@ code{font-size:13px}
 .btn,.chip,.rail-link,.tabs a,.card.row{transition:background-color .12s,border-color .12s,color .12s}
 .bar>i.f{animation:notch .24s cubic-bezier(.2,.7,.2,1) 1 backwards;animation-delay:calc(var(--i,0) * 18ms)}
 @keyframes notch{from{transform:scaleY(.2);opacity:0}to{transform:scaleY(1);opacity:1}}
+
+/* anchors and focus never hide under the sticky header */
+html{scroll-padding-top:72px}
+.page h1,.page h2,.page section{scroll-margin-top:72px}
+.lock-grid{display:grid;gap:12px;grid-template-columns:1fr}
+@media (min-width:900px){.lock-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.lock-sum{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline;margin:8px 0 12px}
+.lock-sum .num{font-size:15px}

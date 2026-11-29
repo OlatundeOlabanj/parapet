@@ -52,7 +52,7 @@ function fakeProvider({ drop = {}, chainId = 44005n, status = 1 } = {}) {
 }
 
 test('parses the real report: vault and 13 transaction rows', () => {
-  assert.match(rep.vault, /^0x2123A93083f6c7bb351296d0aBa33A18caEFC3BE$/);
+  assert.match(rep.vault, /^0xa7e10A06D1a333BA7437712833595Fb4aeBfC288$/);
   assert.ok(rep.cases.length >= 13);
   assert.ok(rep.cases.every((c) => c.hashes.length > 0 && c.hashes.every((h) => /^0x[0-9a-f]{64}$/.test(h))));
   assert.ok(rep.cases.some((c) => c.id === 'C08'));

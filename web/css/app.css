@@ -25,6 +25,7 @@ small,.small{font-size:13px}
 .top{border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:10;padding-top:env(safe-area-inset-top,0px)}
 .top-in{width:100%;margin:0 auto;padding:6px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:56px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px;letter-spacing:-.01em;text-decoration:none;min-height:44px}
+.brand span{font-family:"Unbounded","Geist",system-ui,sans-serif;font-weight:600;font-size:14px;letter-spacing:.02em}
 .logo{width:34px;height:34px;color:var(--t)}
 .top-tools{display:flex;align-items:center;gap:8px}
 .pill{display:inline-flex;align-items:center;min-height:28px;padding:2px 12px;border:1px solid var(--line2);border-radius:999px;font-size:12px;font-weight:500;color:var(--t2)}
@@ -273,3 +274,9 @@ code{font-size:13px}
   #att{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;align-items:start}
   #att>*{margin-top:0}
 }
+
+/* type roles (docs/DESIGN.md section 3): Unbounded for the wordmark, big headlines, verdict words and the wall meter label only;
+   Instrument Serif italic for one short accent phrase per page; Geist for words; Geist Mono for every number, address and hash. */
+.disp{font-family:"Unbounded","Geist",system-ui,sans-serif;font-weight:600;letter-spacing:-.01em}
+.accent-serif{font-family:"Instrument Serif",Georgia,"Times New Roman",serif;font-style:italic;font-weight:400;letter-spacing:0}
+.meter-label{font-family:"Unbounded","Geist",system-ui,sans-serif;font-weight:500;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--t2)}

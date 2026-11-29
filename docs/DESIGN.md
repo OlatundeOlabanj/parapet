@@ -36,6 +36,17 @@ Dark is the default theme. Light is supported and is a true counterpart, not an 
 | `--ok` | #4FB286 | #1F7A55 | Paid dot and word only |
 | `--stop` | #E5654F | #B8401F | Blocked or Revoked dot and word only |
 
+### 2a. Type roles (29 Nov 2026, the owner supplied Unbounded and Instrument Serif; both are SIL OFL, files in web/fonts with their licences)
+
+| Role | Face | Where it is allowed |
+| --- | --- | --- |
+| Display | Unbounded (variable weight, Latin subset) | The Parapet wordmark, big page headlines, the large verdict word (MATCH, CLOSE BUT WRONG, NOT REGISTERED), the wall meter label. Nowhere else. |
+| Accent | Instrument Serif italic | One short phrase per page, at most. Never for numbers. |
+| Words | Geist | Body, buttons, labels, tables. |
+| Data | Geist Mono | Every amount, address, hash, date and counter. Decorative faces never touch data a person must verify. |
+
+Urbanist was asked for but not delivered, so it is not used. Azonix, Apoc, Gonero and Quffer are paid or personal use fonts and are not used. Remote font hosts stay forbidden: every face is self hosted.
+
 Rules: the primary button is neutral and inverse (fill `--text`, label `--bg`), the secondary is a 1 px `--line-strong` outline, the destructive action (Revoke, Reject) is an outline with the `--stop` word. Amber is never a large fill and never a button background except the single "Approve" in the approval queue, where it is allowed. Status colours are a dot and a word, never a card fill. Surface steps replace shadows: a raised thing is one step lighter in dark and one step whiter in light. Verify every text pair at 4.5:1 and every non-text control edge and the focus ring at 3:1 in both themes; fix the token, never the test.
 
 ## 4. The character: the Sentry

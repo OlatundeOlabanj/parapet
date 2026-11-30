@@ -54,6 +54,17 @@ export function signStatement(statement, secretKey) {
 }
 
 /**
+ * Signs the SAME digest with an EMPTY context string, which is what the on-chain ML-DSA-65 verifier (EIP-8355 calling
+ * convention) checks. A signature made by signStatement() uses the context "parapet-payee-v1" and does NOT verify on
+ * chain. Use this one only for PayeeKeyAttestor.attest().
+ */
+export function signStatementOnChain(statement, secretKey) {
+  const digest = statementDigest(statement);
+  const sig = ml_dsa65.sign(hexToBytes(digest), asBytes(secretKey), { context: new Uint8Array(0) });
+  return { ...statement, payee: getAddress(statement.payee), scheme: PQ_SCHEME, digest, signature: bytesToHex(sig), context: 'empty' };
+}
+
+/**
  * Checks a signed statement. Never throws on bad input, returns { ok, status, reason }.
  * status: 'attested' | 'wrong_key' | 'bad_signature' | 'expired' | 'not_yet_valid' | 'wrong_payee' | 'malformed'
  * expected: { chainId, registry, nameHash, payee, keyHash (the ACTIVE hash read from PayeeKeys), now (unix seconds) }

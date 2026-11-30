@@ -153,6 +153,8 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Claim.** Anyone who lets software spend money needs a limit that the software cannot argue with. Parapet is that limit for an AI agent that buys data or services in a stable token.
 
+**Who it is for.** Parapet is business infrastructure (B2B), a control layer between software that spends and a team's money. The customer is a company or team that lets software pay: a finance team running supplier invoices or payroll, or a team building AI agents that buy data and services. They fund a vault, set the rules (who may be paid, a cap per payment, a daily budget, an approval amount, a time limit) and hand the agent a limited key. The people being paid never use Parapet. An individual can use it the same way, but a team has the money at risk and the need to show a manager or auditor why a payment was stopped, and every refusal is recorded on chain with its reason. It is a layer that sits in front of a payment rail or wallet; it is not a bank and not a new payment network.
+
 **Tested.**
 - The working flow, with no install: "Try it in one minute" below. An agent buys a resource inside the rules, a payment above your approval amount waits for you, a hostile invoice is refused. Each step is exercised in `web/tests/results/t3-3-home.txt` and `t3-5-queue.txt`.
 - Reusable parts: the vault and the payee registry are separate contracts with a frozen interface (`contracts/src/interfaces/`), so another project can use the registry on its own.

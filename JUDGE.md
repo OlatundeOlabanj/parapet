@@ -2,6 +2,8 @@
 
 **Parapet checks who you are paying before money moves, then caps how much.** Confirmation of Payee for stablecoin payments on the QDay Aevum testnet (chain 44005). An agent or a person can only pay a name that is registered to the exact address, to an address the owner allowed, within a daily budget, a per payment cap and an approval limit. The rules live in a vault contract, not in the agent.
 
+**Who it is for:** teams that let software spend money, such as a finance team paying invoices or a team running AI agents that buy services. They set the rules, the contract enforces them, and every refusal is recorded on chain with its reason (B2B control layer, not a bank or a new payment rail). No customers or pilots yet.
+
 Test network and test tokens only. Nothing here has had an external audit.
 
 ## Check it yourself, in this order

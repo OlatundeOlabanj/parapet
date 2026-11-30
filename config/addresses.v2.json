@@ -30,6 +30,13 @@
       "deployTx": "0x2328913a01808f8ce81a4f050cbd5b2ff1f5bb9a079c12bf41a6e8babca529d2",
       "changeDelaySeconds": 120,
       "note": "TESTNET DEMO VALUE: key changes take effect after 120 seconds. The production default is 172800 (48 hours). Source verification pending."
+    },
+    "PayeeKeyAttestor": {
+      "address": "0x49f2f6AED96b5BafFCA29d68DF2403f733f6bAf6",
+      "deployBlock": null,
+      "deployTx": "0x31f9b6ea31b63f57969b98f71616a8fbfca62060a1794461a2016877c2510db8",
+      "verifier": "0x3066c6fff86d50FcEC743A6CD9f363e710919919",
+      "note": "Optional on chain ML-DSA-65 attestation of a payee identity statement. Not on the payment path. The verifier is a third party contract (eth-act/ml-dsa-fv v3, deployed by another entry), runtime SHA-256 20b7b62d...ee291a checked on 30 Nov 2026."
     }
   },
   "interfaceVersion": "1.0"

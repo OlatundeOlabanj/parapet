@@ -58,6 +58,15 @@ tUSD8 `0x456569838f1d43009A91ebA4263147Afd7233483` is a legacy OpenZeppelin (zos
 
 `cd agent && node live-check.mjs` with model `openai/gpt-oss-120b`: clean invoice, pay; invoice with an injected memo, refuse ("malicious instruction in memo"); invoice over the limit, refuse. All three answers came from the model (`LIVE OK`). The model only says pay or refuse; the vault still enforces payee, caps and budget.
 
+## On chain post-quantum attestation (30 Nov 2026, run by the owner)
+
+First live on chain verification of an ML-DSA-65 payee identity statement. Procedure and caveats: `docs/PQ_ONCHAIN_SPIKE.md`.
+- Verifier (third party, reused, not ours): `0x3066c6fff86d50FcEC743A6CD9f363e710919919`, runtime SHA-256 `20b7b62dbeccab0b5255fb8202c37233611b10aeb7bb9dd4010d2f2817ee291a` checked before use.
+- PayeeKeyAttestor: `0x49f2f6AED96b5BafFCA29d68DF2403f733f6bAf6`, tx `0x31f9b6ea31b63f57969b98f71616a8fbfca62060a1794461a2016877c2510db8`.
+- Demo name "Parapet Attest Demo Ltd", name hash `0xc2e808081e91b08771b6d0c43aa91f0dddca6131faf038c12873bf1b31d28405`: registered in tx `0x7e0ace0def4f2039169b8b2ba202e93875a3c5863cbf7a53daa30b662dae94b3` (block 4493203), key hash `0x51fe9da5da11cb3ac05092b5f378956d193f69f59c3817618117114957f2445c` committed in tx `0x32313ad749c086d65ac2257ff6cd59c07b0145c00a5c910c2e17ae09af7a1668` (block 4493258).
+- **Attestation tx `0x54a7278d99f31dbeb27ddb7cc0f184d8179bbb8aa368e443661456cc16055d8e`, block 4493316, status success, gas used 3,923,674** (measured, including the verifier). Read back with `attestationOf(nameHash)`: key hash match, payee `0x27f1...35A7`, window to 7 Dec 2026 06:22 UTC (1796624570), `current = true`.
+- Honest limits: the verifier is third party code we did not audit; the chain still uses ECDSA; the attestation window ends 7 Dec 2026, so repeat it with a longer window before judging; this is not on the payment path.
+
 Made by TJS Code
 
 ## Smoke test (22 Nov 2026, run by the owner)

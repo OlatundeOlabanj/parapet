@@ -39,8 +39,8 @@
     <div class="lock-grid q-three">
       <article class="card">
         <h3>A payee identity statement</h3>
-        <p class="small">A payee can publish the hash of an ML-DSA-65 public key for their registered name in the <span class="num">PayeeKeys</span> contract (on the testnet at <span class="num addr">0xEF1229470eb3E859733228cdC058Fc7BCDeDfE35</span>). The payee then signs a statement: this name pays to this address, from this time until that time. The payer's engine checks the signature <strong>off chain</strong>. The chain does not verify ML-DSA.</p>
-        <p class="small">A change to a committed key waits for a delay: 120 seconds on this testnet so it can be shown, 48 hours as the production default. It only protects payees who opted in, and only payers who run the engine. A live attested example is not recorded yet.</p>
+        <p class="small">A payee can publish the hash of an ML-DSA-65 public key for their registered name in the <span class="num">PayeeKeys</span> contract (on the testnet at <span class="num addr">0xEF1229470eb3E859733228cdC058Fc7BCDeDfE35</span>). The payee then signs a statement: this name pays to this address, from this time until that time. The payer's engine checks the signature <strong>off chain</strong>. The chain has no built in ML-DSA check; the on chain check below uses a separate verifier contract.</p>
+        <p class="small">A change to a committed key waits for a delay: 120 seconds on this testnet so it can be shown, 48 hours as the production default. It only protects payees who opted in, and only payers who run the engine. One demo payee has also been verified on chain: see the on chain proof below.</p>
       </article>
       <article class="card">
         <h3>What the payee check shows</h3>
@@ -60,6 +60,20 @@
       </article>
     </div>
   </section>
+
+  <section aria-labelledby="q-onchain">
+    <h2 id="q-onchain">On chain proof (one demo payee)</h2>
+    <div class="card">
+      <p class="small">On 30 Nov 2026 an ML-DSA-65 signature over the identity statement of the demo payee "Parapet Attest Demo Ltd" was verified on chain by a third party verifier contract, and the result is recorded in our <span class="num">PayeeKeyAttestor</span> contract. It costs about 3.9M gas once per payee and is <strong>not part of the payment path</strong>: the vault never reads it.</p>
+      <ul class="plain small">
+        <li>Attestation transaction: <a class="num addr" href="https://explorer-test.qday.info/tx/0x54a7278d99f31dbeb27ddb7cc0f184d8179bbb8aa368e443661456cc16055d8e" target="_blank" rel="noopener">0x54a7278d99f31dbeb27ddb7cc0f184d8179bbb8aa368e443661456cc16055d8e</a></li>
+        <li>PayeeKeyAttestor: <a class="num addr" href="https://explorer-test.qday.info/address/0x49f2f6AED96b5BafFCA29d68DF2403f733f6bAf6" target="_blank" rel="noopener">0x49f2f6AED96b5BafFCA29d68DF2403f733f6bAf6</a></li>
+        <li>Verifier (third party, not ours): <a class="num addr" href="https://explorer-test.qday.info/address/0x3066c6fff86d50FcEC743A6CD9f363e710919919" target="_blank" rel="noopener">0x3066c6fff86d50FcEC743A6CD9f363e710919919</a></li>
+      </ul>
+      <p class="small muted">Limits: the verifier is third party code we did not audit. The chain itself still signs with ordinary keys, so this does not make anything quantum safe. The demo statement is valid until 7 Dec 2026.</p>
+    </div>
+  </section>
+
 
   <section class="card" aria-labelledby="q-toggle">
     <div class="atk-head"><h2 id="q-toggle">If a quantum computer breaks the owner's keys</h2>

@@ -36,6 +36,13 @@
       "deployBlock": 4107944,
       "deployTx": "0x8210a7f605b951d9aa04276bae538e6f5978374fee077130052b5c4d78b5ea60",
       "note": "First vault (no hash lock). Kept as proof history: integration/last-live-run.md was run on it."
+    },
+    "PayeeKeyAttestor": {
+      "address": "0x49f2f6AED96b5BafFCA29d68DF2403f733f6bAf6",
+      "deployBlock": null,
+      "deployTx": "0x31f9b6ea31b63f57969b98f71616a8fbfca62060a1794461a2016877c2510db8",
+      "verifier": "0x3066c6fff86d50FcEC743A6CD9f363e710919919",
+      "note": "Optional on chain ML-DSA-65 attestation of a payee identity statement. Not on the payment path. The verifier is a third party contract (eth-act/ml-dsa-fv v3, deployed by another entry), runtime SHA-256 20b7b62d...ee291a checked on 30 Nov 2026."
     }
   },
   "interfaceVersion": "1.0"

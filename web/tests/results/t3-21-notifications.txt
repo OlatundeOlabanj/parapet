@@ -1,0 +1,33 @@
+PASS PERMISSION IS NEVER ASKED ON LOAD: nine app screens and four other pages, zero requests  {"perm":0,"reg":[],"sub":[],"shown":[],"unsub":0}
+PASS and no service worker is registered by merely opening pages
+PASS no console errors across all of them
+PASS five things you will be told, in plain words
+PASS the demo is labelled Simulated, all three channels Off, and push cannot be turned on
+PASS the iPhone line is there
+PASS before any tap: no permission request
+PASS ONE TAP: exactly one permission request, then a local notification that opens the Queue
+PASS the result says it came from this page and nothing was sent by the engine
+PASS a second test does not ask again
+PASS blocked in the browser: says so and tells where to change it
+PASS a test while blocked shows a plain reason and registers nothing
+PASS a browser with no notifications: says so, nothing breaks
+PASS opened from a file: says notifications need https, button off, no errors  Notifications need the app opened from an https address (or localhost), not from a file. | 
+PASS LIVE: channels read from the engine: Email On, Push On, Webhook Off, no Simulated label
+PASS Turn on is available and nothing has been asked yet
+PASS TURN ON: one permission request, sw.js registered, subscribed with userVisibleOnly and the engine's own key
+PASS the engine received the subscription (endpoint and keys)
+PASS the page now says Push is on and offers Turn off
+PASS leaving the screen and coming back: the page asks the browser and still knows it is subscribed
+PASS TEST: which channels succeeded and which failed, with the reason  Sent emailSent pushNot sent webhook, not configured
+PASS a live test does not use a local notification
+PASS TURN OFF: unsubscribed in the browser, and the engine got DELETE with the endpoint
+PASS engine without push: says push is not set up, button off
+PASS engine unreachable: channels say Unknown, a plain reason, and the test falls back to this page only
+PASS Queue tab: a dot while something needs approval, and the number
+PASS and the dot is gone when nothing is waiting
+PASS manifest: name, standalone, start page, a theme colour, an icon that exists, and the page links it
+PASS the manifest and the worker are served with the right types
+PASS [360px dark] one h1, no sideways scroll, tap targets ok  {"sw":true,"h1":1,"small":[]}
+PASS [768px light] one h1, no sideways scroll, tap targets ok  {"sw":true,"h1":1,"small":[]}
+PASS [1100px light] one h1, no sideways scroll, tap targets ok  {"sw":true,"h1":1,"small":[]}
+ALL PASSED (32 checks)

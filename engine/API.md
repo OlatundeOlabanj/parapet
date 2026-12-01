@@ -17,7 +17,8 @@ Every error has the same body:
 | `POST /api/payments` | 202 `{idempotencyKey, receiptId, state}` | Same key and same body again returns the same payment and sends nothing. Same key with a different body is 409 `idempotency_conflict`. |
 | `GET /api/payments/:idempotencyKey` | 200 state machine view | 404 `not_found`, 400 `invalid_request`. |
 | `GET /api/payments?owner=0x...&limit=50` | 200 array of rows | Chain events (read in chunks of at most 1,000 blocks) plus the engine's own log. |
-| `GET /api/payee/check?name=...&address=0x...` | 200 verdict | 503 `registry_not_configured` when no registry is set. |
+| `GET /api/payee/check?name=...&address=0x...` | 200 verdict | 503 `registry_not_configured` when no registry is set. May carry `recentlyMoved`, see "Name moved recently" below. |
+| `GET /api/receipts.csv?owner=0x...&limit=500` | 200 `text/csv` | The audit CSV, one row per receipt, header exactly as in `docs/INTERFACES.md` 1.25. `limit` default 500, at most 1,000. 400 `invalid_request` for a bad owner. See "Audit CSV" below. |
 | `POST /api/chaos` | 200 `{enabled, mode, simulated: true}` | Simulation inside our engine. Not a real outage. |
 | `GET /api/proof` | 200 proof feed | Public, no login. Latest result of each of the five attacks plus the last 20 executed and blocked receipts with transaction hashes and explorer links. Receipts are read from chain events in chunks of at most 1,000 blocks, so they survive engine restarts. See below. |
 | `GET /api/revocation?agent=0x...` | 200 `{agent, vault, status, revoked, laterBlocked, laterMined, counts, readBlocks, verdict}` | Read only. `status` is `revoked` or `not_revoked`. `revoked` has `owner`, `blockNumber`, `time`, `txHash`, `explorerUrl`. `verdict` is one plain line, see the engine README. 400 for a bad agent address, 502 `chain_unreachable`. |
@@ -37,6 +38,29 @@ Every error has the same body:
 - `paymentStatus` can also be `Rejected` (the owner rejected a pending payment) for an adopted receipt.
 - Payment list rows: `txHash` (for explorer links). `status` is `Executed`, `Pending`, `Blocked`, `Rejected`, or for payments only the engine knows about `InFlight` or `Failed` (then `reason` carries the error). `idempotencyKey` is `null` for an Executed row the engine has no record of, because the vault event does not carry the key.
 - `GET /api/redteam/attacks`: each attack has `simulated: true` on a mock backend.
+
+## Name moved recently (INTERFACES 1.25)
+
+`GET /api/payee/check` adds `recentlyMoved` when the registered name's payee changed within `MOVED_WINDOW_HOURS` (default 72) of the latest block time. The source is the registry's `PayeeTransferred` event (the contract has no re-register, a taken name stays taken). It never changes `verdict` or `message`, and it is absent, not null, when nothing moved. Event reads use the existing index, at most 1,000 blocks per read.
+
+```
+GET /api/payee/check?name=Demo%20Moved%20Name%20Ltd%20(simulated)&address=0x7a3b9c01d4e85f6a2b9c0d1e3f4a5b6c7d8e9f02
+{ "verdict": "match", "onChainStatus": "Match", "lookalike": false, "message": "The name and address match the registry.",
+  "recentlyMoved": { "movedAt": "2026-11-18T07:06:48Z", "hoursAgo": 4, "previousPayee": "0x7A3b9c01d4E85F6a2B9C0D1e3F4a5B6c7D8E9F01" } }
+```
+
+On the mock backend a clearly labelled demo name, "Demo Moved Name Ltd (simulated)", moved to a new address about 4 hours before start. `GET /api/config` shows it under `defaults.movedExample` (`name`, `oldPayee`, `newPayee`, `note`). The SDK has `recentlyMovedFrom({transfers, nowSeconds, windowHours})` for the same rule without a network call.
+
+## Audit CSV (INTERFACES 1.25)
+
+```
+GET /api/receipts.csv?owner=0x2222222222222222222222222222222222222222
+time_utc,status,amount_tusd8,payee_name,payee_address,reason_code,plain_reason,tx_hash,explorer_url
+2026-11-18T11:06:40Z,Executed,0.25,Acme Data Ltd,0x3333...3333,,,0xabab...,https://explorer-test.qday.info/tx/0xabab...
+2026-11-18T11:07:40Z,Blocked,9.999999,Acme Data Ltd,0x3333...3333,ExceedsPerPaymentCap,This is more than the agent may spend in one payment.,0xcdcd...,https://explorer-test.qday.info/tx/0xcdcd...
+```
+
+Times are UTC. The amount has at least two decimals and at most six. `payee_name` is the name the engine recorded for the payment, else the registry name of that address, else empty. Any value that starts with `=`, `+`, `-` or `@` gets a single quote in front so a spreadsheet does not run it as a formula, and values with a comma, quote or newline are quoted. The SDK has `receiptsToCsv(receipts, {explorer})` with the same output.
 
 ## Try it on the mock
 

@@ -61,7 +61,16 @@
     </div>
   </section>
 
-  <section aria-labelledby="q-onchain">
+    <section aria-labelledby="q-scrutiny">
+    <h2 id="q-scrutiny">Why we never say "unbreakable"</h2>
+    <div class="card">
+      <p class="small">Lattice cryptography, the family ML-DSA belongs to, is still young and is under close study. In July 2026 Anthropic published a key recovery attack on <strong>HAWK</strong>, a candidate signature scheme that is <em>not</em> ML-DSA, and says it does not affect other lattice schemes. Anthropic's formal-math repository also holds machine-checked proofs of four lattice papers, including quantum algorithms whose results are asymptotic. Its own notes say they are not practical against the parameters of ML-KEM and ML-DSA.</p>
+      <p class="small">What that means for Parapet: nothing here is claimed to be unbreakable. A payee statement is signed for a short window and ends on its own date, and a payee can replace the committed key through PayeeKeys after a delay. If a scheme weakens, the statements are short lived and replaceable. The money rules (who can be paid, how much) never depend on the post-quantum layer.</p>
+      <p class="small muted">Sources: anthropic.com/news/discovering-cryptographic-weaknesses (28 Jul 2026) and github.com/anthropics/formal-math (folder lattices).</p>
+    </div>
+  </section>
+
+<section aria-labelledby="q-onchain">
     <h2 id="q-onchain">On chain proof (one demo payee)</h2>
     <div class="card">
       <p class="small">On 30 Nov 2026 an ML-DSA-65 signature over the identity statement of the demo payee "Parapet Attest Demo Ltd" was verified on chain by a third party verifier contract, and the result is recorded in our <span class="num">PayeeKeyAttestor</span> contract. It costs about 3.9M gas once per payee and is <strong>not part of the payment path</strong>: the vault never reads it.</p>
@@ -70,7 +79,7 @@
         <li>PayeeKeyAttestor: <a class="num addr" href="https://explorer-test.qday.info/address/0x49f2f6AED96b5BafFCA29d68DF2403f733f6bAf6" target="_blank" rel="noopener">0x49f2f6AED96b5BafFCA29d68DF2403f733f6bAf6</a></li>
         <li>Verifier (third party, not ours): <a class="num addr" href="https://explorer-test.qday.info/address/0x3066c6fff86d50FcEC743A6CD9f363e710919919" target="_blank" rel="noopener">0x3066c6fff86d50FcEC743A6CD9f363e710919919</a></li>
       </ul>
-      <p class="small muted">Limits: the verifier is third party code we did not audit. The chain itself still signs with ordinary keys, so this does not make anything quantum safe. The demo statement is valid until 7 Dec 2026.</p>
+      <p class="small muted">Limits: the verifier is third party code we did not audit. The chain itself still signs with ordinary keys, so this changes nothing about how the chain itself is protected. The demo statement is valid until 7 Dec 2026.</p>
     </div>
   </section>
 
@@ -83,7 +92,7 @@
     <p class="small muted">Nothing on this page is a promise of quantum safety. The tests behind each row are in the repository: docs/SECURITY.md and docs/PQ_PAYEE_IDENTITY.md.</p>
   </section>
 </main>
-<footer class="foot"><p>Test network and test tokens only.</p><p>Made by TJS Code</p></footer>
+<footer class="foot"><p>Test network and test tokens only.</p><p class="made">Made by TJS Code</p></footer>
 <script src="js/ui.js"></script>
 <script src="js/quantum.js"></script>
 </body>

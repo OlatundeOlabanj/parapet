@@ -9,11 +9,22 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 mode="${1:-}"
+# forge may print compile progress or a solc download line on stdout before the JSON, and prints errors on stderr. Keep both:
+# the JSON is cut out of stdout, and if there is none the stderr is shown instead of a Python JSON error.
+err="$(mktemp)"; trap 'rm -f "$err"' EXIT
 # shellcheck disable=SC2086
-forge test --list --json ${FORGE_ARGS:-} 2>/dev/null | python3 -c "
+if ! raw="$(forge test --list --json ${FORGE_ARGS:-} 2>"$err")"; then
+  echo "forge test --list failed (forge $(forge --version 2>/dev/null | head -1)). Its message:" >&2; tail -n 20 "$err" >&2
+  echo "If solc 0.8.26 cannot be downloaded, install it and pass it: FORGE_ARGS=\"--use /path/to/solc-0.8.26\" bash $0" >&2; exit 1
+fi
+printf '%s' "$raw" | python3 -c "
 import json, sys, subprocess
 mode = sys.argv[1]
-d = json.load(sys.stdin)
+text = sys.stdin.read()
+start = text.find('{\"')
+if start < 0:
+    sys.stderr.write('forge printed no JSON test list. First lines of its output:\\n' + text[:400] + '\\n'); sys.exit(1)
+d, _ = json.JSONDecoder().raw_decode(text[start:])
 rows = [(f, c, sorted(t)) for f, cs in sorted(d.items()) for c, t in sorted(cs.items())]
 total = sum(len(t) for _, _, t in rows)
 kind = lambda n: 'invariant' if n.startswith('invariant') else ('fuzz' if n.startswith('testFuzz') else 'unit')

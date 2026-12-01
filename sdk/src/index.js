@@ -11,3 +11,4 @@ export { LogReader, rpcChunks, MAX_LOG_RANGE } from './log-reader.js';
 export { shieldCheck, explainShield, isLookalike, diffDigits, SHIELD_MESSAGES } from './shield.js';
 export { notificationText, NOTIFICATION_KINDS } from './notify-messages.js';
 export * from './pq.js';
+export { INTENT_TYPES, DEFAULT_INTENT_TTL_SECONDS, intentDomain, intentMessage, intentDigest, isHighS, signPaymentIntent, recoverIntentSigner, relayBody, relayPay } from './intent.js';

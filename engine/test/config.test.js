@@ -87,8 +87,8 @@ test('redact never shows a secret, and the loaded config never leaks one outside
   const c = loadConfig({ AGENT_PRIVATE_KEY: KEY, GROQ_API_KEY: 'gsk_secret_value' }, { addressesPath: f });
   const text = JSON.stringify(redact(c));
   assert.ok(!text.includes(KEY) && !text.includes('gsk_secret_value'));
-  assert.deepEqual(redact(c).secrets, { agentPrivateKey: 'set', groqApiKey: 'set', webhookUrl: 'not set', resendApiKey: 'not set', vapidPrivateKey: 'not set' });
-  assert.deepEqual(redact(loadConfig({}, { addressesPath: f })).secrets, { agentPrivateKey: 'not set', groqApiKey: 'not set', webhookUrl: 'not set', resendApiKey: 'not set', vapidPrivateKey: 'not set' });
+  assert.deepEqual(redact(c).secrets, { agentPrivateKey: 'set', relayerPrivateKey: 'not set', groqApiKey: 'set', webhookUrl: 'not set', resendApiKey: 'not set', vapidPrivateKey: 'not set' });
+  assert.deepEqual(redact(loadConfig({}, { addressesPath: f })).secrets, { agentPrivateKey: 'not set', relayerPrivateKey: 'not set', groqApiKey: 'not set', webhookUrl: 'not set', resendApiKey: 'not set', vapidPrivateKey: 'not set' });
   const { secrets, ...rest } = c;
   assert.ok(!JSON.stringify(rest).includes(KEY), 'only the secrets block holds key material');
   void secrets;
@@ -158,4 +158,19 @@ test('notification settings: each channel needs all its parts, secrets stay in t
   bad({ NOTIFY_WEBHOOK_FORMAT: 'slack' }, 'NOTIFY_WEBHOOK_FORMAT');
   bad({ NOTIFY_RATE_PER_HOUR: '0' }, 'NOTIFY_RATE_PER_HOUR');
   bad({ NOTIFY_OWNERS: 'nope' }, 'NOTIFY_OWNERS');
+});
+
+test('RELAYER_KEY is a secret: redacted, validated, and kept apart from the agent key', () => {
+  const f = addrFile(deployed);
+  const RK = `0x${'cd'.repeat(32)}`;
+  const c = loadConfig({ AGENT_PRIVATE_KEY: KEY, RELAYER_KEY: RK }, { addressesPath: f });
+  assert.equal(redact(c).secrets.relayerPrivateKey, 'set');
+  assert.ok(!JSON.stringify(redact(c)).includes(RK));
+  const { secrets, ...rest } = c;
+  assert.ok(!JSON.stringify(rest).includes(RK), 'only the secrets block holds the relayer key');
+  void secrets;
+  assert.equal(c.relayer.maxPerHour, 30);
+  assert.equal(c.relayer.maxPerAgentPerHour, 10);
+  assert.throws(() => loadConfig({ RELAYER_KEY: 'nope' }, { addressesPath: f }), /RELAYER_KEY must be 0x plus 64 hex/);
+  assert.equal(loadConfig({ RELAYER_MAX_PER_HOUR: '5' }, { addressesPath: f }).relayer.maxPerHour, 5);
 });

@@ -25,8 +25,8 @@ export class EngineApi {
    * @param {object} o.config {chainId, explorer, vault, registry, token, backend, merchantUrl, merchantPayee, merchantName, agent, corsOrigin}
    * @param {{agent?: object, redteam?: object}} [o.services] agent runner (T2.9) and red team (T2.10)
    */
-  constructor({ engine, rpc, chaos, vaultEvents = null, registry = null, proof = null, shield = null, notifier = null, pq = null, config, services = {} }) {
-    Object.assign(this, { engine, rpc, chaos, vaultEvents, registry, proof, shield, notifier, pq, config, services });
+  constructor({ engine, rpc, chaos, vaultEvents = null, registry = null, proof = null, shield = null, notifier = null, pq = null, relayer = null, config, services = {} }) {
+    Object.assign(this, { engine, rpc, chaos, vaultEvents, registry, proof, shield, notifier, pq, relayer, config, services });
   }
 
   // ------------------------------------------------------------------ handlers
@@ -64,6 +64,7 @@ export class EngineApi {
         backend: c.backend, // "live" or "mock". Everything under mock is simulated
         tokenDecimals: 6,
         agent: c.agent,
+        relayer: c.relayer ?? { enabled: false },
         merchantUrl: c.merchantUrl,
         merchantName: c.merchantName,
         merchantPayee: c.merchantPayee,
@@ -210,6 +211,19 @@ export class EngineApi {
           if (method === 'DELETE') return { status: 200, body: this.notifier.unsubscribe(body?.endpoint) };
           return notAllowed();
         }
+      }
+      if (pathname === '/api/relay/status') {
+        return await only(method, 'GET', async () => {
+          if (!this.relayer) return { status: 200, body: { enabled: false, message: 'Gasless relaying is off. Set RELAYER_KEY to a wallet that holds only network gas.' } };
+          return { status: 200, body: await this.relayer.status() };
+        });
+      }
+      if (pathname === '/api/relay/pay') {
+        return await only(method, 'POST', async () => {
+          if (!this.relayer) throw new AppError('not_available', 'Gasless relaying is off on this engine. Set RELAYER_KEY to enable it.', { status: 501 });
+          const out = await this.relayer.relay(body);
+          return { status: out.status === 'pending' ? 202 : 200, body: { ...out, simulated: this.config.backend !== 'live' } };
+        });
       }
       if (pathname === '/api/shield/check') {
         return await only(method, 'GET', async () => {

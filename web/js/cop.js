@@ -75,6 +75,7 @@
         var d = Core.diffMarks(reg.displayName, name);
         html += '<div class="stacked" id="cop-diff" aria-label="The two names, with the differing characters marked"><div class="small muted">Registered name</div><div class="nm">' + charsHtml(d.a) + '</div><div class="small muted">Name you typed</div><div class="nm">' + charsHtml(d.b) + '</div></div>';
       }
+      if (root.PayeeView && root.PayeeView.moved) html += root.PayeeView.moved(r);
       if (r.verdict === 'match' && root.PayeeView && root.PayeeView.pq) html += root.PayeeView.pq(r);
       html += '<p class="cop-cap num" id="cop-cap">' + UI.esc(capLine()) + '</p>' +
         '<details class="cop-more"><summary class="small">Show the details</summary>' + (root.PayeeView ? root.PayeeView.html(r, name) : '') + '</details>' +
@@ -108,6 +109,7 @@
       if (!addr || !nm) { chips.innerHTML = '<span class="small muted">No registered payee to try yet.</span>'; return; }
       var look = nm.replace(/[aeocp]/i, function (c) { var t = LOOK[c.toLowerCase()]; return c === c.toUpperCase() ? t.toUpperCase() : t; });
       chips.innerHTML = chip('A good payee', nm, addr) + chip('A lookalike letter', look, addr) + chip('Not registered', 'Nova Freight Ltd', addr);
+      if (info.demoMovedName && info.demoMovedPayee) chips.innerHTML += '<button class="btn" type="button" data-n="' + UI.esc(info.demoMovedName) + '" data-a="' + UI.esc(info.demoMovedPayee) + '">Name moved lately <span class="pill">Demo</span></button>';
     }
     chips.addEventListener('click', function (e) {
       var c = e.target.closest && e.target.closest('button[data-n]'); if (!c) return;

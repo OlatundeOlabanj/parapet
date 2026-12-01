@@ -357,6 +357,10 @@ html{scroll-padding-top:72px}
 .cpi:before{content:"";position:absolute;left:-5px;top:-5px;width:11px;height:11px;border:1.5px solid currentColor;border-radius:2px;border-right-color:transparent;border-bottom-color:transparent}
 .plain{list-style:none;margin:8px 0;padding:0}.plain li{padding:6px 0}.lock-grid>.card{margin-top:0}
 
+/* recentlyMoved line: amber edge and a plain background, text stays in the normal colour so it reads on light and dark */
+.moved{border-left:3px solid var(--amber);background:var(--s1);padding:8px 12px;margin:8px 0}
+.r-tools{display:flex;justify-content:flex-end;margin:0 0 8px}
+
 /* credit line and the Queue tab dot */
 .foot .made{font-size:12px}
 .ico-wrap{position:relative;display:inline-flex}

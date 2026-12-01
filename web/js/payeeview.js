@@ -27,8 +27,15 @@
       (p.level === 'attested' && p.notAfter ? '<p class="small muted">Statement valid until ' + UI.esc(Core.formatTime(p.notAfter)) + '.</p>' : '') + '<p class="small"><a href="quantum.html">What is and is not post-quantum here</a></p></div>';
   }
 
+  /* recentlyMoved (INTERFACES.md 1.25): one amber line. It never changes the verdict word or colour. */
+  function movedHtml(r) {
+    var m = r && r.recentlyMoved; if (!m || typeof m.hoursAgo !== 'number') return '';
+    var h = m.hoursAgo;
+    return '<p class="moved small" id="moved" role="note">This name moved to a new address ' + UI.esc(String(h)) + (h === 1 ? ' hour' : ' hours') + ' ago. Check with the payee by another route.' + (r.demoMoved ? ' <span class="pill">Demo</span>' : '') + '</p>';
+  }
+
   function resultHtml(r, typed) {
-    var w = WORDS[r.verdict] || WORDS.none, html = '<div class="card enter" id="out"><div class="hero-word" style="justify-content:flex-start">' + UI.status(w[0], w[1]) + '</div><p>' + UI.esc(r.message) + '</p>' + pqHtml(r);
+    var w = WORDS[r.verdict] || WORDS.none, html = '<div class="card enter" id="out"><div class="hero-word" style="justify-content:flex-start">' + UI.status(w[0], w[1]) + '</div><p>' + UI.esc(r.message) + '</p>' + movedHtml(r) + pqHtml(r);
     if (r.lookalike) html += '<p><span class="pill">Mixed alphabets</span> <span class="small">A name that mixes alphabets can look the same on screen and still be a different name.</span></p>';
     var reg = r.registered;
     if (reg && reg.displayName !== typed) {
@@ -46,5 +53,5 @@
     return html + '</div>';
   }
 
-  root.PayeeView = { html: resultHtml, pq: pqHtml };
+  root.PayeeView = { html: resultHtml, pq: pqHtml, moved: movedHtml };
 })(window);

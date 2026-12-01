@@ -103,6 +103,7 @@
       if (a && !a.revoked) html += '<button class="btn block" type="button" id="hrevoke">Revoke agent</button>';
       if (root.App.engine && root.App.engine.up === false) html += '<p class="small muted" id="engine-off">The agent run panel is off because the engine is not reachable.</p>';
       html += '<a class="card row" href="#/shield" style="text-decoration:none"><span>Check an address before you pay it</span><span class="small">Payee Shield</span></a>';
+      html += '<a class="card row" href="#/notifications" style="text-decoration:none"><span>Get told when the agent needs you</span><span class="small">Notifications</span></a>';
       html += '<a class="card row" href="#/queue" style="text-decoration:none"><span>Waiting for you: <strong class="num">' + n + '</strong></span><span class="small">' + (n ? 'Review' : 'Nothing to approve') + '</span></a>';
       box.innerHTML = html;
       animateNumber(box.querySelector('#bal'), snap.balance);

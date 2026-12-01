@@ -1,0 +1,11 @@
+{
+  "name": "Parapet",
+  "short_name": "Parapet",
+  "description": "An allowance an AI agent cannot overspend. Test network and test tokens only.",
+  "start_url": "index.html#/home",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#EDEAE3",
+  "theme_color": "#12161C",
+  "icons": [{ "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

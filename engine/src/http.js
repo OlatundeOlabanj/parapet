@@ -7,6 +7,7 @@ import { asBytes32 } from './keys.js';
 import { ATTACKS } from './attacks.js';
 import { BLOCK_REASON } from './abi.js';
 import { checkPayee } from './payee-check.js';
+import { revocationProof } from './revocation.js';
 
 const MAX_BODY = 64 * 1024;
 
@@ -211,6 +212,17 @@ export class EngineApi {
           if (method === 'DELETE') return { status: 200, body: this.notifier.unsubscribe(body?.endpoint) };
           return notAllowed();
         }
+      }
+      if (pathname === '/api/revocation') {
+        return await only(method, 'GET', async () => {
+          if (!this.vaultEvents) throw new AppError('not_available', 'The vault events index is not attached, so nothing can be read.', { status: 503 });
+          try {
+            return { status: 200, body: await revocationProof({ vault: this.vaultEvents.vault, rpc: this.rpc, logReader: this.vaultEvents.logReader, agent: query.get('agent'), explorer: this.config.explorer, fromBlock: this.vaultEvents.fromBlock }) };
+          } catch (e) {
+            if (e instanceof AppError) throw e;
+            throw new AppError('chain_unreachable', 'The chain could not be read. Nothing was sent. Try again in a moment.', { status: 502 });
+          }
+        });
       }
       if (pathname === '/api/relay/status') {
         return await only(method, 'GET', async () => {

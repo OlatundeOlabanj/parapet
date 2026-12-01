@@ -20,6 +20,7 @@ Every error has the same body:
 | `GET /api/payee/check?name=...&address=0x...` | 200 verdict | 503 `registry_not_configured` when no registry is set. |
 | `POST /api/chaos` | 200 `{enabled, mode, simulated: true}` | Simulation inside our engine. Not a real outage. |
 | `GET /api/proof` | 200 proof feed | Public, no login. Latest result of each of the five attacks plus the last 20 executed and blocked receipts with transaction hashes and explorer links. Receipts are read from chain events in chunks of at most 1,000 blocks, so they survive engine restarts. See below. |
+| `GET /api/revocation?agent=0x...` | 200 `{agent, vault, status, revoked, laterBlocked, laterMined, counts, readBlocks, verdict}` | Read only. `status` is `revoked` or `not_revoked`. `revoked` has `owner`, `blockNumber`, `time`, `txHash`, `explorerUrl`. `verdict` is one plain line, see the engine README. 400 for a bad agent address, 502 `chain_unreachable`. |
 | `GET /api/notify/config` | 200 `{channels:{webhook,email,push}, vapidPublicKey}` | Private. Booleans and the public VAPID key only. |
 | `POST /api/notify/subscribe` | 200 `{ok:true}` | Private. Body is the browser's `PushSubscription` JSON. 503 `push_not_enabled` without VAPID settings. |
 | `DELETE /api/notify/subscribe` | 200 `{ok:true}` | Private. Body `{"endpoint":"..."}`. |

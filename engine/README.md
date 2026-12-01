@@ -83,6 +83,25 @@ Run these one at a time. Real money rule: testnet only, tiny amounts. The live p
     ```
     A result with `"passed": true` has a real transaction hash that the engine re-read from the chain.
 
+## Revocation proof (read only)
+
+Shows from the vault's own events that a turned-off agent key could not pay afterwards. It needs no key and sends nothing.
+
+```
+cd engine
+node scripts/revocation-proof.mjs 0xAgentAddress          # plain text
+node scripts/revocation-proof.mjs 0xAgentAddress --json   # the same data as JSON
+curl -s "http://localhost:8787/api/revocation?agent=0xAgentAddress"
+```
+
+It reads the vault's `AgentRevoked` event for that agent, then every later `PaymentBlocked` with reason `AgentRevoked` for it, and every later `PaymentExecuted` (and any later approval of a payment it queued). Reads are in chunks of at most 1,000 blocks. It ends with one plain line, for example:
+
+```
+Revoked at block 123456, 3 later attempts were blocked, 0 later payments mined.
+```
+
+Each transaction comes with an explorer link. If a payment were ever mined after the revocation the line says so and lists it under `laterMined`. An agent that was never revoked gets "No revocation of this agent was found on this vault in blocks A to B." If one agent key was revoked by several owners, the earliest revocation is the one reported, and only that owner's later events count. The script uses the same vault, RPC and explorer settings as the engine (`ADDRESSES_FILE` points it at another addresses file) and exits 2 with a plain message when there is no vault to read. Tested on the mock chain only, not on the live testnet.
+
 ## Settings
 
 Everything is an environment variable name, listed with comments in `.env.example`. Real secrets (`AGENT_PRIVATE_KEY`, optional `GROQ_API_KEY`) live only in your `.env` or your shell, never in the repo, logs, state files or API responses. Logs and `/api/health` show RPC hosts only, never URL paths.

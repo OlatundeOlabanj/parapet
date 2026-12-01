@@ -155,6 +155,7 @@ export function loadConfig(env = process.env, { addressesPath = DEFAULT_ADDRESSE
     groqModel: pick(env.GROQ_MODEL) ?? null,
     mockLlm: env.MOCK_LLM === '1',
     agentGasless: env.AGENT_GASLESS === '1',
+    movedWindowHours: int('MOVED_WINDOW_HOURS', env.MOVED_WINDOW_HOURS, 72, { min: 1 }),
     engineStateFile: mode === 'live' ? pick(env.ENGINE_STATE_FILE, join(homedir(), '.parapet', 'engine-state.json')) : pick(env.ENGINE_STATE_FILE) ?? null,
     merchantStateFile: mode === 'live' ? pick(env.MERCHANT_STATE_FILE, join(homedir(), '.parapet', 'merchant-state.json')) : pick(env.MERCHANT_STATE_FILE) ?? null,
     relayer: {

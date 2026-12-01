@@ -12,3 +12,5 @@ export { shieldCheck, explainShield, isLookalike, diffDigits, SHIELD_MESSAGES } 
 export { notificationText, NOTIFICATION_KINDS } from './notify-messages.js';
 export * from './pq.js';
 export { INTENT_TYPES, DEFAULT_INTENT_TTL_SECONDS, intentDomain, intentMessage, intentDigest, isHighS, signPaymentIntent, recoverIntentSigner, relayBody, relayPay } from './intent.js';
+export { recentlyMovedFrom, DEFAULT_MOVED_WINDOW_HOURS, MOVED_MESSAGE } from './moved.js';
+export { receiptsToCsv, csvCell, RECEIPT_CSV_HEADER } from './csv.js';

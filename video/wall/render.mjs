@@ -8,7 +8,7 @@ const b = await chromium.launch(); const pg = await b.newPage({ viewport: { widt
 await pg.goto(`http://127.0.0.1:${srv.address().port}/video/wall/wall.html`); const dur = await pg.evaluate(() => window.__ready);
 const tmp = out + '.tmp.mp4', n = Math.round(dur * 30);
 const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', '30', '-c:v', 'mjpeg', '-i', '-', '-i', voice,
-  '-c:v', 'libx264', '-crf', '17', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', tmp], { stdio: ['pipe', 'inherit', 'inherit'] });
+  '-c:v', 'libx264', '-crf', '17', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ac', '2', '-ar', '48000', '-b:a', '192k', '-shortest', '-movflags', '+faststart', tmp], { stdio: ['pipe', 'inherit', 'inherit'] });
 for (let i = 0; i < n; i++) {
   const d = await pg.evaluate((t) => { window.draw(t); return document.getElementById('c').toDataURL('image/jpeg', 0.92); }, i / 30);
   if (!ff.stdin.write(Buffer.from(d.split(',')[1], 'base64'))) await new Promise((r) => ff.stdin.once('drain', r));

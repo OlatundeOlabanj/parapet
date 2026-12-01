@@ -25,8 +25,8 @@ export class EngineApi {
    * @param {object} o.config {chainId, explorer, vault, registry, token, backend, merchantUrl, merchantPayee, merchantName, agent, corsOrigin}
    * @param {{agent?: object, redteam?: object}} [o.services] agent runner (T2.9) and red team (T2.10)
    */
-  constructor({ engine, rpc, chaos, vaultEvents = null, registry = null, proof = null, shield = null, notifier = null, config, services = {} }) {
-    Object.assign(this, { engine, rpc, chaos, vaultEvents, registry, proof, shield, notifier, config, services });
+  constructor({ engine, rpc, chaos, vaultEvents = null, registry = null, proof = null, shield = null, notifier = null, pq = null, relayer = null, config, services = {} }) {
+    Object.assign(this, { engine, rpc, chaos, vaultEvents, registry, proof, shield, notifier, pq, relayer, config, services });
   }
 
   // ------------------------------------------------------------------ handlers
@@ -64,6 +64,7 @@ export class EngineApi {
         backend: c.backend, // "live" or "mock". Everything under mock is simulated
         tokenDecimals: 6,
         agent: c.agent,
+        relayer: c.relayer ?? { enabled: false },
         merchantUrl: c.merchantUrl,
         merchantName: c.merchantName,
         merchantPayee: c.merchantPayee,
@@ -151,7 +152,7 @@ export class EngineApi {
   async payeeCheck(query) {
     if (!this.registry) throw new AppError('registry_not_configured', 'No registry address is configured, so names cannot be checked.', { status: 503 });
     try {
-      return await checkPayee({ registry: this.registry, name: query.get('name'), address: query.get('address') });
+      return await checkPayee({ registry: this.registry, name: query.get('name'), address: query.get('address'), pq: this.pq });
     } catch (e) {
       if (e instanceof AppError) throw e;
       throw new AppError('chain_unreachable', 'The registry could not be read. Try again in a moment.', { status: 502 });
@@ -184,6 +185,17 @@ export class EngineApi {
       let r = m(/^\/api\/payments\/([^/]+)$/);
       if (r) return await only(method, 'GET', async () => ({ status: 200, body: this.getPayment(r[1]) }));
       if (pathname === '/api/payee/check') return await only(method, 'GET', async () => ({ status: 200, body: await this.payeeCheck(query) }));
+      if (pathname === '/api/payee/statement') {
+        return await only(method, 'POST', async () => {
+          if (!this.pq) throw new AppError('not_available', 'Post-quantum payee statements are not enabled on this engine (no PayeeKeys address is set).', { status: 501 });
+          try {
+            return { status: 200, body: await this.pq.submit(body ?? {}) };
+          } catch (e) {
+            if (e instanceof AppError) throw e;
+            throw new AppError('chain_unreachable', 'The key commitment could not be read. Try again in a moment.', { status: 502 });
+          }
+        });
+      }
       if (pathname === '/api/proof') {
         return await only(method, 'GET', async () => {
           if (!this.proof) throw new AppError('not_available', 'The proof feed is not available in this build.', { status: 501 });
@@ -199,6 +211,19 @@ export class EngineApi {
           if (method === 'DELETE') return { status: 200, body: this.notifier.unsubscribe(body?.endpoint) };
           return notAllowed();
         }
+      }
+      if (pathname === '/api/relay/status') {
+        return await only(method, 'GET', async () => {
+          if (!this.relayer) return { status: 200, body: { enabled: false, message: 'Gasless relaying is off. Set RELAYER_KEY to a wallet that holds only network gas.' } };
+          return { status: 200, body: await this.relayer.status() };
+        });
+      }
+      if (pathname === '/api/relay/pay') {
+        return await only(method, 'POST', async () => {
+          if (!this.relayer) throw new AppError('not_available', 'Gasless relaying is off on this engine. Set RELAYER_KEY to enable it.', { status: 501 });
+          const out = await this.relayer.relay(body);
+          return { status: out.status === 'pending' ? 202 : 200, body: { ...out, simulated: this.config.backend !== 'live' } };
+        });
       }
       if (pathname === '/api/shield/check') {
         return await only(method, 'GET', async () => {

@@ -41,7 +41,7 @@ for (const [label, url] of [['file://', fileUrl('index.html')], ['static server'
   const lightBg = await bg();
   await page.click('#theme-btn');
   const darkBg = await bg();
-  check('theme toggle switches light to dark', lightBg === 'rgb(237, 234, 227)' && darkBg === 'rgb(18, 22, 28)', lightBg + ' -> ' + darkBg);
+  check('theme toggle switches light to dark', lightBg === 'rgb(244, 244, 241)' && darkBg === 'rgb(11, 11, 12)', lightBg + ' -> ' + darkBg);
   check('theme button reports state', (await page.getAttribute('#theme-btn', 'aria-pressed')) === 'true' && (await page.getAttribute('#theme-btn', 'aria-label')) === 'Switch to light theme');
   await page.click('#theme-btn');
   check('theme toggle switches back', (await bg()) === lightBg);
@@ -51,7 +51,7 @@ for (const [label, url] of [['file://', fileUrl('index.html')], ['static server'
   const skip = await page.evaluate(() => document.activeElement.className);
   check('first Tab lands on the skip link', skip === 'skip', skip);
   const ring = await (async () => { await page.keyboard.press('Tab'); return page.evaluate(() => { const s = getComputedStyle(document.activeElement); return s.outlineColor + ' ' + s.outlineWidth + ' ' + s.outlineOffset + ' | ' + s.boxShadow; }); })();
-  check('focus ring: 1px ink outer edge at 4px offset, 2px gap then 2px amber ring', ring.startsWith('rgb(18, 22, 28) 1px 4px') && ring.includes('rgb(255, 176, 32) 0px 0px 0px 4px'), ring);
+  check('focus ring: 1px ink outer edge at 4px offset, 2px gap then 2px amber ring', ring.startsWith('rgb(13, 13, 14) 1px 4px') && ring.includes('rgb(217, 138, 0) 0px 0px 0px 4px'), ring);
   await page.goto(base + 'index.html#/receipts');
   await page.waitForSelector('#view h1');
   check('hash route marks nav item current', (await page.getAttribute('.tabs a[data-route=receipts]', 'aria-current')) === 'page');

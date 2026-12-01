@@ -81,6 +81,18 @@ The owner is only ever an encrypted keystore. The tool never prints, logs or wri
 
 **How this was tested without QDay.** The sandbox that built it cannot reach QDay. The live mode was rehearsed end to end against a local anvil started with chain id 44005: the real `Deploy.s.sol`, `update-addresses.py`, a real encrypted keystore, the agent key in `.env`, the bytecode check. Results: all 12 cases PASS; the cleanup swept back exactly the 0.070000 tUSD8 that left the vault; an agent that already existed got its exact old rules back; every refusal above fired with exit code 2 (except the gas money check, which was not triggered); no key or password appeared in any output or report. That proves the tooling. It does not prove how QDay's node behaves.
 
+## Judge re-run: read only, no keys
+
+Anyone can re-check our live run without a wallet. This reads the transaction hashes in `last-live-run.md`, fetches each receipt from the chain, decodes the vault events and prints MATCH or MISMATCH per case.
+
+```
+bash integration/judge-rerun.sh
+```
+
+It sends nothing and needs no key. Exit code 0 only if every case matches. Cases C01 to C10 are checked for the event the report claims (for example C02 must show `PaymentBlocked` with `ExceedsDailyBudget` and `ExceedsPerPaymentCap`); setup, cleanup and C00 and C11 are checked only for a receipt with success status. It also checks the chain id is 44005 and ignores logs from any other contract. It re-reads what happened; it does not re-run the cases (that is `run.sh --live`, which needs the owner keystore).
+
+Tested offline with a fake chain (`node --test integration/test/judge-rerun.test.mjs`, 6 tests: parsing the real report, a full match, a missing receipt, a wrong reason, a foreign contract, a wrong chain id and failed transactions). **Live read, 27 Nov 2026: RESULT: MATCH, 13 of 13 rows, 60 transactions read from the real RPC** (output saved in `integration/last-judge-rerun.txt`). If Node times out, the command already applies the network fix.
+
 ## Cases (the same in both modes)
 
 | ID | Case | What it proves |
@@ -118,3 +130,11 @@ Passing proves little unless the cases can fail. Each of these temporary changes
 - Several owners or several agents racing the same nonce.
 
 Made by TJS Code
+
+## Live hash lock test (second vault)
+
+```bash
+bash integration/lock-live.sh        # config/addresses.v2.json, writes integration/last-lock-run-v2.md
+```
+
+Needs the same owner keystore as the live run, and at least 0.00001 tUSD8 in the owner's balance in the vault. Sends about 10 small transactions (gas plus 0.000001 tUSD8 that is put back). It locks the owner with a fresh code chain, sends four attacks WITHOUT the right code that are mined as Reverted, spends one code correctly, shows a replayed code fail, then disables the lock with the next code. The codes go to a 0600 temp file that is deleted at the end and are never printed. Rehearsed on a local anvil with the real contracts (12 PASS); the testnet run is the owner's.

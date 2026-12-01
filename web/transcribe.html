@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>Voice timing, Parapet</title>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/sentry.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main id="view" class="page" tabindex="-1">
+  <h1 class="disp">Voice timing</h1>
+  <p class="lead">Builder tool. Pick a voice recording; the page asks Groq for the words and when each one is spoken, so the film can be timed to your voice.</p>
+  <section class="card" aria-labelledby="t-how">
+    <h2 id="t-how">How it works</h2>
+    <p class="small">Your recording goes straight from this page to Groq (api.groq.com). The key you type stays in this tab, is never saved and is never sent anywhere else. Close the tab afterwards.</p>
+    <label class="small" for="key">Groq key</label>
+    <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="paste here, not in chat">
+    <label class="small" for="file">Recording</label>
+    <input id="file" type="file" accept="audio/*,.aac,.m4a,.mp3,.wav">
+    <p><button id="go" class="btn" type="button">Get words and times</button></p>
+    <p id="status" class="small" role="status"></p>
+  </section>
+  <section class="card" aria-labelledby="t-out" hidden id="out-card">
+    <h2 id="t-out">Result</h2>
+    <p class="small">Copy everything in the box and paste it to Claude.</p>
+    <textarea id="out" rows="14" readonly spellcheck="false"></textarea>
+    <p><button id="copy" class="btn" type="button">Copy</button></p>
+  </section>
+</main>
+<footer class="foot"><p class="made">Made by TJS Code</p></footer>
+<script src="js/transcribe.js"></script>
+</body>
+</html>

@@ -23,6 +23,15 @@ After the contracts are deployed, edit `web/config.js` once (vault, registry and
 
 `index.html?mode=live&vault=0xVAULT&registry=0xREGISTRY&vaultBlock=DEPLOYBLOCK&registryBlock=DEPLOYBLOCK`
 
+## Live links that work with no setup
+
+Since 27 Nov 2026 `mode=live` defaults to the deployed vault and registry (docs/DEPLOYMENTS.md), so these two links need no other values:
+
+- `proof.html?mode=live` reads the real vault on chain 44005: receipts, blocked attempts, verify a receipt. No wallet.
+- `index.html?mode=live&owner=0xOWNER` is a read only view of one owner's vault.
+
+Add `&defaults=off` to turn the built in addresses off (used by the test that checks the "needs addresses" message). Mock mode never reads a chain.
+
 ## Read only without a wallet
 
 To show a vault to someone who has no wallet, add `&owner=0xOWNER`. The page shows that owner's balance, rules and receipts straight from the chain and says it is a read only view. Approve, reject, revoke and deposit say that the owner's wallet is needed.
@@ -41,6 +50,6 @@ The app checks the engine when it opens. If it does not answer it shows **Read o
 
 ## Not verified
 
-- I have not deployed this to Netlify or GitHub Pages. I could only serve the folder from a local static server and open it from a `file://` address.
+- This was deployed to Netlify by hand (drag and drop of the `web` folder without `tests`) at https://parapet-payee-check.netlify.app/ . GitHub Pages was not tried. Updates are manual uploads until a deploy hook is set up.
 - The explorer API's answer shape and whether it allows requests from a web page (CORS) are assumed. If it does not, log reads fall back to the RPC and the browser console shows one failed request.
 - Not tested on a real phone.

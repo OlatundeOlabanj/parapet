@@ -59,6 +59,8 @@ export function loadConfig(env = process.env, { addressesPath = DEFAULT_ADDRESSE
   const vault = addr('VAULT_ADDRESS', pick(env.VAULT_ADDRESS, ct.AllowanceVault?.address));
   const registry = addr('REGISTRY_ADDRESS', pick(env.REGISTRY_ADDRESS, ct.PayeeRegistry?.address));
   const token = addr('TOKEN_ADDRESS', pick(env.TOKEN_ADDRESS, ct.tUSD8?.address));
+  const relayerKey = pick(env.RELAYER_KEY);
+  if (relayerKey && !/^0x[0-9a-fA-F]{64}$/.test(relayerKey)) throw new ConfigError('RELAYER_KEY must be 0x plus 64 hex characters.', ['RELAYER_KEY']);
   const agentKey = pick(env.AGENT_PRIVATE_KEY);
   if (agentKey && !/^0x[0-9a-fA-F]{64}$/.test(agentKey)) throw new ConfigError('AGENT_PRIVATE_KEY must be 0x plus 64 hex characters.', ['AGENT_PRIVATE_KEY']);
 
@@ -119,6 +121,7 @@ export function loadConfig(env = process.env, { addressesPath = DEFAULT_ADDRESSE
     explorer: pick(env.EXPLORER_URL, net.explorer, 'https://explorer-test.qday.info'),
     vault,
     registry,
+    payeeKeys: addr('PAYEE_KEYS_ADDRESS', pick(env.PAYEE_KEYS_ADDRESS, ct.PayeeKeys?.address)),
     token,
     vaultDeployBlock: vaultBlock ?? 0,
     registryDeployBlock: registryBlock ?? 0,
@@ -151,8 +154,15 @@ export function loadConfig(env = process.env, { addressesPath = DEFAULT_ADDRESSE
     redteamFundWei: pick(env.REDTEAM_FUND_WEI, '20000000000000000'),
     groqModel: pick(env.GROQ_MODEL) ?? null,
     mockLlm: env.MOCK_LLM === '1',
+    agentGasless: env.AGENT_GASLESS === '1',
     engineStateFile: mode === 'live' ? pick(env.ENGINE_STATE_FILE, join(homedir(), '.parapet', 'engine-state.json')) : pick(env.ENGINE_STATE_FILE) ?? null,
     merchantStateFile: mode === 'live' ? pick(env.MERCHANT_STATE_FILE, join(homedir(), '.parapet', 'merchant-state.json')) : pick(env.MERCHANT_STATE_FILE) ?? null,
+    relayer: {
+      maxPerHour: int('RELAYER_MAX_PER_HOUR', env.RELAYER_MAX_PER_HOUR, 30, { min: 1 }),
+      maxPerAgentPerHour: int('RELAYER_MAX_PER_AGENT_PER_HOUR', env.RELAYER_MAX_PER_AGENT_PER_HOUR, 10, { min: 1 }),
+      maxDeadlineSeconds: int('RELAYER_MAX_DEADLINE_SECONDS', env.RELAYER_MAX_DEADLINE_SECONDS, 900, { min: 10 }),
+      waitMs: int('RELAYER_WAIT_MS', env.RELAYER_WAIT_MS, 60_000, { min: 0 }),
+    },
     notify: {
       webhookFormat: oneOf('NOTIFY_WEBHOOK_FORMAT', env.NOTIFY_WEBHOOK_FORMAT, ['auto', 'discord', 'telegram', 'generic'], 'auto'),
       telegramChatId: pick(env.NOTIFY_TELEGRAM_CHAT_ID) ?? null,
@@ -171,7 +181,7 @@ export function loadConfig(env = process.env, { addressesPath = DEFAULT_ADDRESSE
       allowLocalPush: env.NOTIFY_PUSH_ALLOW_LOCAL === '1',
     },
     warnings,
-    secrets: { agentPrivateKey: agentKey ?? null, groqApiKey: env.GROQ_API_KEY ?? null, webhookUrl, resendApiKey: pick(env.RESEND_API_KEY) ?? null, vapidPrivateKey: pick(env.VAPID_PRIVATE_KEY) ?? null },
+    secrets: { agentPrivateKey: agentKey ?? null, relayerPrivateKey: relayerKey ?? null, groqApiKey: env.GROQ_API_KEY ?? null, webhookUrl, resendApiKey: pick(env.RESEND_API_KEY) ?? null, vapidPrivateKey: pick(env.VAPID_PRIVATE_KEY) ?? null },
   };
 }
 

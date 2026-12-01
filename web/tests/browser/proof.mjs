@@ -124,4 +124,16 @@ async function open(c, { width = 360, scheme = 'light', u } = {}) {
   check('explorer down: the only errors are the failed explorer requests', dead.errors.every(e => e.includes('127.0.0.1:1') || /Failed to load resource|ERR_CONNECTION/.test(e)), dead.errors.join(' | '));
   await dead.ctx.close(); await x.close(); await c.close();
 }
+{ // hash lock section: the recorded run, with four reverted attack transactions linked to the explorer
+  const c = await chain();
+  const { ctx, page, errors } = await open(c, { width: 1100 });
+  await page.waitForSelector('#lockrun .lock-grid');
+  const L = await page.evaluate(() => ({ title: document.title, sum: document.querySelector('.lock-sum').textContent, links: [...document.querySelectorAll('#lockrun a')].map(a => a.href), reasons: [...document.querySelectorAll('#lockrun .num')].map(n => n.textContent), h1y: document.querySelector('h1').getBoundingClientRect().top, hdr: document.querySelector('.top').getBoundingClientRect().bottom }));
+  check('proof page: title is "Proof, Parapet"', L.title === 'Proof, Parapet', L.title);
+  check('hash lock: 12 of 12 steps passed', /12 of 12 steps passed/.test(L.sum), L.sum.slice(0, 60));
+  check('hash lock: seven transactions linked (four attacks, owner code, deposit, replay) to the explorer', L.links.length === 7 && L.links.every(h => /explorer-test\.qday\.info\/tx\/0x[0-9a-f]{64}$/.test(h)), String(L.links.length));
+  check('hash lock: reasons HashLockRequired x2 and BadHashCode x3 are shown', L.reasons.filter(r => r === 'HashLockRequired').length === 2 && L.reasons.filter(r => r === 'BadHashCode').length === 3, L.reasons.join());
+  check('proof page: the first heading is not under the sticky header', L.h1y >= L.hdr - 1, L.h1y + ' vs ' + L.hdr);
+  await ctx.close(); await c.close();
+}
 await browser.close(); srv.close(); done();

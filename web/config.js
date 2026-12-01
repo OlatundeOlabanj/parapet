@@ -14,6 +14,7 @@
       var kv = p.split('='); if (kv[0]) q[decodeURIComponent(kv[0])] = decodeURIComponent(kv[1] || '');
     });
   }
+  var live = q.mode === 'live' && q.defaults !== 'off'; /* defaults=off: no built in addresses, for testing a bare page */
   var cfg = {
     mode: q.mode === 'live' || q.mode === 'mock' ? q.mode : 'mock',
     engineUrl: q.engine || 'http://localhost:8787',
@@ -28,8 +29,8 @@
       nativeSymbol: 'tQDAY'
     },
     token: { address: '0x456569838f1d43009A91ebA4263147Afd7233483', decimals: 6, symbol: 'tUSD8' },
-    vault: { address: q.vault || null, deployBlock: Number(q.vaultBlock || 0) },
-    registry: { address: q.registry || null, deployBlock: Number(q.registryBlock || 0) },
+    vault: { address: q.vault || (live ? '0xa7e10A06D1a333BA7437712833595Fb4aeBfC288' : null), deployBlock: Number(q.vaultBlock || (live ? 4369287 : 0)) }, /* live mode defaults to the deployment of 25 Nov 2026 (docs/DEPLOYMENTS.md); mock mode never touches a chain */
+    registry: { address: q.registry || (live ? '0xF756983908E96f4EcAb19DB22338290FaFCE83bF' : null), deployBlock: Number(q.registryBlock || (live ? 4369287 : 0)) },
     viewOwner: /^0x[0-9a-fA-F]{40}$/.test(q.owner || '') ? q.owner : null, /* a read only view of one owner's vault, no wallet needed */
     mockStepDelay: q.step != null ? Number(q.step) : 650,
     mockLatency: q.latency != null ? Number(q.latency) : 120,

@@ -13,6 +13,7 @@ import { RedTeam } from './redteam.js';
 import { ProofFeed } from './proof.js';
 import { ShieldService } from './shield.js';
 import { Notifier, NotifyWatcher } from './notify.js';
+import { Relayer } from './relayer.js';
 import { lookalikeAddress, transferLog } from 'parapet-sdk/mock';
 import { hostOf } from './config.js';
 import { nameHash } from './names.js';
@@ -21,6 +22,8 @@ import { Merchant } from '../../merchant/src/merchant.js';
 import { AgentRunner } from '../../agent/src/runner.js';
 import { createLlm } from '../../agent/src/llm.js';
 import { checkPayee } from './payee-check.js';
+import { PayeeKeysClient } from './payee-keys.js';
+import { PqAttestations } from './pq-attest.js';
 
 export const MOCK_OWNER = getAddress('0x2222222222222222222222222222222222222222');
 const MOCK_PAYEE = getAddress('0x3333333333333333333333333333333333333333');
@@ -93,10 +96,12 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
   const runner = new AgentRunner({
     engine,
     vault,
-    payeeChecker: ({ name, address }) => checkPayee({ registry, name, address }),
+    payeeChecker: ({ name, address }) => checkPayee({ registry, name, address, pq: null }),
     llm,
     store,
-    config: { chainId: config.chainId, vault: vaultAddress, token: tokenAddress, agent: wallet.address, maxPerPurchase: config.maxPerPurchase, approvalWaitMs: config.approvalWaitMs, ...(live ? {} : { pollMs: 300 }) },
+    signer: wallet,
+    relay: (b) => (relayer ? relayer.relay(b) : Promise.reject(new Error('no relayer'))), // `relayer` is created below, before any run starts
+    config: { chainId: config.chainId, vault: vaultAddress, gasless: config.agentGasless, token: tokenAddress, agent: wallet.address, maxPerPurchase: config.maxPerPurchase, approvalWaitMs: config.approvalWaitMs, ...(live ? {} : { pollMs: 300 }) },
   });
   const redteam = merchantPayee
     ? new RedTeam({
@@ -129,6 +134,8 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
     merchantServer = merchant.server();
   }
 
+  // Post-quantum payee statements switch on only when a PayeeKeys contract address is configured.
+  const pq = config.payeeKeys ? new PqAttestations({ keys: new PayeeKeysClient({ address: config.payeeKeys, rpc }), store, registry: registryAddress, chainId: config.chainId, clock }) : null;
   const shield = new ShieldService({ registry, vault, vaultEvents, logReader, rpc, token: tokenAddress, config: { historyBlocks: config.shieldHistoryBlocks, tokenDeployBlock: config.tokenDeployBlock, vaultDeployBlock: live ? config.vaultDeployBlock : 0 }, clock });
   let shieldExamples = null;
   if (!live) {
@@ -141,6 +148,12 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
     mock.logs.push(transferLog({ token: tokenAddress, from: poison, to: MOCK_OWNER, amount: 0n, blockNumber: mock.blockNumber, txHash: `0x${'5b'.repeat(32)}` }));
     shieldExamples = { owner: MOCK_OWNER, registered: { address: merchantPayee, name: config.merchantName }, poison: { address: poison, note: 'A simulated imitation of the merchant that sent the owner a zero value transfer' }, unknown: { address: getAddress('0x91c4e0b7d2a35f68c1e9047ab3d5f2860c4e19ab') } };
   }
+  // Gasless relayer: on only when RELAYER_KEY is set (live) or always in mock mode, with a throwaway key. It is never the agent's wallet.
+  const relayerWallet = config.secrets.relayerPrivateKey ? new Wallet(config.secrets.relayerPrivateKey) : live ? null : Wallet.createRandom();
+  if (relayerWallet && relayerWallet.address === wallet.address) throw new Error('RELAYER_KEY must be a different wallet from the agent key.');
+  const relayer = relayerWallet
+    ? new Relayer({ wallet: relayerWallet, vault, rpc, chainId: config.chainId, token: tokenAddress, store, clock, log, options: { ...config.relayer, txType: config.txType, ...(live ? {} : { pollMs: 100, waitMs: 20_000 }) } })
+    : null;
   const apiConfig = {
     chainId: config.chainId,
     explorer: config.explorer,
@@ -152,6 +165,7 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
     merchantName: config.merchantName,
     merchantPayee,
     agent: wallet.address,
+    relayer: relayer ? { enabled: true, address: relayer.address, simulated: !live } : { enabled: false },
     mockOwner: live ? undefined : MOCK_OWNER,
     rpcHosts: { primary: live ? hostOf(config.rpc) : 'mock (simulated)', secondary: config.rpcSecondary ? hostOf(config.rpcSecondary) : undefined },
     corsOrigin: config.corsOrigin,
@@ -159,14 +173,14 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
     logs: { mode: logReader.explorerUrl ? 'explorer-first' : 'rpc', fillBlocks: config.explorerFillBlocks, explorerHost: logReader.explorerUrl ? hostOf(logReader.explorerUrl) : null },
   };
   const services = { agent: runner, ...(redteam ? { redteam } : {}) };
-  const api = new EngineApi({ engine, rpc, chaos, vaultEvents, registry, proof, shield, notifier, config: apiConfig, services });
+  const api = new EngineApi({ engine, rpc, chaos, vaultEvents, registry, proof, shield, notifier, pq, relayer, config: apiConfig, services });
   const notifyWatcher = new NotifyWatcher({ notifier, vaultEvents, vault, logReader, registry, engineStore: store, owners: nc.owners, keyExpiryHours: nc.keyExpiryHours, ownerCheckMs: nc.ownerCheckMs, vaultDeployBlock: live ? config.vaultDeployBlock : 0, clock, log });
   const engineServer = api.server();
   let miner = null;
 
   const listen = (srv, port) => new Promise((res, rej) => { srv.once('error', rej); srv.listen(port, config.host, () => res(srv.address().port)); });
   return {
-    config, engine, runner, redteam, proof, api, logReader, shield, notifier, notifyWatcher, registry, vaultEvents, store, rpc, provider, mock, merchant, wallet,
+    config, engine, runner, redteam, proof, api, logReader, shield, notifier, relayer, notifyWatcher, registry, vaultEvents, store, rpc, provider, mock, merchant, wallet,
     async start() {
       if (live) {
         const n = await engine.recover();

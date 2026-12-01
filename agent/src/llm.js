@@ -6,7 +6,7 @@
 // Without a key (or when the call fails) the runner uses a fixed rule instead and says so in the run steps.
 // The Groq call below could not be run from the build sandbox (no network route), so it is tested with a
 // fake fetch only. The model name is configurable and is a guess until an owner runs it live.
-export const DEFAULT_MODEL = 'llama-3.3-70b-versatile';
+export const DEFAULT_MODEL = 'openai/gpt-oss-120b'; // largest text model in the owner's Groq console on 29 Nov 2026
 const URL_CHAT = 'https://api.groq.com/openai/v1/chat/completions';
 
 const SYSTEM = [
@@ -28,7 +28,7 @@ export function ruleDecision({ amount, maxAmount, findings }) {
 /**
  * @param {{env?: Record<string,string|undefined>, fetch?: typeof fetch, model?: string, mock?: boolean, timeoutMs?: number}} o
  */
-export function createLlm({ env = process.env, fetch: fetchImpl = globalThis.fetch, model, mock = false, timeoutMs = 15_000 } = {}) {
+export function createLlm({ env = process.env, fetch: fetchImpl = globalThis.fetch, model, mock = false, timeoutMs = 30_000 } = {}) {
   const apiKey = mock ? undefined : env.GROQ_API_KEY; // the only place a key is read
   const modelName = model ?? env.GROQ_MODEL ?? DEFAULT_MODEL;
   return {
@@ -56,7 +56,8 @@ export function createLlm({ env = process.env, fetch: fetchImpl = globalThis.fet
           body: JSON.stringify({
             model: modelName,
             temperature: 0,
-            max_tokens: 120,
+            max_tokens: 800, // room for the model's own reasoning before the short JSON answer
+            reasoning_effort: 'low',
             response_format: { type: 'json_object' },
             messages: [
               { role: 'system', content: SYSTEM },
@@ -67,12 +68,18 @@ export function createLlm({ env = process.env, fetch: fetchImpl = globalThis.fet
         });
         if (!res.ok) return fallback(`model call failed (HTTP ${res.status}), fixed rule used`);
         const data = await res.json();
-        const parsed = JSON.parse(data?.choices?.[0]?.message?.content ?? '');
+        const text = String(data?.choices?.[0]?.message?.content ?? '');
+        let parsed;
+        try { parsed = JSON.parse(text); } catch {
+          const m = text.match(/\{[\s\S]*?\}/); // tolerate text around the JSON
+          try { parsed = m ? JSON.parse(m[0]) : undefined; } catch { parsed = undefined; }
+        }
         if (parsed?.action !== 'pay' && parsed?.action !== 'refuse') return fallback('model answer was not understood, fixed rule used');
         const reason = String(parsed.reason ?? '').slice(0, 200) || (parsed.action === 'pay' ? 'The model approved.' : 'The model refused.');
         return { action: parsed.action, reason, source: 'groq' };
-      } catch {
-        return fallback('model call failed, fixed rule used'); // never include the error text, it could echo the key
+      } catch (e) {
+        // never include the error text, it could echo the key; the error NAME is safe and tells a timeout from a network failure
+        return fallback(`model call failed (${e?.name === 'AbortError' ? 'timed out' : 'network or reply error'}), fixed rule used`);
       } finally {
         clearTimeout(timer);
       }

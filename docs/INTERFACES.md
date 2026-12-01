@@ -582,3 +582,62 @@ Consequences, all binding:
 - Finality in the run was the 30 second confirmation fallback, not the chain's `finalized` tag. The agent `0xe57b01D440Fc55BE030695BE96E8F875Afe182D9` stays registered with daily 0.80 tUSD8 test rules.
 - Not covered by this run: `payBySig`, the Payee Shield, the web app in live mode, a real wallet, the red team page.
 
+### 1.18 T1.15 hash lock built (26 Nov 2026, by the controller, not yet deployed)
+
+- Built by the controller because all three builder accounts hit their limits. It needs an independent review by a builder account before it is deployed and before anything calls it audited. Not deployed. The vault on chain 44005 (`0x2123...C3BE`) does not have it.
+- Differences from 1.8, decided while building: (1) `withdraw(amount)` also reverts `HashLockRequired` when a lock is active, has codes left and `amount >= threshold`; the new `withdrawWithCode(amount, code)` is the way out. Without this an attacker holding only the owner key could empty the vault, so the lock would have protected approvals only. Below the threshold nothing needs a code. (2) `approvePaymentWithCode` also works below the threshold and always uses a code. (3) New errors: `HashLockRequired`, `BadHashCode`, `InvalidHashLock` (length not 1 to 1,000), `NoActiveHashLock` (no lock, or every code used). (4) `HashLockUsed(owner, receiptId, remaining)` has `receiptId` 0 for a withdrawal. (5) `NotPending` is reported before `HashLockRequired`. (6) A failed approval or withdrawal never uses up a code, because the whole call reverts. (7) No new immutables, so the bytecode checker still expects 12 slots.
+- Honest scope, unchanged: it protects LARGE approvals and large withdrawals against an attacker who holds only the owner's ECDSA key. Amounts below the threshold are not protected. It does not help if the attacker also has the codes. It does not make the owner key post-quantum. Lost codes mean large amounts cannot move until the lock is used up and renewed (an exhausted lock is replaced without a code, and while it is exhausted nothing is protected).
+- Tests: `contracts/test/HashLock.t.sol`, 35 tests (one is the shared vector with the SDK) (set, replace, disable, valid, wrong, replayed, skipped, wrong owner or vault or chain, threshold below, equal and above, threshold 0, window, re-checks, exhaustion and renewal, withdraw gate, the attacker case, gas, one fuzz walk of the chain at 1,000 runs). Whole suite: 261 pass in the Foundry 1.9.0 summary (263 test functions). Gas of one `approvePaymentWithCode`: 161,517 including the token transfer. Opcode scan: 0 Cancun opcodes. ABI files regenerated; `sdk/src/abi.js` and `web/js/abi.js` have the new lines. Slither was NOT re-run (the controller's sandbox cannot download a compiler); a builder must run it.
+- SDK helpers (`sdk/src/hashlock.js`: `generateHashChain`, `nextCode`, `setHashLockArgs`, `isNextCode`, 6 tests) are done and match the contract vector. MCP server tools for the lock are still open.
+- Still to do: independent review and Slither (Builder 1 when reset), web screen (T3.22), red team attack `stolen_owner_key` (T2.23b), second vault deploy reusing the registry, then `config/addresses.json`.
+
+### 1.19 Node network fix done (26 Nov 2026)
+
+- T2.23(a) is in `main`: `sdk/src/net.js` sets IPv4 first and turns off address auto selection from code (same effect as `NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection"`). Importing the SDK applies it; the engine start, `probe-chain.mjs` and `integration/src/main.mjs` call it too. A connect timeout that survives the retries carries the plain hint. The owner no longer needs the NODE_OPTIONS line. Tested with a fake timeout; not yet run against the real RPC from the owner's machine.
+
+### 1.20 Hash lock screen built (26 Nov 2026, controller)
+
+- Web: the Rules page has a Hash lock card (create with an amount and 10, 50 or 100 codes; the secret is made in the browser, the codes file downloads BEFORE the lock is sent, nothing secret goes on the network, a test checks it). The Queue and Withdraw ask for a code when the amount is at or above the lock amount. Turning the lock off needs the next code. A vault without `hashLockOf` (the one deployed on 25 Nov) shows "Not on this vault" and nothing else changes.
+- `Core.lockStep`, `lockChain`, `lockPickCode` match the contract and SDK vector. Not tested: the live path against a real chain with the lock (no such vault exists until the second deploy).
+- Still open for the web: the Quantum safety panel (T3.25), a red team page entry for the stolen owner key (T2.23b needs the engine part first).
+
+### 1.24 Ledger room re-skin built (28 Nov 2026, controller)
+
+- `web/css` rewritten to docs/DESIGN.md: graphite tokens with one amber accent, self hosted Geist (`web/fonts`), wall meter, ledger rows, checkpoint line, left navigation rail and a full width multi column layout on desktop (cap about 1680 px), single column with bottom tabs on phones.
+- No behaviour, element id or API change. New tests: `design-lint.test.mjs`, contrast for every token pair in both themes, `browser/ledger.mjs` (5 widths, both themes). Not tested on a real phone, Safari or Firefox.
+
+### 1.18.1 Hash lock reworked after an independent review (27 Nov 2026, supersedes the rules in 1.8 and 1.18 where they differ)
+
+A fresh reviewer (a separate agent that had not seen the design reasoning, read only, no compiler) read PR 58 on 27 Nov and reported a critical bypass and a high severity drain. The controller checked each finding against the code before acting. The contract, tests, SDK and ABIs were reworked on branch `t1-15-hash-lock`. **The reworked version has not had a second independent review. Slither has not been run.**
+
+Findings and what changed:
+1. **Critical, fixed.** With only the owner key an attacker could `setAgent` a new key with huge limits, `setPayeeAllowed` his own address, and pay at once, with no code. Now, while a lock is on (`head != 0`), `setAgent`, `updateRules` and `setPayeeAllowed(..., true)` revert `HashLockRequired`. The `...WithCode` variants (`setAgentWithCode`, `updateRulesWithCode`, `setPayeeAllowedWithCode`) take a code. Removing a payee, `revokeAgent`, `rejectPayment` and `deposit` stay free (they only tighten or add funds).
+2. **High, fixed.** The per call threshold on withdrawals allowed draining in pieces. Now `withdraw` reverts `HashLockRequired` for any amount while a lock is on. `withdrawWithCode` is the only way. The threshold now applies to `approvePayment` only.
+3. **Medium, documented, not fixed.** A code shown on the network before it is mined is one time authority for any single action. Whoever holds the owner key and sees it first can use it first, up to the full balance. A commit and reveal step would close this and is not built. Use it only through a path that does not show the code early. Tested as an honest limit.
+4. **Medium, fixed.** A lock could switch itself off by running out of codes, and then be replaced with no code. Now a lock stays on until the owner replaces or disables it with a code. The last code of a chain is reserved for `setHashLock` (`LastCodeReserved` for any other action), so `remaining` counts usable codes only.
+5. **Medium, fixed.** `setHashLock(anchor, length, threshold, code, proof)` now needs the proof `c[n-1]` with `H(proof) == anchor` (`BadHashProof`). A chain derived for the wrong owner, vault or chain is caught when set, not when the owner is already locked out. The proof becomes the head and is public from then on. `length` is now 3 to 1000: one proof, one reserved, the rest usable.
+6. **Low, fixed.** An anchor can be used once per owner (`AnchorReused`), so old revealed codes cannot come back to life.
+7. **Known limit.** An agent payment at or below that agent's own `approvalThreshold` executes without the owner, lock or no lock. That is the agent's existing rule, set before the lock or with a code. Agents keep working under their existing rules while the lock is on.
+
+New honest scope sentence: while a lock is on, someone who holds only the owner's ECDSA key cannot withdraw, add or change an agent, allow a payee, or approve a payment at or above the threshold without a code, unless they can see a code before it is mined. It does not make the owner key post-quantum. Lost codes mean those actions are blocked until the owner rotates with the reserved code, which is why the reserved code must be kept.
+
+Tests: `contracts/test/HashLock.t.sol` 45 tests, whole contract suite 271 pass (Foundry, local, 27 Nov). SDK `sdk/src/hashlock.js`: `setHashLockArgs` now returns five values (the fifth is the proof), `nextCode(chain, remaining)` returns `c[remaining]`, `usableCodes`, `reservedOnly`, `MIN_LOCK_LENGTH` 3. Web screen (PR 59) and docs must follow: the Rules page needs a code for add or change agent and allow payee while a lock is on.
+
+### 1.21 ERC-4337 and ERC-8004 re-measured (27 Nov 2026)
+
+- `cast code` on rpc-test.qday.info, run by the owner on 26 Nov: code exists at `0xF45E7f39Caba1d2055f613970575a7e7069636Be` (the ERC-8004 registry another team uses) and at the canonical EntryPoint v0.7 `0x0000000071727De22E5E9d8BAf0edAc6f37da032`. This replaces the 18 Nov wording "not live" in sections 9 and 12 for those two addresses. The canonical ERC-8004 addresses still had no code on 18 Nov; not re-checked.
+- We still do not integrate or claim ERC-4337 or ERC-8004. Open question for the controller: an optional read of that registry in the payee check. Needs its interface read from chain first.
+
+### 1.22 judge-rerun (27 Nov 2026)
+
+`integration/judge-rerun.sh` (code `integration/src/judge-rerun.mjs`) is a read-only, keyless re-check of `integration/last-live-run.md`: it fetches each listed transaction receipt, decodes vault events and prints MATCH or MISMATCH per case, exit 0 only if all match. Offline test: `integration/test/judge-rerun.test.mjs` (6 tests, fake chain). Run against the real RPC on 27 Nov 2026 on the owner's machine: RESULT MATCH, 13 of 13 rows, 60 transactions (`integration/last-judge-rerun.txt`). It adds no contract or API change.
+
+### 1.23 PayeeKeys and post-quantum payee statements (27 Nov 2026, branch ctl/pq-payee-keys)
+
+New contract `PayeeKeys(registry, changeDelay)`: `commit(nameHash, keyHash)`, `cancelChange(nameHash)`, `lock(nameHash)`, `keyOf(nameHash) -> (active, pending, pendingAt, committedAt, locked)`; events KeyCommitted, KeyChangeProposed, KeyChangeCancelled, KeyLocked; errors NotNameOwner, ZeroKeyHash, KeyLockedForever, NothingToLock, NoPendingChange, SameKey. Only the address the registry lists for the name may call. No change to the vault or registry.
+SDK: `parapet-sdk` (and subpath `parapet-sdk/pq`) exports pqKeygen, pqKeyHash, statementDigest, signStatement, verifyStatement. Digest = keccak256(abi.encodePacked("parapet-payee-statement-v1", chainId, registry, nameHash, payee, notBefore, notAfter)); signed with ML-DSA-65 using context "parapet-payee-v1".
+Engine: `POST /api/payee/statement {statement, publicKey}` (501 if `PAYEE_KEYS_ADDRESS` unset, 400 `statement_rejected` or `no_key_committed`); `GET /api/payee/check` gains optional `pq: {level: none|attested|warning|unknown, status, keyCommitted, keyHash, committedAt, locked, pendingChange, notAfter}` only when the verdict is match and the feature is on. Verdict values unchanged. Full text and scope: docs/PQ_PAYEE_IDENTITY.md.
+
+### 1.25 recentlyMoved and the audit CSV (1 Dec 2026, controller)
+`GET /api/payee/check` (engine) and `check()` (SDK) gain an optional `recentlyMoved: {movedAt, hoursAgo, previousPayee}` when the registered name's payee address changed within `MOVED_WINDOW_HOURS` (default 72) of now. `movedAt` is ISO 8601 UTC, `hoursAgo` a number rounded to 0.1, `previousPayee` a checksummed address. Source: the registry's name transfer / re-register events (see contracts/src/PayeeRegistry.sol). It never changes the verdict and is absent when nothing moved. The web check shows an amber line "This name moved to a new address N hours ago. Check with the payee by another route."
+Audit CSV (one row per receipt, header exactly): `time_utc,status,amount_tusd8,payee_name,payee_address,reason_code,plain_reason,tx_hash,explorer_url`. Engine `GET /api/receipts.csv` and SDK `receiptsToCsv(receipts)` produce it; the web Receipts view builds the same CSV client side from the data it already holds. Values that start with `=`, `+`, `-` or `@` are prefixed with a single quote (spreadsheet formula injection).

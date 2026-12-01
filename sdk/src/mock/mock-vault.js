@@ -5,6 +5,7 @@ import { getAddress, ZeroAddress, ZeroHash } from 'ethers';
 import { receiptIdFor } from '../keys.js';
 import { BLOCK_REASON } from '../abi.js';
 import { MockRevert } from './mock-registry.js';
+import { recoverIntentSigner } from '../intent.js';
 
 const MAX_U128 = (1n << 128n) - 1n;
 const reasonIndex = (name) => BLOCK_REASON.indexOf(name);
@@ -206,6 +207,32 @@ export class MockVault {
       reason: 0,
       events: [{ name: pending ? 'PaymentQueued' : 'PaymentExecuted', args: evArgs }],
     };
+  }
+
+  /** Same checks as the contract, in the same order: expiry first, then the signature. Returns the recovered signer. */
+  _sigSigner(rawReq, deadline, signature) {
+    if (BigInt(this.now()) > BigInt(deadline)) throw new MockRevert('SignatureExpired');
+    const req = this._normReq(rawReq);
+    try {
+      return getAddress(recoverIntentSigner({ chainId: this.chainId, vault: this.address, payment: req, deadline: BigInt(deadline), signature }));
+    } catch {
+      throw new MockRevert('BadSignature');
+    }
+  }
+
+  /** msg.sender (the relayer) has no rights and is not recorded. Bad or expired signatures revert, rule violations do not. */
+  payBySig(rawReq, deadline, signature) {
+    const signer = this._sigSigner(rawReq, deadline, signature);
+    this.paySigCalls = (this.paySigCalls ?? 0) + 1;
+    return { ...this.pay(signer, rawReq), signer };
+  }
+
+  /** eth_call of payBySig: no state change. A blocked intent returns status None and the reason, like the contract. */
+  callBySig(rawReq, deadline, signature) {
+    const signer = this._sigSigner(rawReq, deadline, signature);
+    const req = this._normReq(rawReq);
+    const p = this.previewPay(signer, rawReq);
+    return { receiptId: receiptIdFor({ chainId: this.chainId, vault: this.address, owner: req.owner, idempotencyKey: req.idempotencyKey }), status: p.status, reason: p.reason, signer };
   }
 
   _move(owner, agent, payee, amount) {

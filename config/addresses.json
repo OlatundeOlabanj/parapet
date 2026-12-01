@@ -20,9 +20,29 @@
       "deployTx": "0xae65ddde1b5ffbcee4d2474b66d6482bd4751fca43c7b9facf11e2c634ab1dca"
     },
     "AllowanceVault": {
+      "address": "0xa7e10A06D1a333BA7437712833595Fb4aeBfC288",
+      "deployBlock": 4369287,
+      "deployTx": "0x9bdad81fa2e8a2b11a2b31eba0478156f16f733f07754bce92c13c8a2e379ad3"
+    },
+    "PayeeKeys": {
+      "address": "0xEF1229470eb3E859733228cdC058Fc7BCDeDfE35",
+      "deployBlock": 4369288,
+      "deployTx": "0x2328913a01808f8ce81a4f050cbd5b2ff1f5bb9a079c12bf41a6e8babca529d2",
+      "changeDelaySeconds": 120,
+      "note": "TESTNET DEMO VALUE: key changes take effect after 120 seconds. The production default is 172800 (48 hours). Source verification pending."
+    },
+    "AllowanceVaultV1": {
       "address": "0x2123A93083f6c7bb351296d0aBa33A18caEFC3BE",
       "deployBlock": 4107944,
-      "deployTx": "0x8210a7f605b951d9aa04276bae538e6f5978374fee077130052b5c4d78b5ea60"
+      "deployTx": "0x8210a7f605b951d9aa04276bae538e6f5978374fee077130052b5c4d78b5ea60",
+      "note": "First vault (no hash lock). Kept as proof history: integration/last-live-run.md was run on it."
+    },
+    "PayeeKeyAttestor": {
+      "address": "0x49f2f6AED96b5BafFCA29d68DF2403f733f6bAf6",
+      "deployBlock": null,
+      "deployTx": "0x31f9b6ea31b63f57969b98f71616a8fbfca62060a1794461a2016877c2510db8",
+      "verifier": "0x3066c6fff86d50FcEC743A6CD9f363e710919919",
+      "note": "Optional on chain ML-DSA-65 attestation of a payee identity statement. Not on the payment path. The verifier is a third party contract (eth-act/ml-dsa-fv v3, deployed by another entry), runtime SHA-256 20b7b62d...ee291a checked on 30 Nov 2026."
     }
   },
   "interfaceVersion": "1.0"

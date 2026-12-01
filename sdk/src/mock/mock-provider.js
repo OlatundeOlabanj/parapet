@@ -187,6 +187,14 @@ export class MockProvider {
     const to = req.to ? getAddress(req.to) : null;
     if (to === this.vault.address && req.data) {
       const parsed = vaultIface.parseTransaction({ data: req.data });
+      if (parsed?.name === 'payBySig') {
+        try {
+          this.vault.callBySig(parsed.args[0], parsed.args[1], parsed.args[2]);
+        } catch (e) {
+          if (e instanceof MockRevert) throw Object.assign(new Error(`execution reverted: ${e.revertName}`), { code: 'CALL_EXCEPTION', revert: { name: e.revertName, args: [] } });
+          throw e;
+        }
+      }
       if (parsed?.name === 'pay') {
         const owner = getAddress(parsed.args[0].owner);
         if (!this.vault.getAgent(owner, req.from).exists) {
@@ -263,6 +271,11 @@ export class MockProvider {
       if (e instanceof MockRevert) throw revert(e.revertName, e.revertArgs);
       throw e;
     }
+    // the payment token: only balanceOf(address), so a test can show where the money is
+    if (to === this.vault.tokenAddress && req.data?.startsWith('0x70a08231')) {
+      const holder = getAddress(`0x${req.data.slice(34, 74)}`);
+      return `0x${(this.vault.tokenBalances.get(holder) ?? 0n).toString(16).padStart(64, '0')}`;
+    }
     throw rpcError(`mock provider has no contract at ${to}`, 'BAD_DATA');
   }
 
@@ -274,6 +287,10 @@ export class MockProvider {
       case 'previewPay': {
         const r = v.previewPay(p.args[0], p.args[1]);
         return enc([r.status, r.reason]);
+      }
+      case 'payBySig': {
+        const r = v.callBySig(p.args[0], p.args[1], p.args[2]);
+        return enc([r.receiptId, r.status, r.reason]);
       }
       case 'balanceOf':
         return enc([v.balanceOf(p.args[0])]);
@@ -388,6 +405,9 @@ export class MockProvider {
         switch (p.name) {
           case 'pay':
             events = v.pay(from, a[0]).events;
+            break;
+          case 'payBySig':
+            events = v.payBySig(a[0], a[1], a[2]).events;
             break;
           case 'deposit':
             events = v.deposit(from, a[0]);

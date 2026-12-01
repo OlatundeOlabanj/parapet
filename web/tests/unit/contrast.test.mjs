@@ -10,17 +10,24 @@ const css = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.
 function block(start) {
   const i = css.indexOf(start); assert.ok(i >= 0, start);
   const body = css.slice(css.indexOf('{', i) + 1, css.indexOf('}', i));
-  const t = {}; for (const m of body.matchAll(/--([a-z-]+):(#[0-9A-Fa-f]{6})/g)) t[m[1]] = m[2]; return t;
+  const t = {}; for (const m of body.matchAll(/--([a-z0-9-]+):(#[0-9A-Fa-f]{6})/g)) t[m[1]] = m[2]; return t;
 }
-const light = block(':root{'); const dark = { ...light, ...block(':root[data-theme=dark]{') };
+const dark = block(':root{'); const light = { ...dark, ...block(':root[data-theme=light]{') };
 const lum = hex => { const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
 // Paid is drawn in the ok colour, Blocked and Rejected in the body colour with a stop dot.
 // The stop colour as TEXT is measured too, so the finding is on record.
-const TEXT = [['fg', 'bg', 'body text'], ['ok', 'bg', 'Paid status word (amended v1.2)'], ['stop', 'bg', 'Blocked status word'], ['muted', 'bg', 'secondary text'], ['ink', 'amber', 'text on amber button']];
-const INFO_TEXT = [];
-const NONTEXT = [['ok', 'bg', 'ok status dot'], ['stop', 'bg', 'stop status dot'], ['muted', 'bg', 'input border'], ['amber', 'bg', 'amber focus ring on page'], ['ring-edge', 'bg', 'ink outer edge of the focus ring (light only)'], ['line', 'bg', 'hairline divider (decorative)'], ['fg', 'bg', 'outlined button border']];
+const TEXT = [['t', 'bg', 'body text'], ['t', 's1', 'text on a panel'], ['t2', 'bg', 'secondary text'], ['t2', 's1', 'secondary text on a panel'], ['t', 's2', 'text in an input'],
+  ['ok', 'bg', 'Paid status word'], ['stop', 'bg', 'Blocked status word'], ['ok', 's1', 'Paid word on a panel'], ['stop', 's1', 'Blocked word on a panel'], ['onacc', 'accent', 'text on the amber button']];
+const INFO_TEXT = [['t3', 'bg', 'tertiary text (timestamps, labels), large or decorative only']];
+const NONTEXT = [['ok', 'bg', 'ok status dot'], ['stop', 'bg', 'stop status dot'], ['line2', 'bg', 'input and button border'], ['accent', 'bg', 'amber focus ring and dot on page'], ['ring-edge', 'bg', 'ink outer edge of the focus ring (light only)'], ['line', 'bg', 'hairline divider (decorative)'], ['t', 'bg', 'filled wall meter notch'], ['t3', 's1', 'tertiary text on a panel (info)']];
+
+const MUSTHAVE = ['bg', 's1', 's2', 's3', 'line', 'line2', 't', 't2', 't3', 'accent', 'onacc', 'ok', 'stop'];
+test('both themes define every Ledger room token and one accent only', () => {
+  for (const [n, t] of [['dark', dark], ['light', light]]) for (const k of MUSTHAVE) assert.ok(/^#[0-9A-Fa-f]{6}$/.test(t[k] || ''), n + ' ' + k);
+  assert.equal(dark.accent, '#FFB020'); assert.equal(light.accent, '#D98A00');
+});
 
 test('contrast of the design tokens', () => {
   const lines = [];

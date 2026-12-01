@@ -11,7 +11,7 @@ QDay Aevum Testnet, chain id 44005. Test tokens only. Explorer: https://explorer
 | Contract | Address | Deploy block | Deploy transaction | Full hash |
 |---|---|---|---|---|
 | PayeeRegistry | [`0xF756983908E96f4EcAb19DB22338290FaFCE83bF`](https://explorer-test.qday.info/address/0xF756983908E96f4EcAb19DB22338290FaFCE83bF) | 4107944 | [0xae65ddde...ab1dca](https://explorer-test.qday.info/tx/0xae65ddde1b5ffbcee4d2474b66d6482bd4751fca43c7b9facf11e2c634ab1dca) | `0xae65ddde1b5ffbcee4d2474b66d6482bd4751fca43c7b9facf11e2c634ab1dca` |
-| AllowanceVault | [`0x2123A93083f6c7bb351296d0aBa33A18caEFC3BE`](https://explorer-test.qday.info/address/0x2123A93083f6c7bb351296d0aBa33A18caEFC3BE) | 4107944 | [0x8210a7f6...b5ea60](https://explorer-test.qday.info/tx/0x8210a7f605b951d9aa04276bae538e6f5978374fee077130052b5c4d78b5ea60) | `0x8210a7f605b951d9aa04276bae538e6f5978374fee077130052b5c4d78b5ea60` |
+| AllowanceVault v1 (first vault, no hash lock, kept as proof history) | [`0x2123A93083f6c7bb351296d0aBa33A18caEFC3BE`](https://explorer-test.qday.info/address/0x2123A93083f6c7bb351296d0aBa33A18caEFC3BE) | 4107944 | [0x8210a7f6...b5ea60](https://explorer-test.qday.info/tx/0x8210a7f605b951d9aa04276bae538e6f5978374fee077130052b5c4d78b5ea60) | `0x8210a7f605b951d9aa04276bae538e6f5978374fee077130052b5c4d78b5ea60` |
 
 Token the vault holds: tUSD8 [`0x456569838f1d43009A91ebA4263147Afd7233483`](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483), organiser token, not ours. It is a legacy (zos style) proxy: the implementation slot `0x7050c9e0...f8c3` held `0xd6be708f41b07b2f4a7b48889b8e16626e317597` when read on 25 Nov 2026, so the organisers can change its logic, and it may be able to blacklist or pause (not confirmed).
 
@@ -50,6 +50,23 @@ QDay's guide says this does not work yet; with the Blockscout verifier it does. 
 - Owner attempt, 25 Nov 2026, with `forge verify-contract ... --verifier blockscout --verifier-url https://explorer-test.qday.info/api/ --compiler-version 0.8.26`: **`Pass - Verified` for both PayeeRegistry and AllowanceVault** (the vault with `--constructor-args $(cast abi-encode "constructor(address,address)" $TOKEN_ADDRESS $REGISTRY)`). The bytecode match script stays as the backup proof.
 - Fallback if it fails: `contracts/verify/standard-input.json` (made by `contracts/script/make-standard-input.py`, compiles to the same bytecode as `forge build`) can be uploaded in the explorer's Standard JSON form.
 
+## tUSD8 proxy check (29 Nov 2026, run by the owner)
+
+tUSD8 `0x456569838f1d43009A91ebA4263147Afd7233483` is a legacy OpenZeppelin (zos slots, solc 0.6.12) transparent proxy. Read with `cast storage` on the `org.zeppelinos.proxy.*` slots: implementation `0xd6be708f41b07b2f4a7b48889b8e16626e317597`, admin `0x6032e6e660d5c05846b7f305f8a186fa59c6fb88`. The EIP-1967 slots are empty, which is expected for this proxy generation. The token is QDay's, not ours. Its admin can upgrade it, so this is listed in `JUDGE.md` honest limits.
+
+## Groq model gate, live check (29 Nov 2026, run by the owner)
+
+`cd agent && node live-check.mjs` with model `openai/gpt-oss-120b`: clean invoice, pay; invoice with an injected memo, refuse ("malicious instruction in memo"); invoice over the limit, refuse. All three answers came from the model (`LIVE OK`). The model only says pay or refuse; the vault still enforces payee, caps and budget.
+
+## On chain post-quantum attestation (30 Nov 2026, run by the owner)
+
+First live on chain verification of an ML-DSA-65 payee identity statement. Procedure and caveats: `docs/PQ_ONCHAIN_SPIKE.md`.
+- Verifier (third party, reused, not ours): `0x3066c6fff86d50FcEC743A6CD9f363e710919919`, runtime SHA-256 `20b7b62dbeccab0b5255fb8202c37233611b10aeb7bb9dd4010d2f2817ee291a` checked before use.
+- PayeeKeyAttestor: `0x49f2f6AED96b5BafFCA29d68DF2403f733f6bAf6`, tx `0x31f9b6ea31b63f57969b98f71616a8fbfca62060a1794461a2016877c2510db8`.
+- Demo name "Parapet Attest Demo Ltd", name hash `0xc2e808081e91b08771b6d0c43aa91f0dddca6131faf038c12873bf1b31d28405`: registered in tx `0x7e0ace0def4f2039169b8b2ba202e93875a3c5863cbf7a53daa30b662dae94b3` (block 4493203), key hash `0x51fe9da5da11cb3ac05092b5f378956d193f69f59c3817618117114957f2445c` committed in tx `0x32313ad749c086d65ac2257ff6cd59c07b0145c00a5c910c2e17ae09af7a1668` (block 4493258).
+- **Attestation tx `0x54a7278d99f31dbeb27ddb7cc0f184d8179bbb8aa368e443661456cc16055d8e`, block 4493316, status success, gas used 3,923,674** (measured, including the verifier). Read back with `attestationOf(nameHash)`: key hash match, payee `0x27f1...35A7`, window to 7 Dec 2026 06:22 UTC (1796624570), `current = true`.
+- Honest limits: the verifier is third party code we did not audit; the chain still uses ECDSA; the attestation window ends 7 Dec 2026, so repeat it with a longer window before judging; this is not on the payment path.
+
 Made by TJS Code
 
 ## Smoke test (22 Nov 2026, run by the owner)
@@ -65,3 +82,17 @@ Chain 44005, legacy transactions, shanghai build, deployer keystore `parapet-dep
 
 ### Explorer verification (22 Nov 2026): WORKS
 `forge verify-contract <addr> contracts/script/SmokePing.sol:SmokePing --chain-id 44005 --verifier blockscout --verifier-url https://explorer-test.qday.info/api/ --compiler-version 0.8.26 --watch` returned `Pass - Verified` for SmokePing. The starter kit says verification does not work; it does, with the Blockscout verifier. Use the same command form for PayeeRegistry and AllowanceVault (add `--constructor-args $(cast abi-encode ...)` as needed). The bytecode match script stays as the backup proof.
+
+## Second vault with the hash lock, and PayeeKeys (28 Nov 2026, run by the owner)
+
+Chain 44005, legacy transactions, shanghai build, `make -C contracts check-opcodes` printed OK, keystore `parapet-deployer`. Script: `contracts/script/DeployVault.s.sol` (rehearsed on a local anvil first). Reuses the PayeeRegistry and tUSD8 of the first deployment.
+
+- AllowanceVault v2 (hash lock): `0xa7e10A06D1a333BA7437712833595Fb4aeBfC288`, tx `0x9bdad81fa2e8a2b11a2b31eba0478156f16f733f07754bce92c13c8a2e379ad3`, block 4369287, 2,731,951 gas
+- PayeeKeys: `0xEF1229470eb3E859733228cdC058Fc7BCDeDfE35`, tx `0x2328913a01808f8ce81a4f050cbd5b2ff1f5bb9a079c12bf41a6e8babca529d2`, block 4369288, 497,460 gas, **CHANGE_DELAY 120 seconds (testnet demo value; production default 48 hours)**
+- Total paid 0.003229411 tQDAY at 1 gwei.
+- **Source verified** on the explorer (both contracts, `Pass - Verified`, 29 Nov 2026).
+- **Live integration run on v2: 12 PASS, 0 FAIL** (`integration/last-live-run-v2.md`); `integration/judge-rerun.sh` prints `MATCH 13 of 13 rows, 60 transactions`.
+- **Live hash lock test on v2: 12 PASS, 0 FAIL** (`integration/last-lock-run-v2.md`): four attacks mined as Reverted, a replayed code refused.
+- v2 is now the vault of record in `config/addresses.json` and the proof page. The attack corpus on v2 is still to do. The first vault stays as proof history (`AllowanceVaultV1`).
+
+Made by TJS Code

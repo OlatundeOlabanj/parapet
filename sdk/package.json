@@ -6,15 +6,28 @@
   "main": "./src/index.js",
   "exports": {
     ".": "./src/index.js",
-    "./mock": "./src/mock/index.js"
+    "./mock": "./src/mock/index.js",
+    "./pq": "./src/pq.js"
   },
-  "files": ["src", "README.md"],
-  "engines": { "node": ">=22" },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "node --test --test-reporter=spec \"test/**/*.test.js\"",
     "quickstart": "node examples/quickstart.js"
   },
-  "peerDependencies": { "ethers": "^6.13.0" },
-  "devDependencies": { "ethers": "^6.17.0" },
-  "license": "MIT"
+  "peerDependencies": {
+    "ethers": "^6.13.0"
+  },
+  "devDependencies": {
+    "ethers": "^6.17.0"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@noble/post-quantum": "0.7.1"
+  }
 }

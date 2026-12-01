@@ -13,7 +13,7 @@ import { formatUnits, getAddress } from '../../engine/src/eth.js';
 import { idempotencyKeyFor, reasonHash } from '../../engine/src/keys.js';
 import { nameHash } from '../../engine/src/names.js';
 import { AppError } from '../../engine/src/util.js';
-import { explainBlock } from '../../engine/src/sdk.js';
+import { explainBlock, signPaymentIntent, relayBody } from '../../engine/src/sdk.js';
 import { scanInvoice } from './guard.js';
 
 const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -27,10 +27,14 @@ export class AgentRunner {
    * @param {(a:{name:string,address:string})=>Promise<object>} [o.payeeChecker]
    * @param {ReturnType<import('./llm.js').createLlm>} o.llm
    * @param {import('../../engine/src/store.js').Store} o.store
-   * @param {object} o.config {chainId, vault, token, agent, maxPerPurchase, approvalWaitMs, pollMs}
+   * @param {object} o.config {chainId, vault, token, agent, maxPerPurchase, approvalWaitMs, pollMs, gasless}
+   * @param {{signTypedData: Function, getAddress: Function}} [o.signer] the agent's wallet, used to sign intents in gasless mode
+   * @param {(body: object) => Promise<object>} [o.relay] submits a signed intent (the engine's relayer, or an HTTP call to one)
    */
-  constructor({ engine, vault, payeeChecker = null, llm, store, config, fetch: fetchImpl = globalThis.fetch, clock = { now: () => Date.now() }, sleep = realSleep }) {
+  constructor({ engine, vault, payeeChecker = null, llm, store, config, signer = null, relay = null, fetch: fetchImpl = globalThis.fetch, clock = { now: () => Date.now() }, sleep = realSleep }) {
     this.engine = engine;
+    this.signer = signer;
+    this.relay = relay;
     this.vault = vault;
     this.payeeChecker = payeeChecker;
     this.llm = llm;
@@ -56,12 +60,15 @@ export class AgentRunner {
     const resource = String(body?.resource ?? '');
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(resource)) throw new AppError('invalid_request', 'resource must be lowercase letters, digits and dashes.');
     const hostile = body?.hostile === true;
+    // Gasless: the agent signs an intent and a relayer pays the gas. On per run (body.gasless) or for every run (config.gasless).
+    const gasless = body?.gasless === undefined ? this.cfg.gasless === true : body.gasless === true;
+    if (gasless && !(this.signer && this.relay)) throw new AppError('gasless_unavailable', 'Gasless mode needs a relayer, and this engine has none. Set RELAYER_KEY, or run without gasless.', { status: 501 });
     const n = (this.store.get('meta', 'runCounter') ?? 0) + 1;
     this.store.put('meta', 'runCounter', n); // persisted, so run ids (and the keys derived from them) never repeat
     const runId = `run-${String(n).padStart(4, '0')}`;
-    const run = { runId, status: 'running', steps: [], result: null, mode: hostile ? 'red_team' : 'normal', owner, resource };
+    const run = { runId, status: 'running', steps: [], result: null, mode: hostile ? 'red_team' : 'normal', owner, resource, ...(gasless ? { gasless: true } : {}) };
     this.store.put('runs', runId, run);
-    const p = this._run(run, { owner, base: merchantUrl.origin, resource, hostile })
+    const p = this._run(run, { owner, base: merchantUrl.origin, resource, hostile, gasless })
       .catch((e) => this._fail(run, e))
       .finally(() => this.active.delete(p));
     this.active.add(p);
@@ -148,7 +155,7 @@ export class AgentRunner {
     return { ...inv, payee, amount: String(inv.amount), invoiceId: inv.invoiceId.toLowerCase(), payeeNameHash: hash };
   }
 
-  async _run(run, { owner, base, resource, hostile }) {
+  async _run(run, { owner, base, resource, hostile, gasless = false }) {
     const redTeam = hostile;
     // 1. fetch the invoice
     const path = hostile ? `/api/poisoned/${encodeURIComponent(resource)}` : `/api/data/${encodeURIComponent(resource)}`;
@@ -243,20 +250,47 @@ export class AgentRunner {
       this._step(run, 'preview', 'Contract says this payment is allowed.');
     }
 
-    // 5. send through the transaction engine
-    const snap = await this.engine.submit(req);
-    const key = snap.idempotencyKey;
-    for (;;) {
-      const v = this.engine.get(key);
-      if (v.attempts.length > 0 || v.state === 'failed' || v.state === 'confirmed') break;
-      await this.sleep(300);
+    // 5. send: through the transaction engine, or gasless through a relayer
+    let done;
+    if (gasless) {
+      this._step(run, 'send', 'Signing the payment. A relayer sends it and pays the gas, this agent holds none.');
+      let out;
+      try {
+        // The vault checks the deadline against chain time, so base it on the latest block, not on this machine's clock.
+        let chainNow = Math.floor(this.clock.now() / 1000);
+        try {
+          chainNow = Number((await this.engine.rpc.getBlock('latest')).timestamp) || chainNow;
+        } catch {
+          // keep the local clock
+        }
+        const signed = await signPaymentIntent({ wallet: this.signer, payment: req, chainId: this.cfg.chainId, vault: this.cfg.vault, now: () => chainNow });
+        out = await this.relay(relayBody(signed));
+      } catch (e) {
+        if (e?.code === 'blocked_preview') {
+          this._step(run, 'send', `${e.message}`);
+          return this._done(run, { receiptId: null, status: 'blocked_preview', paymentStatus: null, blockReason: e.details?.blockReason ?? null });
+        }
+        throw new AppError(e?.code ?? 'relay_failed', e?.message ?? 'The relayer could not send the payment. Nothing was paid.');
+      }
+      if (out.status === 'pending') throw new AppError('relay_pending', out.explanation);
+      this._step(run, 'send', out.sent ? 'Payment sent by the relayer.' : 'The payment was already on chain, so nothing new was sent.', out.txHash ? { txHash: out.txHash } : {});
+      this._step(run, 'wait', 'The relayer saw the payment mined.');
+      done = { state: 'confirmed', receiptId: out.receiptId, paymentStatus: out.outcome, blockReason: out.blockReason ?? 'None', attempts: out.txHash ? [{ txHash: out.txHash }] : [] };
+    } else {
+      const snap = await this.engine.submit(req);
+      const key = snap.idempotencyKey;
+      for (;;) {
+        const v = this.engine.get(key);
+        if (v.attempts.length > 0 || v.state === 'failed' || v.state === 'confirmed') break;
+        await this.sleep(300);
+      }
+      const first = this.engine.get(key);
+      if (first.attempts[0]) this._step(run, 'send', 'Payment sent.', { txHash: first.attempts[0].txHash });
+      else this._step(run, 'send', 'The payment was already on chain, so nothing new was sent.');
+      this._step(run, 'wait', 'Waiting for confirmation.');
+      done = await this.engine.waitFor(key);
+      if (done.state === 'failed') throw new AppError('payment_failed', done.error ?? 'The payment failed. Nothing was paid.');
     }
-    const first = this.engine.get(key);
-    if (first.attempts[0]) this._step(run, 'send', 'Payment sent.', { txHash: first.attempts[0].txHash });
-    else this._step(run, 'send', 'The payment was already on chain, so nothing new was sent.');
-    this._step(run, 'wait', 'Waiting for confirmation.');
-    const done = await this.engine.waitFor(key);
-    if (done.state === 'failed') throw new AppError('payment_failed', done.error ?? 'The payment failed. Nothing was paid.');
     const receiptId = done.receiptId;
     const result = { receiptId, paymentStatus: done.paymentStatus, blockReason: done.blockReason };
     if (done.paymentStatus === 'Blocked') {

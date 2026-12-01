@@ -4,11 +4,13 @@
 
 Parapet is a vault contract, a payee registry and the software around them (an engine, an agent runner, a merchant, an SDK and an owner app) for the QDay Aevum testnet (chain 44005). The owner funds a vault with tUSD8 and gives each payer, human script or AI agent, a key with rules: a daily budget, a most-per-payment, an amount above which the owner must approve, a time limit and a list of payees. Before any money moves, the payee's name is checked against a registry and the address is checked against the owner's list. **The contract enforces both checks and the limits. The software around it only helps the owner see and the agent behave.**
 
+**Judges: start with [`JUDGE.md`](JUDGE.md)** (five minutes, five checks). How this differs from similar entries: [`docs/COMPARISON.md`](docs/COMPARISON.md).
+
 Test network and test tokens only. Built for the QDay Aevum Builder Challenge. Made by TJS Code.
 
 **Proof page: [`web/proof.html`](web/proof.html)** reads the vault straight from the chain over HTTPS, no wallet needed, and lets anyone verify a blocked attack or a receipt. Open `web/proof.html?demo=1` to see it on labelled demo data.
 
-**Status in one line: the vault and registry are deployed and source verified on chain 44005 (25 November 2026), and the live integration run passed 12 of 12 cases against them (25 November 2026, `integration/last-live-run.md`).** The vault is `0x2123A93083f6c7bb351296d0aBa33A18caEFC3BE` and the registry is `0xF756983908E96f4EcAb19DB22338290FaFCE83bF` (deployed from commit `e7f7477`). The engine and the merchant were pointed at them by that run; the owner app in live mode and the red team page have not been. This README says what is proven today and what is still waiting. Nothing is claimed that cannot be checked with a link or a command.
+**Status in one line: the current vault (with the hash lock) and the registry are deployed and source verified on chain 44005 (29 November 2026); the live integration run passed 12 of 12 cases against it (`integration/last-live-run-v2.md`) and the live hash lock test passed 12 of 12 steps (`integration/last-lock-run-v2.md`). The first vault's run (25 November 2026, `integration/last-live-run.md`) is kept as history.** The current vault is `0xa7e10A06D1a333BA7437712833595Fb4aeBfC288`, the first vault was `0x2123A93083f6c7bb351296d0aBa33A18caEFC3BE`, and the registry is `0xF756983908E96f4EcAb19DB22338290FaFCE83bF` (deployed from commit `e7f7477`). The engine and the merchant were pointed at them by that run; the owner app in live mode and the red team page have not been. This README says what is proven today and what is still waiting. Nothing is claimed that cannot be checked with a link or a command.
 
 This document is long on purpose. It is the technical record of the project and grows as the work does. Every number in it was measured or counted, and every feature is marked built, tested, simulated or planned. See "How this README is kept" at the end.
 
@@ -36,7 +38,7 @@ This document is long on purpose. It is the technical record of the project and 
 | A smoke contract (`SmokePing`) on chain 44005 | **Deployed and source verified** on 22 Nov 2026, by the owner, with the Blockscout verifier. Not a Parapet contract. | `docs/DEPLOYMENTS.md` (addresses, transactions, gas) |
 | Chain measurements (finality, gas, block time) | **Measured on the real chain** on 22 Nov 2026 with a read only probe. | `docs/QDAY_FEEDBACK.md`, `docs/INTERFACES.md` section 1.12 |
 | Engine, agent runner, merchant | Built, 251 tests pass against a fake chain, **and the engine and merchant passed 12 of 12 live cases against the deployed contracts on chain 44005 (25 Nov 2026, tiny amounts, 0.07 tUSD8 moved, all swept back).** The run did not use `payBySig`, the Payee Shield or the web app. | `cd engine && npm ci && npm test` |
-| Integration tester (real contracts and real engine on a local Shanghai chain) | Built. **Live mode ran on 25 Nov 2026: 12 PASS, 0 FAIL, with explorer links for every transaction.** Finality in that run came from the 30 second confirmation fallback, not from the chain's `finalized` tag (which trails by about 95 minutes). | `integration/last-live-run.md`, `integration/README.md` |
+| Integration tester (real contracts and real engine on a local Shanghai chain) | Built. **Live mode ran on 25 Nov 2026: 12 PASS, 0 FAIL, with explorer links for every transaction.** Finality in that run came from the 30 second confirmation fallback, not from the chain's `finalized` tag (which trails by about 95 minutes). | `integration/last-live-run.md`, `integration/README.md`. Read-only re-check anyone can run: `bash integration/judge-rerun.sh` (live read 27 Nov 2026: 13 of 13 rows MATCH, 60 transactions, `integration/last-judge-rerun.txt`) |
 | SDK (`sdk/`) | Built, 77 tests pass. Not used against a real chain. | `cd sdk && npm ci && npm test` |
 | Owner app, mock mode | Complete and tested. Every screen. Labelled "Demo data". | `cd web/tests && npm run browser` |
 | Owner app, live mode | Built. Only run against a fake node and a fake wallet, **not a real chain**. | `web/tests/results/t3-10-live.txt` |
@@ -47,12 +49,14 @@ This document is long on purpose. It is the technical record of the project and 
 | Guided tour | Built: `web/tour.html`, six steps, no wallet, ends with the feedback questions. The feedback link is empty until the owner sets `feedbackUrl` in `web/config.js`. | `web/tests/results/t3-14-tour.txt` |
 | Payee Shield (`web/`, screen "Shield") | Built. The pure logic (flags lookalike, zero_value_poison, unknown, registry_match, verdict safe, caution or block) is tested with fixtures. Live mode asks the engine's Shield (T2.19, **not on main yet**, so its answer shape is assumed) and falls back to the in-page check, which says transfer history was **not checked**. The zero value transfer history shown on the mock is demo data. | `web/tests/results/t3-18-shield.txt` |
 | Gasless payments (relayer) | **Simulated.** A toggle on the mock Home screen shows a labelled "Simulated" relayer step. Nothing gasless runs on the chain, and live mode hides the toggle. | `web/tests/results/t3-3-home.txt` |
-| Hosted demo | Built as a recipe, **not deployed anywhere**: `web/` is plain files for any static host, with no secrets (a lint test enforces it). If the engine is unreachable the app switches to a labelled **Read only** mode that still shows the vault from the chain, and `?owner=0x...` shows one vault without a wallet. I could not reach Netlify or GitHub Pages. | `web/HOSTING.md`, `web/tests/results/t3-15-hosted.txt` |
+| Hosted demo | **Deployed on Netlify (static, labelled Demo data):** https://parapet-payee-check.netlify.app/ . Proof page on the real vault: https://parapet-payee-check.netlify.app/proof.html?mode=live . `web/` is plain files for any static host, with no secrets (a lint test enforces it). If the engine is unreachable the app switches to a labelled **Read only** mode that still shows the vault from the chain, and `?owner=0x...` shows one vault without a wallet. The Netlify deploy is a manual upload of `web/` without its tests. | `web/HOSTING.md`, `web/tests/results/t3-15-hosted.txt` |
 | Explorer source verification | **Works** (QDay's starter kit says it does not). Proven on the smoke contract; to be repeated for the two real contracts after the deploy. A bytecode match script is the backup. | `docs/DEPLOYMENTS.md`, `docs/QDAY_FEEDBACK.md` |
 | Language model step of the agent | Never run (tested with a fake `fetch`). Without a key the agent uses a fixed rule. | `agent/README.md` |
 | Payee Shield, engine and SDK side (`shieldCheck`, `GET /api/shield/check`) | Built and tested on fixtures and the fake chain (T2.19, merged 25 Nov). Not run against the real chain, where the zero value transfer history will first be read. | `engine/API.md`, `sdk/test/shield.test.js` |
 | RPC retry on connection reset, explorer first log reader in the SDK and engine | Built and tested against fakes (T2.16, merged 25 Nov). Never met the real explorer. | `sdk/test/retry.test.js`, `sdk/test/log-reader.test.js` |
-| Hash lock approvals, notifications, MCP server, invoice and batch checks, three settlement states | **Decided, specified and queued, not built.** Each is described under "Decided and queued features". | `docs/INTERFACES.md` sections 1.5 to 1.12, `docs/TASKS.md` |
+| Hash lock (contract part, reworked 27 Nov) | **Built and tested (46 tests), merged, not deployed, Slither not run.** A fresh reviewer read the first version on 27 Nov and found it could be bypassed by adding an agent, or drained in small withdrawals. Both are fixed and tested. A second fresh AI reviewer then read the reworked version and found no high or medium issue (one low fix applied: an all-zero proof is refused); this is not a human audit. See `docs/INTERFACES.md` 1.18.1. |  `contracts/test/HashLock.t.sol` |
+| Notifications, MCP server, invoice and batch checks, three settlement states | **Decided, specified and queued, not built.** Each is described under "Decided and queued features". | `docs/INTERFACES.md` sections 1.5 to 1.12, `docs/TASKS.md` |
+| Post-quantum payee identity (ML-DSA-65 statements checked off chain, key hash committed in `PayeeKeys`) | **Built and tested on a mock chain, not deployed, not independently reviewed.** The chain does not verify ML-DSA; the payer's engine does. Protects payees that opt in. | `docs/PQ_PAYEE_IDENTITY.md`, `contracts/src/PayeeKeys.sol`, `sdk/src/pq.js`, `engine/src/pq-attest.js` |
 | ERC-4337, x402, ERC-8004, post-quantum signatures | **Not integrated.** Roadmap only. | |
 
 ## The problem and the idea
@@ -131,7 +135,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Simulated.** Every screen runs on "Demo data" until live mode is pointed at the deployed contracts, and says so at the top. Live mode has only been shown against a fake node.
 
-**Not done.** No test on a real phone, Safari, Firefox or a screen reader. No usability test with real people. The hosted demo is a recipe in `web/HOSTING.md` and has not been deployed or opened on a real phone.
+**Not done.** No test on a real phone, Safari, Firefox or a screen reader. No usability test with real people. The hosted demo is deployed on Netlify (manual upload) and has been opened once on a phone browser; it has not been tested on other devices.
 
 ## Technical quality and platform integration
 
@@ -139,7 +143,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Tested.**
 - Frozen interface and parity: the browser ABI is compared with the two `.sol` files, every selector, event topic and indexed field (`web/tests/unit/abi.test.mjs`); the mock is compared with the enums, structs and events in the `.sol` files (`mock.test.mjs`).
-- Totals: **228** contract test functions (**226** in the Foundry 1.9.0 summary, which counts the three invariant functions as one; re-run on 25 Nov 2026, `contracts/TEST_INDEX.md`), **277** engine, agent and merchant tests (the controller's run), **66** web unit tests, the document checks and **510** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
+- Totals: **263** contract test functions (**261** in the Foundry 1.9.0 summary, which counts the three invariant functions as one; re-run on 25 Nov 2026, `contracts/TEST_INDEX.md`), **277** engine, agent and merchant tests and **95** SDK tests (the controller's run), **68** web unit tests, the document checks and **494** browser checks. The last three groups were run in a clean clone (`web/tests/results/t3-9-clean-clone.txt`). Commands are in "Run the tests".
 - Chain facts: log paging against a node that rejects ranges above 1,000 blocks (`unit/live.test.mjs`); a lint test fails if `WebSocket`, `ws://` or `eth_subscribe` appears in `web/` (`unit/lint.test.mjs`); owner transactions are legacy type 0 sent after a dry run (`unit/live.test.mjs`, "owner writes").
 - Shanghai: `foundry.toml` sets `evm_version = "shanghai"`; `node tools/check-opcodes.mjs contracts/out` (after `forge build`) looks for Cancun opcodes. Results so far are in `docs/SECURITY.md`.
 
@@ -150,6 +154,8 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 ## Real-world utility and market potential
 
 **Claim.** Anyone who lets software spend money needs a limit that the software cannot argue with. Parapet is that limit for an AI agent that buys data or services in a stable token.
+
+**Who it is for.** Parapet is business infrastructure (B2B), a control layer between software that spends and a team's money. The customer is a company or team that lets software pay: a finance team running supplier invoices or payroll, or a team building AI agents that buy data and services. They fund a vault, set the rules (who may be paid, a cap per payment, a daily budget, an approval amount, a time limit) and hand the agent a limited key. The people being paid never use Parapet. An individual can use it the same way, but a team has the money at risk and the need to show a manager or auditor why a payment was stopped, and every refusal is recorded on chain with its reason. It is a layer that sits in front of a payment rail or wallet; it is not a bank and not a new payment network.
 
 **Tested.**
 - The working flow, with no install: "Try it in one minute" below. An agent buys a resource inside the rules, a payment above your approval amount waits for you, a hostile invoice is refused. Each step is exercised in `web/tests/results/t3-3-home.txt` and `t3-5-queue.txt`.
@@ -318,7 +324,7 @@ Everything here was read from chain 44005 by the owner on 22 November 2026 unles
 | `finalized` and `safe` tags | Both exist and both move. Both trail `latest` by about **5,447 blocks, roughly 95 minutes** | probe |
 | tUSD8 | `0x456569838f1d43009A91ebA4263147Afd7233483`, 6 decimals, 1,496 bytes of runtime code, a legacy (zos style) proxy: no EIP-1967 value, but the older implementation slot `0x7050c9e0...f8c3` holds `0xd6be708f41b07b2f4a7b48889b8e16626e317597` (read 25 Nov 2026), so the organisers can change its logic; source not verified, supports EIP-2612 and EIP-3009 per QDay | probe, `cast code` |
 | Multicall3 | Present at `0xcA11bde05977b3631167028862bE2a173976CA11` | probe |
-| ERC-8004 identity registry | No code at the canonical addresses | `eth_getCode` returned `0x` |
+| ERC-8004 identity registry | No code at the canonical addresses on 18 Nov. On 26 Nov code exists at `0xF45E7f39Caba1d2055f613970575a7e7069636Be`, a registry another team uses | `eth_getCode` returned `0x` (18 Nov) and bytecode (26 Nov) |
 | Explorer source verification | **Works** with `forge verify-contract --verifier blockscout --verifier-url https://explorer-test.qday.info/api/` | `Pass - Verified` for the smoke contract |
 | Faucets | Discord `/faucet` gave 1 tQDAY and 5 tUSD8 once; the web faucet gives 1 tUSD8 per 24 h per address but needs a mainnet balance | owner and organiser statements |
 
@@ -564,7 +570,7 @@ Plain HTML, CSS and JavaScript in `web/`, no build step, works from a file or an
 | Proof (`web/proof.html`) | Public, no wallet: the red team results and the latest receipts straight from the chain |
 | Messages (`web/messages.html`) | All ten block sentences, checked word for word against the interface document |
 
-**Design.** "Ledger room": a quiet dense control room, dark by default with a true light counterpart; graphite surfaces and one amber accent used only for the coin, the current step, the focus ring and the single Approve button; Geist Sans and Geist Mono self hosted; rows not cards; mono for data; hairlines not shadows; no gradients, glow, blur, purple, emoji or count-up numbers, enforced by a lint test. One original character, the Sentry, appears only on real events. See `docs/DESIGN.md`. The app ends every page with "Made by TJS Code". (The Ledger room re-skin is queued as T3.20; the screens in `web/screens/` show the previous theme until it lands.)
+**Design.** "Ledger room": a quiet dense control room, dark by default with a true light counterpart; graphite surfaces and one amber accent used only for the coin, the current step, the focus ring and the single Approve button; Geist Sans and Geist Mono self hosted; rows not cards; mono for data; hairlines not shadows; no gradients, glow, blur, purple, emoji or count-up numbers, enforced by a lint test. One original character, the Sentry, appears only on real events. See `docs/DESIGN.md`. The app ends every page with "Made by TJS Code". The re-skin (T3.20) is built: tokens, Geist fonts, wall meter, ledger rows, a left rail and a full-width grid on desktop, checked at 360, 768, 1100, 1440 and 1920 px in both themes by `web/tests/browser/ledger.mjs`. Not tested on a real phone, Safari or Firefox.
 
 **Accessibility and layout checks, in every browser suite:** no sideways scroll at 360, 768 and 1100 px, every tap target at least 44 px, no console errors, light and dark, reduced motion shows the final pose, a visible focus ring. Contrast was measured on the design tokens (`web/tests/results/t3-1-contrast.txt`).
 
@@ -636,11 +642,11 @@ Every receipt in the engine, the proof feed and the web will carry the order or 
 Each command below was run from a clean copy. The numbers are what it printed; the web counts are the committed results and the contract, engine and SDK counts were re-run on 23 November 2026.
 
 ```bash
-# the owner app: unit tests (66 tests), the document checks, and the browser suites in a real Chromium (510 checks)
+# the owner app: unit tests (87 tests), the document checks, and the browser suites in a real Chromium (585 checks)
 cd web/tests && npm install
 npx playwright install chromium     # once, downloads a browser
-npm test                            # expect: # pass 66, # fail 0, then # fail 0 for the document checks
-npm run browser                     # expect: ALL 15 SUITES PASSED (510 checks)
+npm test                            # expect: # pass 87, # fail 0, then # fail 0 for the document checks
+npm run browser                     # expect: ALL 18 SUITES PASSED (585 checks)
 
 # engine, agent runner and merchant (251 tests)
 cd ../../engine && npm ci && npm test      # expect: ℹ pass 251, ℹ fail 0
@@ -649,7 +655,7 @@ cd ../../engine && npm ci && npm test      # expect: ℹ pass 251, ℹ fail 0
 cd ../sdk && npm ci && npm test            # expect: ℹ pass 77, ℹ fail 0
 
 # contracts (needs Foundry 1.9.0 or newer)
-cd .. && bash contracts/install-deps.sh && forge test     # expect: 226 tests passed, 0 failed (Foundry 1.9.0)
+cd .. && bash contracts/install-deps.sh && forge test     # expect: 261 tests passed, 0 failed (Foundry 1.9.0)
 
 # the opcode scan, before any deploy
 make -C contracts check-opcodes                            # expect: OK, 0 Cancun opcodes
@@ -816,9 +822,9 @@ These are plans, not features. None of them is in the code today. Items with a s
 **Later, only if the chain supports it:**
 
 - **Post-quantum owner and agent keys.** Today both are ordinary secp256k1 keys. QDay's documentation describes native ML-DSA accounts and hybrid keys for agent wallets on a later schedule, and no ML-DSA verifier or precompile exists on the testnet now. A gated attempt at an ML-DSA-44 approval factor is described above; if any gate fails it is dropped.
-- **ERC-4337 smart accounts.** QDay lists an EntryPoint, bundler and paymaster as coming soon. If they go live, the agent key could be a session key of a smart account. Parapet does not use them.
+- **ERC-4337 smart accounts.** On 26 Nov `eth_getCode` showed code at the canonical EntryPoint v0.7 address `0x0000000071727De22E5E9d8BAf0edAc6f37da032` on chain 44005. We have not tested a bundler or a paymaster, and Parapet does not use them. The agent key could later become a session key of a smart account.
 - **x402 payments.** A facilitator is listed as coming soon. The merchant in this repository uses its own simple invoice and receipt flow.
-- **ERC-8004 identity.** No registry code exists at the canonical addresses (measured). If one appears, an adapter that implements the same registry interface would be added.
+- **ERC-8004 identity.** No registry code at the canonical addresses on 18 Nov. On 26 Nov code exists at a different address, `0xF45E7f39Caba1d2055f613970575a7e7069636Be`. We have not read its interface and Parapet does not use it. An adapter is possible if it proves worth it.
 - **A rolling daily window**, a `maxPending` rule and per-agent idempotency in the receipt id, all recorded in `contracts/AUDIT_NOTES.md` as options that change the frozen interface.
 
 ## Decision log
@@ -843,6 +849,7 @@ Decisions are recorded in `docs/INTERFACES.md` section 13 and its numbered block
 | 25 Nov | T1.14 merged: `payBySig` and the approval hardening are in the contract; approval payee errors use `ApprovalBlocked(reason)` (1.15). Tests now 228 functions, 226 in the Foundry 1.9.0 summary | Gasless agents and a safer approval queue, built |
 | 25 Nov | Vault and registry deployed to chain 44005 (block 4107944) and source verified with the Blockscout verifier; tUSD8 confirmed as a legacy proxy | First real addresses |
 | 25 Nov | Live integration run on chain 44005: 12 PASS, 0 FAIL; the bytecode match needed the chain id and domain separator allowed as immutables | The first evidence from the real chain; payments, refusals, replay, lost response and restart all behaved |
+| 26 Nov | Hash lock (T1.15) built in the vault by the controller: large approvals and large withdrawals need a one time code. Withdrawals are gated too, otherwise a stolen owner key could empty the vault. 263 test functions, 261 in the Foundry 1.9.0 summary. Not deployed, needs a review | The one second factor that does not depend on the owner's signature, with its limits stated |
 
 ## Frequently asked questions
 
@@ -850,7 +857,7 @@ Decisions are recorded in `docs/INTERFACES.md` section 13 and its numbered block
 
 **Can the agent steal the funds?** The agent can only call `pay`, and `pay` pays only a registered, allowlisted payee within the caps and the daily budget. A stolen agent key can spend up to the daily budget (up to twice across UTC midnight) to payees the owner already allowed, until the owner revokes it. It cannot withdraw, change rules or add payees.
 
-**Can the owner be stolen from?** If the owner's key is stolen, yes: the owner key can do everything the owner can. The queued hash lock protects *large approvals* against an attacker with only that key. It does not protect smaller payments or make the key post-quantum.
+**Can the owner be stolen from?** If the owner's key is stolen, yes: the owner key can do everything the owner can. With the hash lock on (built, not deployed), an attacker holding only that key cannot withdraw, add or change an agent, allow a new payee, or approve a large payment without a one time code. Agents keep paying under the rules they already had. A code visible on the network before it is mined can be used once by whoever sees it first. It does not make the key post-quantum.
 
 **Why does a blocked payment succeed as a transaction?** On purpose. A revert leaves nothing to read. A recorded `PaymentBlocked` event with a reason is evidence that the contract refused, and it costs an attacker gas. The cost is that "the transaction was mined" never means "the payment was made"; read the status.
 

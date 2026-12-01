@@ -36,6 +36,17 @@ Dark is the default theme. Light is supported and is a true counterpart, not an 
 | `--ok` | #4FB286 | #1F7A55 | Paid dot and word only |
 | `--stop` | #E5654F | #B8401F | Blocked or Revoked dot and word only |
 
+### 2a. Type roles (29 Nov 2026, the owner supplied Unbounded and Instrument Serif; both are SIL OFL, files in web/fonts with their licences)
+
+| Role | Face | Where it is allowed |
+| --- | --- | --- |
+| Display | Unbounded (variable weight, Latin subset) | The Parapet wordmark, big page headlines, the large verdict word (MATCH, CLOSE BUT WRONG, NOT REGISTERED), the wall meter label. Nowhere else. |
+| Accent | Instrument Serif italic | One short phrase per page, at most. Never for numbers. |
+| Words | Geist | Body, buttons, labels, tables. |
+| Data | Geist Mono | Every amount, address, hash, date and counter. Decorative faces never touch data a person must verify. |
+
+Urbanist was asked for but not delivered, so it is not used. Azonix, Apoc, Gonero and Quffer are paid or personal use fonts and are not used. Remote font hosts stay forbidden: every face is self hosted.
+
 Rules: the primary button is neutral and inverse (fill `--text`, label `--bg`), the secondary is a 1 px `--line-strong` outline, the destructive action (Revoke, Reject) is an outline with the `--stop` word. Amber is never a large fill and never a button background except the single "Approve" in the approval queue, where it is allowed. Status colours are a dot and a word, never a card fill. Surface steps replace shadows: a raised thing is one step lighter in dark and one step whiter in light. Verify every text pair at 4.5:1 and every non-text control edge and the focus ring at 3:1 in both themes; fix the token, never the test.
 
 ## 4. The character: the Sentry
@@ -115,3 +126,10 @@ One shared layout file owns the header, the footer and the bottom navigation, so
 Footer on every page: `Made by TJS Code`, 12 px, `--text-3`, centred above the bottom navigation on phone and bottom left on desktop.
 
 Improvement pass after the first build: Account 3 puts its own screenshots next to the mock in `docs/design/` and lists in `acc3-LOG.md` three things it would still improve; the controller picks which ones to do. Empty, loading and error states for every screen are part of the build (plain sentence, one action, no illustration except the Sentry where section 4 allows it).
+
+## 3b. Home hero, attack strip, post-quantum page, copy buttons (29 Nov 2026)
+- **Check before you pay** is the first card on Home: name, address, one large Unbounded verdict (Match green, Close but wrong red with the differing characters marked, Not registered amber), then the owner's cap line. A 2 px checkpoint line sweeps once while it reads (skipped under reduced motion). It asks the same payee check as the Payee check screen (`Api.backend.checkPayee`). If the engine does not answer in live mode it falls back to the registry names read from the chain and says so (`js/cop.js`).
+- **Try an attack** (Home compact, Red team full): five buttons. Demo mode plays the payment line, a particle burst and a seal, labelled Demo. Live and hosted mode never fake: it shows the newest real blocked payment for that reason with its explorer link.
+- **pq word**: after a Match the check shows none, attested, warning or unknown from the engine's `pq` field (INTERFACES.md 1.23). It never changes the verdict. In demo mode the mock returns `attested` and labels it Demo.
+- **quantum.html**: "What is and is not post-quantum here", one serif accent, a toggle with four rows. Exact scope only; no claim of quantum safety, audit, or other payment standards.
+- **Copy buttons** follow every full address or hash (drawn in CSS, no text inside the button); a toast says Copied. Loading states are grey skeleton bars. The wall meter notches count in.

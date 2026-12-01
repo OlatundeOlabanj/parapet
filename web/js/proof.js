@@ -19,6 +19,8 @@
     if (demo) return '<span class="num addr">' + UI.esc(hash) + '</span> <span class="small muted">(demo hash, no real page)</span>';
     return '<a href="' + UI.esc(Core.explorerTx(cfg.chain.explorer, hash)) + '" target="_blank" rel="noopener"><span class="num addr">' + UI.esc(hash) + '</span>' + UI.icon('external') + '</a>';
   }
+  /* The recorded lock run is real even when the rest of the page shows demo data, so its links always go to the explorer. */
+  function realLink(hash) { return '<a href="' + UI.esc(Core.explorerTx(cfg.chain.explorer, hash)) + '" target="_blank" rel="noopener"><span class="num addr">' + UI.esc(hash) + '</span>' + UI.icon('external') + '</a>'; }
   function addrLink(a) { return demo ? '<span class="num addr">' + UI.esc(a) + '</span>' : '<a href="' + UI.esc(Core.explorerAddr(cfg.chain.explorer, a)) + '" target="_blank" rel="noopener"><span class="num addr">' + UI.esc(a) + '</span>' + UI.icon('external') + '</a>'; }
   function who(a) { var n = S.names[String(a).toLowerCase()]; return (n ? UI.esc(n) + '<br>' : '') + '<span class="num addr">' + UI.esc(a) + '</span>'; }
 
@@ -48,6 +50,23 @@
     else body = '<p>' + UI.status('wait', 'Looking') + ' Not in the newest blocks read so far.</p>';
     return '<article class="card" data-attack="' + UI.esc(a.id) + '"><div class="row"><div style="display:flex;gap:12px;align-items:center">' + Sentry.markup(e ? 'blocked' : 'idle', 'sm') + '<h3>' + UI.esc(a.title) + '</h3></div></div>' + body + '</article>';
   }
+  /* Hash lock section: the recorded live run (web/data/lock-run-v2.json, checked against integration/last-lock-run-v2.md by a test). */
+  var LOCK = null;
+  function lockSection() {
+    if (!LOCK) return '<p class="muted">Loading the recorded lock run...</p>';
+    if (LOCK.error) return '<p class="small muted">The recorded lock run could not be loaded (' + UI.esc(LOCK.error) + '). It is in the repository as integration/last-lock-run-v2.md.</p>';
+    var attacks = LOCK.rows.filter(function (r) { return /ATTACK/.test(r.step); }), owner = LOCK.rows.filter(function (r) { return /^(6|8)\./.test(r.step); }), replay = LOCK.rows.filter(function (r) { return /REPLAY/.test(r.step); })[0];
+    function txRow(r, tone, word) {
+      var ex = r.nodeSaid && r.nodeSaid !== 'no error' && r.nodeSaid !== r.mined ? r.nodeSaid : '';
+      return '<li><div class="small">' + UI.status(tone, word) + ' ' + UI.esc(r.step.replace(/^\d+b?\.\s*/, '')) + '</div>' +
+        (ex ? '<div class="small muted">Reason: <span class="num">' + UI.esc(ex) + '</span>. ' + UI.esc(Core.messageFor(ex) || '') + '</div>' : '') +
+        '<div class="small">' + (r.tx ? realLink(r.tx) : '') + '</div></li>';
+    }
+    return '<div class="lock-sum"><span>' + UI.status('ok', LOCK.pass + ' of ' + (LOCK.pass + LOCK.fail) + ' steps passed') + '</span><span class="small muted">Recorded ' + UI.esc(Core.formatTime(Math.floor(Date.parse(LOCK.ranAt) / 1000))) + ' on the v2 vault. The owner key was used on purpose without the code, so each attack is a real mined transaction that reverted.</span></div>' +
+      '<div class="lock-grid"><div class="card"><h3>Attacks without the code</h3><ul class="list">' + attacks.map(function (r) { return txRow(r, 'stop', 'Reverted'); }).join('') + '</ul></div>' +
+      '<div class="card"><h3>With the right code</h3><ul class="list">' + owner.map(function (r) { return txRow(r, 'ok', 'Accepted'); }).join('') + (replay ? txRow(replay, 'stop', 'Replay refused') : '') + '</ul></div></div>' +
+      '<p class="small muted">Scope: this shows a key-only attacker cannot withdraw or add an agent while the lock is on. A code seen on the network before it is mined can be used once by whoever sees it first. It is not post-quantum security.</p>';
+  }
   function receiptRows() {
     var rows = Store.buildRows(S.events.slice().sort(function (a, b) { return a.blockNumber - b.blockNumber || a.logIndex - b.logIndex; }), S.names, {}).slice(0, 10);
     return rows.length ? '<ul class="list">' + rows.map(function (r) { return '<li class="enter">' + Store.rowInner(r, { noLink: true }) + '<div class="small">' + link(r.txHash) + '</div></li>'; }).join('') + '</ul>' : '<p class="muted">No payments found yet.</p>';
@@ -62,6 +81,7 @@
       '<section id="s-verify" class="card"><h2>Verify a receipt</h2><p class="small muted">Paste a receipt id, a payment key or a transaction hash (66 characters, starts with 0x). The page asks the vault contract and shows what it holds.</p>' +
       '<form id="vf" class="stack" novalidate><label class="field"><span>Receipt id, payment key or transaction hash</span><input id="vin" autocomplete="off" spellcheck="false" placeholder="0x..."></label><div class="err" id="verr" role="alert"></div><button class="btn primary" type="submit">Verify on chain</button></form><div id="vout" class="section" aria-live="polite"></div></section>' +
       '<section id="s-att"><h2>The five attacks</h2><p class="small muted">The vault records only the reason for a blocked payment. This shows the newest blocked payment with each reason. It cannot tell a red team run from any other attempt.</p><div id="att" class="stack"></div></section>' +
+      '<section id="s-lock"><h2>The hash lock</h2><p class="small muted">An optional one time code that the owner holds. While it is on, withdrawals and rule changes need the next code.</p><div id="lockrun"></div></section>' +
       '<section id="s-rec"><h2>Latest receipts</h2><div id="rec"></div></section>' +
       '<section id="s-how" class="card"><h2>Check it without this page</h2><p class="small">Any JSON-RPC client can read the same transaction. Replace the hash:</p><pre class="small code" id="curl"></pre></section>';
     box.querySelector('#vf').addEventListener('submit', function (e) { e.preventDefault(); verify(box.querySelector('#vin').value); });
@@ -79,6 +99,7 @@
       : '<p class="muted">Read ' + S.pages + (S.pages === 1 ? ' page' : ' pages') + ' of at most 1,000 blocks, newest first' + (S.tip != null ? ', down to block ' + UI.esc(S.from) + ' of ' + UI.esc(S.tip) : '') + (S.done ? '. That is the whole history from the deploy block.' : '.') + '</p>' + (!S.done ? '<button class="btn" type="button" id="older">Read further back</button>' : '');
     box.querySelector('#att').innerHTML = ATTACKS.map(attackCard).join('');
     box.querySelector('#rec').innerHTML = receiptRows();
+    box.querySelector('#lockrun').innerHTML = lockSection();
     var first = S.events.filter(function (e) { return e.name === 'PaymentBlocked'; })[0];
     box.querySelector('#curl').textContent = 'curl -s ' + (demo ? 'RPC_URL' : cfg.chain.rpc) + ' -H "content-type: application/json" \\\n  -d \'{"jsonrpc":"2.0","id":1,"method":"eth_getTransactionReceipt","params":["' + (first ? first.txHash : '0xTRANSACTION_HASH') + '"]}\'';
   }
@@ -142,6 +163,7 @@
     box.innerHTML = '<p class="muted" id="boot">Starting...</p>';
     root.ChainView.open(cfg, demo).then(function (s) {
       src = s; scanner = s.scanner(); shell(); paint();
+      fetch('data/lock-run-v2.json').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (j) { LOCK = j; paint(); }, function (e) { LOCK = { error: (e && e.message) || 'no answer' }; paint(); });
       s.names().then(function (n) { S.names = n; paint(); }).catch(function () { /* names are optional */ });
       var v = q.get('verify'); if (v) { box.querySelector('#vin').value = v; verify(v); return; }
       return untilEnough();

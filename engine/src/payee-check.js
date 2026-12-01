@@ -25,7 +25,24 @@ export function isClose(a, b) {
   return d === 0 || (d <= 2 && shortest >= 5);
 }
 
-export async function checkPayee({ registry, name, address }) {
+const PQ_MSG = {
+  attested: 'This payee also signed this address with a post-quantum key that is committed on chain.',
+  warning: 'This payee has committed a post-quantum key, but no valid signed statement covers this address. Treat the address as unconfirmed and ask the payee to send a signed statement.',
+};
+
+/** Adds the post-quantum field. Never changes the verdict and never blocks: the vault is the only thing that blocks. */
+async function addPq(res, pq, hash, addr) {
+  try {
+    const st = await pq.status(hash, addr);
+    res.pq = st;
+    if (st.level === 'attested') res.message = `${res.message} ${PQ_MSG.attested}`;
+    else if (st.level === 'warning') res.message = `${res.message} ${PQ_MSG.warning}`;
+  } catch {
+    res.pq = { level: 'unknown', status: 'unreadable', keyCommitted: null };
+  }
+}
+
+export async function checkPayee({ registry, name, address, pq = null }) {
   if (typeof name !== 'string' || name.trim() === '') throw new AppError('invalid_request', 'name is required.');
   let addr;
   try {
@@ -47,7 +64,9 @@ export async function checkPayee({ registry, name, address }) {
 
   if (onChainStatus === 'Match') {
     const r = byHash.get(hash);
-    return out('match', { displayName: r?.displayName ?? null, nameHash: hash, payee: addr }, lookalike ? MSG.matchLookalike : MSG.match);
+    const res = out('match', { displayName: r?.displayName ?? null, nameHash: hash, payee: addr }, lookalike ? MSG.matchLookalike : MSG.match);
+    if (pq) await addPq(res, pq, hash, addr);
+    return res;
   }
   if (onChainStatus === 'Mismatch') {
     const r = byHash.get(hash);

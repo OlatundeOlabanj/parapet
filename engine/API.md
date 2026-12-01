@@ -143,3 +143,16 @@ Every message says what happened in words, with the amount and the payee's name:
 
 `POST /api/notify/test` has its own limit of 5 per channel per hour, so it cannot be used to flood a channel. A channel that fails shows up in `failed` with its reason.
 
+
+## Gasless relay (T2.18)
+
+Private, same rules as the rest of the API. Off unless `RELAYER_KEY` is set (mock mode always has a throwaway one, labelled `simulated: true`).
+
+- `POST /api/relay/pay` body `{ "intent": { owner, payee, amount, payeeNameHash, invoiceId, reasonHash, idempotencyKey, deadline }, "signature": "0x..65 bytes" }`. The agent signs the EIP-712 `PaymentIntent` (SDK `signPaymentIntent`, or `relayPay` to sign and post in one call). `vault` and `chainId` are optional and must equal the configured ones.
+- Order of checks, nothing is sent until all pass: shape, target (any `to`, `target`, `data`, `calldata`, `value` or other vault is refused with `wrong_target`), deadline on chain time (at most `RELAYER_MAX_DEADLINE_SECONDS` ahead), signer recovery, signer is a live agent of the owner, receipt not already on chain (a replay returns `status: "duplicate"`, `sent: false`), hourly limits, `eth_call` dry run from the relayer address, gas balance.
+- A payment the vault would block is dropped at the dry run with `422 blocked_preview` and the plain reason. No gas is spent and the intent is not consumed.
+- 200 `{ status: "ok", outcome: "Executed" | "Pending" | "Blocked", receiptId, txHash, signer, relayer, gasPaidBy: "relayer" }`. 202 `status: "pending"` when the transaction is not mined within `RELAYER_WAIT_MS`: look it up by receipt id, never sign again for the same payment.
+- Errors: 400 `invalid_request`, `bad_signature`; 403 `wrong_target`, `unknown_agent`; 422 `intent_expired`, `deadline_too_far`, `blocked_preview`; 429 `relay_limit`; 502 `rpc_unavailable`, `relay_failed`, `tx_reverted`; 503 `relayer_unfunded`.
+- `GET /api/relay/status`: address, vault, limits, sends in the last hour, gas balance, and `holdsToken` with a warning if the relayer wallet holds the payment token (it should hold gas only).
+- The key is read from `RELAYER_KEY` only, never logged, never in a response or the state file. Send limits are kept in the state file.
+- Not verified live: nothing here reached the real vault or RPC. The fake chain implements `payBySig` with the same check order as the contract (expiry, then signature, then the same rules as `pay`).

@@ -221,7 +221,7 @@
     };
 
     /* ------------------------------------------------------------ views */
-    B.info = { mode: 'mock', demo: true, chainId: CHAIN_ID, vault: VAULT, registry: REGISTRY, token: TOKEN, tokenSymbol: 'tUSD8', explorer: EXPLORER, demoOwner: OWNER, demoAgent: AGENT, demoPayee: ACME, demoPayeeName: 'Acme Data Ltd', gaslessDemo: true, demoShield: { safe: ACME, lookalike: LOOKALIKE, poison: POISON, unknown: UNKNOWN } };
+    B.info = { mode: 'mock', demo: true, chainId: CHAIN_ID, vault: VAULT, registry: REGISTRY, token: TOKEN, tokenSymbol: 'tUSD8', explorer: EXPLORER, demoOwner: OWNER, demoAgent: AGENT, demoPayee: ACME, demoPayeeName: 'Acme Data Ltd', demoMovedName: 'Pixel Fonts LLC', demoMovedPayee: PIXEL, gaslessDemo: true, demoShield: { safe: ACME, lookalike: LOOKALIKE, poison: POISON, unknown: UNKNOWN } };
     B.balanceOf = function (owner) { return lat().then(function () { return bal(owner).toString(); }); };
     B.walletToken = function (owner) { return lat().then(function () { return { balance: S.token[low(owner)] || '0', allowance: S.allowance[low(owner)] || '0' }; }); };
     B.getAgent = function (owner, agent) {
@@ -308,6 +308,8 @@
         if (mixed) msg += ' The name mixes alphabets, which is a common trick.';
         var out = { verdict: verdict, nameHash: h, registered: reg, onChainStatus: onChain, lookalike: mixed, message: msg };
         /* Demo only: the engine adds pq after a Match when PayeeKeys is configured. Here Acme is shown as attested so the display can be seen. */
+        /* Demo only: Pixel Fonts LLC is shown as having moved to this address 5 hours ago (INTERFACES 1.25). Never changes the verdict. */
+        if (verdict === 'match' && Core.normalizeName(name) === Core.normalizeName('Pixel Fonts LLC')) out.recentlyMoved = { movedAt: new Date((now() - 5 * 3600) * 1000).toISOString(), hoursAgo: 5, previousPayee: Core.toChecksum(ATTACKER) }, out.demoMoved = true;
         if (verdict === 'match') out.pq = { level: 'attested', status: 'demo', keyCommitted: true, locked: false, notAfter: now() + 86400 * 30 }, out.demoPq = true;
         return out;
       });

@@ -314,6 +314,26 @@
   }
   function shortHex(h, a, b) { h = String(h); a = a || 6; b = b || 4; return h.length > a + b + 3 ? h.slice(0, a) + '...' + h.slice(-b) : h; }
   function explorerTx(explorer, hash) { return explorer.replace(/\/$/, '') + '/tx/' + hash; }
+
+  /* Audit CSV (INTERFACES 1.25): one row per receipt, header exactly as below. Built from the rows the Receipts view already holds.
+     A value that starts with = + - or @ gets a single quote in front (spreadsheet formula injection). */
+  var CSV_HEADER = 'time_utc,status,amount_tusd8,payee_name,payee_address,reason_code,plain_reason,tx_hash,explorer_url';
+  function csvCell(v) {
+    var s = v == null ? '' : String(v);
+    if (/^[=+\-@]/.test(s)) s = "'" + s;
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function receiptsToCsv(rows, explorer) {
+    var out = [CSV_HEADER];
+    (rows || []).forEach(function (r) {
+      out.push([
+        r.time ? new Date(r.time * 1000).toISOString() : '', r.kind, formatAmount(r.amount).replace(/,/g, ''), r.payeeName || '', r.payee || '',
+        r.kind === 'Blocked' ? r.reason : '', r.kind === 'Blocked' ? messageFor(r.reason) : '', r.txHash || '',
+        explorer && r.txHash ? explorerTx(explorer, r.txHash) : ''
+      ].map(csvCell).join(','));
+    });
+    return out.join('\n') + '\n';
+  }
   function explorerAddr(explorer, addr) { return explorer.replace(/\/$/, '') + '/address/' + addr; }
   /* EIP-55 checksum, so every address the mock makes is valid checksummed text (INTERFACES section 2). */
   function toChecksum(addr) {
@@ -351,7 +371,7 @@
     formatAmount: formatAmount, tusd: tusd, parseAmount: parseAmount, UINT128_MAX: UINT128_MAX.toString(),
     shield: shield, digitDiff: digitDiff, sameEnds: sameEnds, shortAddr: shortAddr, validateRules: validateRules, blastRadius: blastRadius, blastSentence: blastSentence, BLOCK_REASONS: BLOCK_REASONS, PAYMENT_STATUS: PAYMENT_STATUS,
     MESSAGES: MESSAGES, messageFor: messageFor, APPROVAL_WINDOW: APPROVAL_WINDOW, ERROR_MESSAGES: ERROR_MESSAGES, errorMessage: errorMessage, formatLeft: formatLeft,
-    formatTime: formatTime, shortHex: shortHex, explorerTx: explorerTx, explorerAddr: explorerAddr, isAddress: isAddress, toChecksum: toChecksum, utcDay: utcDay
+    formatTime: formatTime, shortHex: shortHex, explorerTx: explorerTx, receiptsToCsv: receiptsToCsv, CSV_HEADER: CSV_HEADER, explorerAddr: explorerAddr, isAddress: isAddress, toChecksum: toChecksum, utcDay: utcDay
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Core = api;

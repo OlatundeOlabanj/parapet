@@ -11,11 +11,16 @@ for (const w of [360, 1100]) {
   await page.goto(URL); await page.waitForSelector('#cop-chips button');
   const t = `[${w}px] `;
   const chips = await page.$$eval('#cop-chips button', b => b.map(x => x.textContent));
-  check(t + 'three one tap examples', chips.length === 3 && chips[0] === 'A good payee', chips.join());
+  check(t + 'four one tap examples, the last one labelled Demo', chips.length === 4 && chips[0] === 'A good payee' && /^Name moved lately\s*Demo$/.test(chips[3].trim()), chips.join());
   const word = async label => { await page.click(`#cop-chips button:has-text("${label}")`); await page.waitForSelector('#cop-verdict'); return page.evaluate(() => ({ v: document.getElementById('cop-verdict').textContent, k: document.getElementById('cop-verdict').dataset.verdict, cap: document.getElementById('cop-cap').textContent, diff: !!document.querySelector('#cop-diff .diff'), font: getComputedStyle(document.getElementById('cop-verdict')).fontFamily })); };
   let r = await word('A good payee');
   check(t + 'good payee is MATCH, one large Unbounded word', r.k === 'match' && /Unbounded/.test(r.font), r.v + ' ' + r.font);
   check(t + 'cap line from the owner rules', r.cap === 'Cap: 1.00 tUSD8 per payment / 3.00 tUSD8 per day', r.cap);
+  check(t + 'good payee shows no moved line', (await page.locator('#moved').count()) === 0);
+  r = await word('Name moved lately');
+  const mv = await page.evaluate(() => ({ line: document.getElementById('moved')?.textContent.replace(/\s+/g, ' ').trim(), edge: getComputedStyle(document.getElementById('moved')).borderLeftColor, k: document.getElementById('cop-verdict').dataset.verdict, cls: document.getElementById('cop-verdict').className }));
+  check(t + 'moved name: amber line with the exact words, and the Demo label', mv.line === 'This name moved to a new address 5 hours ago. Check with the payee by another route. Demo', mv.line);
+  check(t + 'moved name: verdict stays MATCH in the ok colour class', mv.k === 'match' && /\bok\b/.test(mv.cls) && !/amber/.test(mv.cls), mv.k + ' ' + mv.cls);
   r = await word('A lookalike letter');
   check(t + 'lookalike letter is Close but wrong, differing character marked', r.k === 'close' && r.diff, r.k + ' ' + r.diff);
   r = await word('Not registered');

@@ -47,6 +47,12 @@ const DEAD = 'http://127.0.0.1:1';
   await r.page.evaluate(() => { location.hash = '#/receipts'; }); await r.page.waitForSelector('#rl details');
   await r.page.locator('#rl details').first().locator('summary').click();
   check('receipts: 8+ rows with a real explorer link in the detail', (await r.page.locator('#rl > li').count()) >= 8 && (await r.page.locator('#rl details .detail a[href^="https://explorer-test.qday.info/tx/0x"]').count()) >= 1);
+  // Export CSV works read only too, with real explorer links in the file
+  {
+    const [dl] = await Promise.all([r.page.waitForEvent('download'), r.page.click('#csv')]);
+    const lines = fs.readFileSync(await dl.path(), 'utf8').trim().split(/\r?\n/);
+    check('read only: Export CSV downloads, exact header, a row with the real explorer link', lines[0] === 'time_utc,status,amount_tusd8,payee_name,payee_address,reason_code,plain_reason,tx_hash,explorer_url' && lines.length >= 9 && /,https:\/\/explorer-test\.qday\.info\/tx\/0x[0-9a-f]{64}$/.test(lines[1]), lines[0] + ' | ' + lines[1]);
+  }
   // rules: read, and owner actions explain themselves
   await r.page.evaluate(() => { location.hash = '#/rules'; }); await r.page.waitForSelector('#worstline');
   check('rules: the worst case line is computed from the chain', (await r.page.textContent('#worstline')).includes('the most it can move today is 2.15 tUSD8'));

@@ -35,6 +35,21 @@ await page.click('[data-f=Rejected]');
 check('empty filter says so', (await page.textContent('#r')).includes('No receipts of this kind.'));
 await page.click('[data-f=all]');
 
+// Export CSV: built client side from the receipts on screen (INTERFACES 1.25)
+{
+  const HEADER = 'time_utc,status,amount_tusd8,payee_name,payee_address,reason_code,plain_reason,tx_hash,explorer_url';
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#csv')]);
+  const lines = fs.readFileSync(await dl.path(), 'utf8').trim().split(/\r?\n/);
+  check('Export CSV downloads a .csv file', /^parapet-receipts-\d{4}-\d{2}-\d{2}\.csv$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+  check('CSV header is exactly the one in INTERFACES 1.25, one row per receipt on screen', lines[0] === HEADER && lines.length === 9, lines[0] + ' / ' + lines.length);
+  const blocked = lines.find(l => l.includes(',Blocked,'));
+  check('a blocked row has the status, the reason code and the plain reason', /^\d{4}-\d{2}-\d{2}T[\d:.]+Z,Blocked,[\d.]+,[^,]*,0x[0-9a-fA-F]{40},[A-Za-z]+,[^,]+,0x[0-9a-f]{64},$/.test(blocked) || /^\d{4}-\d{2}-\d{2}T[\d:.]+Z,Blocked,[\d.]+,[^,]*,0x[0-9a-fA-F]{40},[A-Za-z]+,"?[^"]+"?,0x[0-9a-f]{64},$/.test(blocked), blocked);
+  check('the toast says what happened', (await page.textContent('#toasts')).includes('Saved 8 receipts as a CSV file.'));
+  // formula injection guard, on the real builder
+  const g = await page.evaluate(() => Core.receiptsToCsv([{ time: 1700000000, kind: 'Paid', amount: '100000', payeeName: '=HYPERLINK("x")', payee: '0x3333333333333333333333333333333333333333', txHash: '0x' + 'ab'.repeat(32) }, { time: 1700000000, kind: 'Paid', amount: '100000', payeeName: '@SUM(1)', payee: '+1', txHash: '' }, { time: 1700000000, kind: 'Paid', amount: '100000', payeeName: '-2+3', payee: 'a,b', txHash: '' }], ''));
+  check('values starting with = + - @ get a single quote in front', g.includes(`"'=HYPERLINK(""x"")"`) && g.includes(",'@SUM(1),'+1,") && g.includes(",'-2+3,\"a,b\","), g);
+}
+
 // produce all ten reasons through the engine submit call
 await page.evaluate(async () => {
   const b = Api.backend, o = Api.owner(), A = b.info.demoAgent, C = { acme: '0x3333333333333333333333333333333333333333', pixel: '0x4444444444444444444444444444444444444444', bad: '0x9999999999999999999999999999999999999999' };

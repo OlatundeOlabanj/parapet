@@ -1,9 +1,0 @@
-# Needs from the controller or other accounts (Account 2)
-
-1. **expired_key attack needs one owner transaction from the web app (Account 3).** The attack uses a derived red team key. The owner must call `setAgent(<ephemeralAgent>, rules)` with `expiry` about 60 seconds ahead, then wait for it to lapse. The address comes from `GET /api/redteam/attacks` (field `ephemeralAgent` on the `expired_key` attack). Until then `POST /api/redteam/run` answers HTTP 409 `setup_required` (it names the address) or `not_expired_yet` (with `secondsLeft`). Suggested rules: dailyBudget 0.50, perPaymentCap 0.10, approvalThreshold 0.05 tUSD8. The key needs no allowlist because AgentExpired is checked before the payee.
-2. **Other red team setup is the normal agent setup:** the merchant payee address allowlisted for the main agent and its name registered. Without it the attacks report a plain "setup is incomplete" note and `passed: false`.
-3. **`payee/check` mismatch verdict:** INTERFACES 1.2 settled this as `none` with `onChainStatus: "Mismatch"`. Implemented that way.
-
-4. **Decision needed: the engine API has no authentication.** Anyone who can reach it can trigger payments, runs, red team attacks and the chaos switch. In live mode the vault's rules (allowlist, caps, budget, expiry) still bound what can be spent, but the API itself is open. Proposal: public hosted demo = mock stack only; live engine stays private. If you want a public live engine, say so and I will add a bearer token for POST endpoints (the browser app would then need it, which makes it public again, so this is a product decision).
-5. **Docker could not be run by Builder 2** (not installed in the sandbox). Someone with Docker should run `docker compose up --build` from a clean clone and `curl localhost:8787/api/health`.
-   Still undone on 1 Dec 2026: Docker is not installed in Builder 2's sandbox, so `docker compose up --build` was not run.

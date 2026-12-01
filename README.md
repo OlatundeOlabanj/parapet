@@ -37,9 +37,9 @@ This document is long on purpose. It is the technical record of the project and 
 | `AllowanceVault` (with gasless `payBySig` and the 24 hour approval window), `PayeeRegistry` | Built, tested locally on the Shanghai EVM, then **deployed to chain 44005 on 25 Nov 2026 and source verified on the explorer** (block 4107944, `docs/DEPLOYMENTS.md`). The live run made real payments and recorded real blocked attacks on it (see the next rows). The engine, SDK and app do not call `payBySig` yet. | 228 test functions, 226 in the Foundry 1.9.0 summary, 0 failed (controller's re-run on Foundry 1.9.0, 25 Nov 2026, `contracts/TEST_INDEX.md`, `docs/SECURITY.md`); addresses, transactions and the verification result in `docs/DEPLOYMENTS.md` |
 | A smoke contract (`SmokePing`) on chain 44005 | **Deployed and source verified** on 22 Nov 2026, by the owner, with the Blockscout verifier. Not a Parapet contract. | `docs/DEPLOYMENTS.md` (addresses, transactions, gas) |
 | Chain measurements (finality, gas, block time) | **Measured on the real chain** on 22 Nov 2026 with a read only probe. | `docs/QDAY_FEEDBACK.md`, `docs/INTERFACES.md` section 1.12 |
-| Engine, agent runner, merchant | Built, 251 tests pass against a fake chain, **and the engine and merchant passed 12 of 12 live cases against the deployed contracts on chain 44005 (25 Nov 2026, tiny amounts, 0.07 tUSD8 moved, all swept back).** The run did not use `payBySig`, the Payee Shield or the web app. | `cd engine && npm ci && npm test` |
+| Engine, agent runner, merchant | Built, 325 tests pass against a fake chain, **and the engine and merchant passed 12 of 12 live cases against the deployed contracts on chain 44005 (25 Nov 2026, tiny amounts, 0.07 tUSD8 moved, all swept back).** The run did not use `payBySig`, the Payee Shield or the web app. | `cd engine && npm ci && npm test` |
 | Integration tester (real contracts and real engine on a local Shanghai chain) | Built. **Live mode ran on 25 Nov 2026: 12 PASS, 0 FAIL, with explorer links for every transaction.** Finality in that run came from the 30 second confirmation fallback, not from the chain's `finalized` tag (which trails by about 95 minutes). | `integration/last-live-run.md`, `integration/README.md`. Read-only re-check anyone can run: `bash integration/judge-rerun.sh` (live read 27 Nov 2026: 13 of 13 rows MATCH, 60 transactions, `integration/last-judge-rerun.txt`) |
-| SDK (`sdk/`) | Built, 77 tests pass. Not used against a real chain. | `cd sdk && npm ci && npm test` |
+| SDK (`sdk/`) | Built, 119 tests pass. Not used against a real chain. | `cd sdk && npm ci && npm test` |
 | Owner app, mock mode | Complete and tested. Every screen. Labelled "Demo data". | `cd web/tests && npm run browser` |
 | Owner app, live mode | Built. Only run against a fake node and a fake wallet, **not a real chain**. | `web/tests/results/t3-10-live.txt` |
 | Wallet connect | Tested with a fake wallet that records every call. No real wallet app tried. | `web/tests/results/t3-4-connect.txt` |
@@ -548,7 +548,7 @@ Names only; values come from the environment or `engine/.env` (git ignores it, c
 
 ## The SDK
 
-`parapet-sdk` (`sdk/`, ESM, ethers v6, 77 tests) is what an integrator needs to pay through a vault in one small package, and is shared by the engine, the agent and the web tests so that the parts that must agree byte for byte are written once.
+`parapet-sdk` (`sdk/`, ESM, ethers v6, 119 tests) is what an integrator needs to pay through a vault in one small package, and is shared by the engine, the agent and the web tests so that the parts that must agree byte for byte are written once.
 
 - `sdk/src/names.js`: normalisation and hashing; `sdk/src/keys.js`: idempotency key, receipt id and reason hash; `sdk/src/abi.js`: the ABI built from the frozen interfaces, with a test that parses the `.sol` files and proves every function, event and error has the same signature; `sdk/src/explain.js`: the ten plain sentences, one per block reason; `sdk/src/payment.js`: build, preview, send and wait; `sdk/src/mock/`: a simulated chain for the five minute quickstart (`npm run quickstart`).
 - The direct path is one transaction from your signer. For retries, gas replacement and exactly-once across crashes, run the engine and call it instead.
@@ -648,11 +648,11 @@ npx playwright install chromium     # once, downloads a browser
 npm test                            # expect: # pass 87, # fail 0, then # fail 0 for the document checks
 npm run browser                     # expect: ALL 18 SUITES PASSED (585 checks)
 
-# engine, agent runner and merchant (251 tests)
-cd ../../engine && npm ci && npm test      # expect: ℹ pass 251, ℹ fail 0
+# engine, agent runner and merchant (325 tests)
+cd ../../engine && npm ci && npm test      # expect: ℹ pass 325, ℹ fail 0
 
-# sdk (77 tests)
-cd ../sdk && npm ci && npm test            # expect: ℹ pass 77, ℹ fail 0
+# sdk (119 tests)
+cd ../sdk && npm ci && npm test            # expect: ℹ pass 119, ℹ fail 0
 
 # contracts (needs Foundry 1.9.0 or newer)
 cd .. && bash contracts/install-deps.sh && forge test     # expect: 261 tests passed, 0 failed (Foundry 1.9.0)

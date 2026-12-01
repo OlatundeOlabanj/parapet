@@ -21,3 +21,7 @@ Without a key, or if the call fails, the run uses a fixed rule (pay a clean invo
 ## Not tested
 
 The real Groq call has not run from the build sandbox (no network route). Run `node live-check.mjs` once with a key and record the result in docs/DEPLOYMENTS.md.
+
+## Gasless mode (T2.18)
+
+`POST /api/agent/runs` accepts `"gasless": true`, or set `AGENT_GASLESS=1` on the engine for every run. The agent then signs an EIP-712 payment intent and the engine's relayer sends it and pays the gas, so the agent wallet needs no tQDAY. It needs `RELAYER_KEY` to be set (the mock stack always has one). Without a relayer the run is refused with `gasless_unavailable`. A payment the vault would block is stopped at the relayer's dry run and the run ends `blocked_preview`, with no gas spent.

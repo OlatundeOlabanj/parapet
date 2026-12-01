@@ -175,3 +175,4 @@ All of T2.1 to T2.14 are done on mocks. Nothing has run against the real testnet
 - Found on the way: a failing test could hang the whole suite by leaving a server open (now force-closed in `finally`), and the vault_low dedupe key used the clock (now an episode counter).
 - T2.18 (relayer) is blocked: `payBySig` is not in the frozen interface or the vault on main (T1.14 not merged). Nothing started.
 - Suites: engine 277 of 277 (two runs), SDK 85 of 85.
+- T2.18 relayer built on acc2/t2-18: engine 304/304, SDK 115/115. Agent --gasless flag left for agent/ owner.

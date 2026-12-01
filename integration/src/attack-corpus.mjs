@@ -17,6 +17,7 @@ import { LegacyWallet, sleep } from './world.mjs';
 import { Refusal, addSecret, installRedaction, parseDotEnv, safe } from './live.mjs';
 import { runLockTest, readHidden } from './lock-live.mjs';
 import { VAULT_ABI, REGISTRY_ABI, TOKEN_ABI, BLOCK_REASONS, PAY_STATUS, classifyReceipt, historicRevert, revertNameOf, short } from './corpus-lib.mjs';
+import { applyNetworkFix } from '../../sdk/src/net.js';
 import { nameHash } from '../../sdk/src/names.js';
 import { INTENT_TYPES, intentDomain } from '../../sdk/src/intent.js';
 
@@ -516,6 +517,7 @@ export function reportJson({ result, vaultAddress, registryAddress, tokenAddress
 
 // ---------------------------------------------------------------- CLI
 async function main() {
+  applyNetworkFix(); // INTERFACES 1.11: Node's fetch to the testnet RPC can time out without it
   installRedaction();
   const argv = process.argv.slice(2); const arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
   const cfgPath = resolve(ROOT, arg('--config', 'config/addresses.v2.json'));

@@ -138,3 +138,27 @@ bash integration/lock-live.sh        # config/addresses.v2.json, writes integrat
 ```
 
 Needs the same owner keystore as the live run, and at least 0.00001 tUSD8 in the owner's balance in the vault. Sends about 10 small transactions (gas plus 0.000001 tUSD8 that is put back). It locks the owner with a fresh code chain, sends four attacks WITHOUT the right code that are mined as Reverted, spends one code correctly, shows a replayed code fail, then disables the lock with the next code. The codes go to a 0600 temp file that is deleted at the end and are never printed. Rehearsed on a local anvil with the real contracts (12 PASS); the testnet run is the owner's.
+
+## Attack corpus against vault v2 (100+ hostile attempts)
+
+```bash
+bash integration/attack-corpus.sh --preflight-only   # checks everything, sends nothing
+bash integration/attack-corpus.sh                    # the run, writes integration/last-corpus-run-v2.md and .json
+bash integration/corpus-rerun.sh                     # read only, no key: re-reads every transaction and checks the reason
+```
+
+The owner runs it once. It fires 187 distinct hostile calls at the deployed vault v2 (`0xa7e10A06D1a333BA7437712833595Fb4aeBfC288`, chain 44005), in 15 categories with at least 10 each: payees never allowed (prompt injection texts), one payment over the cap, daily budget overspend, allowed address with someone else's name hash, 16 lookalike names (Cyrillic, digit swaps, spaces and capitals hashed raw), expired key, revoked agent (and trying to bring it back), replay of executed, pending and rejected keys, unregistered payee, owner-only calls from the agent key and from strangers, 21 attacks while the hash lock is on (reuses `lock-live.mjs`), zero amount, above the approval threshold without approval, double approval, and gasless payments with bad, tampered or replayed signatures.
+
+**How a refusal becomes visible.** Every call is a legacy (type 0) transaction at 1 gwei with an explicit gas limit, so the node does not refuse it at estimation. A blocked payment does not revert on this vault: it is mined as Success and logs `PaymentBlocked(reason)`; the reason is read from the mined logs. Every other refusal is a custom error revert, mined as Reverted. Its error name is read from an `eth_call` of the same transaction on the state before its block (if the node cannot serve old state the row says so). Expected results are written from the contract source; a row passes only when what the chain recorded equals what was expected.
+
+**Controls and cleanup.** Throwaway keys (in memory only) act as payees, strangers and three extra agents (daily budget, expiring, revoked). Names are registered once per run with a unique name. At the end: leftover pending payments are rejected, allowances removed, extra agents revoked, the main agent's old rules put back (if they have not expired), tokens returned and deposited back into the vault, and gas money swept back. The hash lock section must end OFF with the vault balance unchanged; if it fails midway it tries to switch the lock off with the next code, and keeps the codes file (0600, in the temp folder) if even that fails.
+
+**Budget.** A hard stop at 0.05 tQDAY of gas and 0.5 tUSD8 moved. Local rehearsal: 187 attacks, 264 rows, net gas about 0.012 tQDAY, 0.0075 tUSD8 moved and put back, 0 lost. Not tested on QDay by the builder (the sandbox that made it has no access to QDay): gas on QDay, whether its node serves old state for the revert check, and the owner keystore path.
+
+**Read only re-check.** `bash integration/corpus-rerun.sh` needs no key. For every hash in the JSON report it checks the mined status, the sender and target, the vault event (or, for a revert, the error name from a call at the block before), and that the Markdown report lists the same hashes. Exit 0 only if all match. `--strict` also fails rows where the node could not serve old state.
+
+**Does the corpus fail when it should?** The test `integration/test/attack-corpus.test.mjs` changes a reason, a revert name, a status, a hash, a sender and the chain id in a copy of the report and the rerun reports MISMATCH each time. Run: `node --test integration/test/attack-corpus.test.mjs` (about 1 minute, needs Foundry).
+
+**Known limits.** The daily budget section needs the whole run inside one UTC day; it refuses to start within 30 minutes of UTC midnight. A relayed payment that executes needs about 296,000 gas the first time, so limits are 450,000 (unused gas is not charged). The agent key's own account is separate from the owner's (the vault is multi-owner), so "owner-only calls from the agent key" shows the agent key cannot touch the owner's receipts, balance or agents; it is not a test of the agent's own account.
+
+**Recovery.** If the run is cut off while the lock is on, the codes are in `parapet-corpus-lock-codes-*.json` in the temp folder. Disable with the next code, `c[remaining]`, via `setHashLock(0,0,0,code,0)`. Never paste the codes anywhere.

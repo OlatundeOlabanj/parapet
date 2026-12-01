@@ -7,6 +7,7 @@ import { asBytes32 } from './keys.js';
 import { ATTACKS } from './attacks.js';
 import { BLOCK_REASON } from './abi.js';
 import { checkPayee } from './payee-check.js';
+import { receiptsToCsv } from 'parapet-sdk';
 
 const MAX_BODY = 64 * 1024;
 
@@ -69,6 +70,7 @@ export class EngineApi {
         merchantName: c.merchantName,
         merchantPayee: c.merchantPayee,
         ...(c.mockOwner ? { mockOwner: c.mockOwner } : {}), // mock backend only: the simulated owner to use in the UI
+        ...(c.movedExample ? { movedExample: c.movedExample } : {}), // mock backend only: a labelled demo name that moved to a new address
         txType: this.engine.opts.txType,
         rpc: { ...this.rpc.stats(), secondary: this.rpc.describe().secondary },
         logs: c.logs ?? { mode: 'rpc' },
@@ -96,19 +98,20 @@ export class EngineApi {
   }
 
   /** GET /api/payments?owner=0x... Chain events plus the engine's own log. */
-  async listPayments(query) {
+  async listPayments(query, { csv = false } = {}) {
     let owner;
     try {
       owner = getAddress(String(query.get('owner')).toLowerCase());
     } catch {
       throw new AppError('invalid_request', 'owner must be a valid address, for example ?owner=0x2222...');
     }
-    const limit = Math.min(Math.max(parseInt(query.get('limit') ?? '50', 10) || 50, 1), 200);
+    const max = csv ? 1000 : 200;
+    const limit = Math.min(Math.max(parseInt(query.get('limit') ?? (csv ? '500' : '50'), 10) || (csv ? 500 : 50), 1), max);
     const rows = new Map();
     let chainRows = [];
     if (this.vaultEvents) {
       try {
-        chainRows = await this.vaultEvents.list({ owner, reasonNames: BLOCK_REASON, limit: 500 });
+        chainRows = await this.vaultEvents.list({ owner, reasonNames: BLOCK_REASON, limit: csv ? 2000 : 500 });
       } catch {
         chainRows = []; // chain unreadable: still show what the engine itself knows
       }
@@ -123,6 +126,7 @@ export class EngineApi {
         receiptId: r.receiptId,
         status: r.status,
         reason: r.reason,
+        ...(csv ? { blockReason: r.blockReason ?? null } : {}),
         reasonHash: r.reasonHash,
         amount: r.amount,
         payee: r.payee,
@@ -147,6 +151,17 @@ export class EngineApi {
       });
     }
     return [...rows.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, limit);
+  }
+
+  /** INTERFACES 1.25: one row per receipt, the owner's own receipts. */
+  async receiptsCsv(query) {
+    const rows = await this.listPayments(query, { csv: true });
+    const owner = getAddress(String(query.get('owner')).toLowerCase());
+    const nameByReceipt = new Map();
+    for (const r of this.engine.store.all('payments')) if (r.owner === owner && r.payeeName) nameByReceipt.set(r.receiptId, r.payeeName);
+    const nameByPayee = new Map((this.registry ? [...this.registry.names.values()] : []).map((n) => [n.payee, n.displayName]));
+    const receipts = rows.map((r) => ({ ...r, payeeName: nameByReceipt.get(r.receiptId) ?? nameByPayee.get(r.payee) ?? '' }));
+    return receiptsToCsv(receipts, { explorer: this.config.explorer });
   }
 
   async payeeCheck(query) {
@@ -181,6 +196,9 @@ export class EngineApi {
         if (method === 'POST') return await this.createPayment(body);
         if (method === 'GET') return { status: 200, body: await this.listPayments(query) };
         return notAllowed();
+      }
+      if (pathname === '/api/receipts.csv') {
+        return await only(method, 'GET', async () => ({ status: 200, contentType: 'text/csv; charset=utf-8', headers: { 'Content-Disposition': 'attachment; filename="parapet-receipts.csv"' }, body: await this.receiptsCsv(query) }));
       }
       let r = m(/^\/api\/payments\/([^/]+)$/);
       if (r) return await only(method, 'GET', async () => ({ status: 200, body: this.getPayment(r[1]) }));
@@ -269,7 +287,11 @@ export class EngineApi {
         'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type',
       };
-      const send = (status, body) => {
+      const send = (status, body, extra = null) => {
+        if (extra?.contentType && typeof body === 'string' && status < 300) {
+          res.writeHead(status, { 'Content-Type': extra.contentType, ...(extra.headers ?? {}), ...cors });
+          return res.end(body);
+        }
         if (status === 204) {
           res.writeHead(204, cors);
           return res.end();
@@ -287,7 +309,7 @@ export class EngineApi {
       }
       const url = new URL(req.url, 'http://local');
       const out = await this.handle(req.method, url.pathname, url.searchParams, body);
-      send(out.status, out.body);
+      send(out.status, out.body, out);
     });
   }
 }

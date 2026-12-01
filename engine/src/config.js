@@ -154,6 +154,7 @@ export function loadConfig(env = process.env, { addressesPath = DEFAULT_ADDRESSE
     redteamFundWei: pick(env.REDTEAM_FUND_WEI, '20000000000000000'),
     groqModel: pick(env.GROQ_MODEL) ?? null,
     mockLlm: env.MOCK_LLM === '1',
+    agentGasless: env.AGENT_GASLESS === '1',
     engineStateFile: mode === 'live' ? pick(env.ENGINE_STATE_FILE, join(homedir(), '.parapet', 'engine-state.json')) : pick(env.ENGINE_STATE_FILE) ?? null,
     merchantStateFile: mode === 'live' ? pick(env.MERCHANT_STATE_FILE, join(homedir(), '.parapet', 'merchant-state.json')) : pick(env.MERCHANT_STATE_FILE) ?? null,
     relayer: {

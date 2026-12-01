@@ -99,7 +99,9 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
     payeeChecker: ({ name, address }) => checkPayee({ registry, name, address, pq: null }),
     llm,
     store,
-    config: { chainId: config.chainId, vault: vaultAddress, token: tokenAddress, agent: wallet.address, maxPerPurchase: config.maxPerPurchase, approvalWaitMs: config.approvalWaitMs, ...(live ? {} : { pollMs: 300 }) },
+    signer: wallet,
+    relay: (b) => (relayer ? relayer.relay(b) : Promise.reject(new Error('no relayer'))), // `relayer` is created below, before any run starts
+    config: { chainId: config.chainId, vault: vaultAddress, gasless: config.agentGasless, token: tokenAddress, agent: wallet.address, maxPerPurchase: config.maxPerPurchase, approvalWaitMs: config.approvalWaitMs, ...(live ? {} : { pollMs: 300 }) },
   });
   const redteam = merchantPayee
     ? new RedTeam({

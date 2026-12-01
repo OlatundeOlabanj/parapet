@@ -176,3 +176,4 @@ All of T2.1 to T2.14 are done on mocks. Nothing has run against the real testnet
 - T2.18 (relayer) is blocked: `payBySig` is not in the frozen interface or the vault on main (T1.14 not merged). Nothing started.
 - Suites: engine 277 of 277 (two runs), SDK 85 of 85.
 - T2.18 relayer built on acc2/t2-18: engine 304/304, SDK 115/115. Agent --gasless flag left for agent/ owner.
+- 1 Dec: name-moved-csv PR 82, revocation-proof PR 83, agent-docs PR 84 (see PR list). Engine 316 and 317, SDK 119.

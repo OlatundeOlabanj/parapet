@@ -59,6 +59,7 @@
       '<label class="field"><span>Address on the invoice</span><input id="cop-addr" class="num" autocomplete="off" spellcheck="false" placeholder="0x..."></label>' +
       '<button class="btn primary" type="submit">Check</button></form>' +
       '<div class="err" id="cop-err" role="alert"></div>' +
+      '<p class="small muted" id="cop-hint">No invoice to hand? Tap an example.</p>' +
       '<div class="filters" id="cop-chips" aria-label="Examples"></div>' +
       '<div class="cp" id="cop-cp" aria-hidden="true"><i></i></div>' +
       '<div id="cop-out" class="cop-out" aria-live="polite"></div></section>';

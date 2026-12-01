@@ -19,7 +19,9 @@ function sh(cmd, args, env = {}) {
 }
 
 export async function startAnvil({ port = 18545, blockTime = 1 } = {}) {
-  const proc = spawn('anvil', ['--port', String(port), '--chain-id', '31337', '--hardfork', 'shanghai', '--block-time', String(blockTime), '--silent'], {
+  // blockTime 0 means instant mining (one block per transaction, no waiting), used by the attack corpus rehearsal.
+  const timing = blockTime > 0 ? ['--block-time', String(blockTime)] : [];
+  const proc = spawn('anvil', ['--port', String(port), '--chain-id', '31337', '--hardfork', 'shanghai', ...timing, '--silent'], {
     stdio: 'ignore',
   });
   const url = `http://127.0.0.1:${port}`;

@@ -59,3 +59,18 @@ test('no secret, token, key or environment variable in the hosted files (web/ mu
   for (const f of files) fs.readFileSync(f, 'utf8').split('\n').forEach((line, i) => { if (rx.test(line)) bad.push(path.relative(root, f) + ':' + (i + 1)); });
   assert.deepEqual(bad, []);
 });
+
+test('every HTML page ends with the line Made by TJS Code, 12 px, in sentence case, with no link', () => {
+  const dir = path.join(root, 'web'), pages = fs.readdirSync(dir).filter(f => f.endsWith('.html'));
+  assert.ok(pages.length >= 5, pages.join());
+  const css = fs.readFileSync(path.join(dir, 'css/app.css'), 'utf8');
+  for (const p of pages) {
+    const s = fs.readFileSync(path.join(dir, p), 'utf8');
+    assert.ok(/class="made">Made by TJS Code</.test(s), p + ' has the credit line with class made');
+    assert.ok(!/<a [^>]*>\s*Made by TJS Code/.test(s), p + ': the credit is not a link');
+    const sized = /\.made\{font-size:12px\}/.test(css) || /\.foot \.made\{font-size:12px\}/.test(css) || /\.made\{font-size:12px\}/.test(s);
+    assert.ok(sized, p + ': the credit line is 12 px');
+    const tail = s.slice(s.indexOf('Made by TJS Code'));
+    assert.ok(!/<img|<svg/.test(tail.slice(0, tail.indexOf('</footer>') > 0 ? tail.indexOf('</footer>') : 200)), p + ': no logo in the credit line');
+  }
+});

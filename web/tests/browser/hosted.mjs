@@ -13,10 +13,10 @@ const OWNER = '0x2222222222222222222222222222222222222222';
 const sheetCount = page => page.locator('dialog[open]').count();
 const offErrors = errs => errs.filter(e => !/127\.0\.0\.1:1|ERR_CONNECTION_REFUSED|ERR_UNSAFE_PORT/.test(e));
 
-// the hosted files only reach out to the CDN pinned in the pages
+// the hosted files only load from the CDN pinned in the pages; the explorer appears only as a link a person can tap
 for (const f of fs.readdirSync(webDir).filter(f => f.endsWith('.html'))) {
   const hosts = [...fs.readFileSync(path.join(webDir, f), 'utf8').matchAll(/(?:src|href)="(https?:\/\/[^"/]+)/g)].map(m => m[1]);
-  check(`${f}: the only outside host it loads is the pinned CDN`, hosts.every(h => h === 'https://cdn.jsdelivr.net'), hosts.join());
+  check(`${f}: the only outside host it loads is the pinned CDN`, hosts.every(h => h === 'https://cdn.jsdelivr.net' || h === 'https://explorer-test.qday.info'), hosts.join());
 }
 
 const c = await createFakeChain(); c.S.block += 10;

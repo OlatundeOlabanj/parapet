@@ -42,6 +42,16 @@ async function addPq(res, pq, hash, addr) {
   }
 }
 
+/** Adds recentlyMoved. Never changes the verdict or the message, and a read failure just leaves it out. */
+async function addMoved(res, registry, hash) {
+  try {
+    const moved = await registry.recentlyMoved?.(hash);
+    if (moved) res.recentlyMoved = moved;
+  } catch {
+    // optional field
+  }
+}
+
 export async function checkPayee({ registry, name, address, pq = null }) {
   if (typeof name !== 'string' || name.trim() === '') throw new AppError('invalid_request', 'name is required.');
   let addr;
@@ -66,12 +76,15 @@ export async function checkPayee({ registry, name, address, pq = null }) {
     const r = byHash.get(hash);
     const res = out('match', { displayName: r?.displayName ?? null, nameHash: hash, payee: addr }, lookalike ? MSG.matchLookalike : MSG.match);
     if (pq) await addPq(res, pq, hash, addr);
+    await addMoved(res, registry, hash);
     return res;
   }
   if (onChainStatus === 'Mismatch') {
     const r = byHash.get(hash);
     const payee = await registry.payeeOf(hash);
-    return out('none', { displayName: r?.displayName ?? null, nameHash: hash, payee }, MSG.mismatch);
+    const res = out('none', { displayName: r?.displayName ?? null, nameHash: hash, payee }, MSG.mismatch);
+    await addMoved(res, registry, hash);
+    return res;
   }
   // NoRecord: look for a registered name that is nearly the same.
   const input = normalizeName(name);

@@ -360,3 +360,8 @@ html{scroll-padding-top:72px}
 /* recentlyMoved line: amber edge and a plain background, text stays in the normal colour so it reads on light and dark */
 .moved{border-left:3px solid var(--amber);background:var(--s1);padding:8px 12px;margin:8px 0}
 .r-tools{display:flex;justify-content:flex-end;margin:0 0 8px}
+
+/* credit line and the Queue tab dot */
+.foot .made{font-size:12px}
+.ico-wrap{position:relative;display:inline-flex}
+.pip{position:absolute;top:-3px;right:-5px;width:9px;height:9px;border-radius:50%;background:var(--amber);border:1.5px solid var(--bg)}

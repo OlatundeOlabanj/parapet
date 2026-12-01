@@ -6,3 +6,4 @@
 
 4. **Decision needed: the engine API has no authentication.** Anyone who can reach it can trigger payments, runs, red team attacks and the chaos switch. In live mode the vault's rules (allowlist, caps, budget, expiry) still bound what can be spent, but the API itself is open. Proposal: public hosted demo = mock stack only; live engine stays private. If you want a public live engine, say so and I will add a bearer token for POST endpoints (the browser app would then need it, which makes it public again, so this is a product decision).
 5. **Docker could not be run by Builder 2** (not installed in the sandbox). Someone with Docker should run `docker compose up --build` from a clean clone and `curl localhost:8787/api/health`.
+   Still undone on 1 Dec 2026: Docker is not installed in Builder 2's sandbox, so `docker compose up --build` was not run.

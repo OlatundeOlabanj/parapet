@@ -16,7 +16,7 @@ const ABI = JSON.parse(readFileSync(resolve(ROOT, 'contracts/abi/AllowanceVault.
 const iface = new Interface(ABI);
 
 /** Core, no keystore, so it can be rehearsed on a local chain. */
-export async function runLockTest({ provider, owner, vaultAddress, chainId, explorer, say = () => {}, codesFile }) {
+export async function runLockTest({ provider, owner, vaultAddress, chainId, explorer, say = () => {}, codesFile, whileLocked = null }) {
   const vault = new Contract(vaultAddress, ABI, owner);
   const rows = [];
   const send = async (name, fn, expect) => {
@@ -45,6 +45,17 @@ export async function runLockTest({ provider, owner, vaultAddress, chainId, expl
   const [codeOf] = [(i) => chain.codes[i]];
 
   const call = (m, ...a) => ({ staticCall: () => vault[m].staticCall(...a), send: (o) => vault[m](...a, o) });
+  // Safety net: whatever fails after the lock is on, try to switch it off with the next code so the owner is never left locked.
+  // The codes file is kept on a failure (0600, outside the repo) so the owner can still recover by hand.
+  const ensureUnlocked = async () => {
+    const now = await vault.hashLockOf(me);
+    if (now[0] === ZeroHash) return;
+    const next = Number(now[1]);
+    const tx = await vault.setHashLock(ZeroHash, 0, 0n, chain.codes[next], ZeroHash, { gasLimit: 400_000n });
+    await tx.wait();
+    say(`SAFETY: the lock was still on after a failure, switched off with code c[${next}] ${tx.hash}`);
+  };
+  try {
   await send('1. owner sets the lock (6 codes, threshold 1)', call('setHashLock', ...setHashLockArgs({ chain, threshold: 1n })), 'ok');
   let l = await vault.hashLockOf(me);
   rows.push({ name: '1b. lock is on: head is the proof, 4 usable codes', expect: 'head=c[5], remaining=4', predicted: `remaining=${l[1]}`, mined: 'read', hash: '-', block: '-', pass: l[0] === codeOf(5) && Number(l[1]) === 4 });
@@ -55,6 +66,8 @@ export async function runLockTest({ provider, owner, vaultAddress, chainId, expl
   await send('3. ATTACK: add an agent with no code', call('setAgent', attacker, rules), 'HashLockRequired');
   await send('4. ATTACK: withdraw with a made-up code', call('withdrawWithCode', 1n, '0x' + 'ab'.repeat(32)), 'BadHashCode');
   await send('5. ATTACK: withdraw with the public proof c[5]', call('withdrawWithCode', 1n, codeOf(5)), 'BadHashCode');
+  // Extension point: more attacks while the lock is on and the next code is still c[4]. They must all fail and must not use a code.
+  if (whileLocked) await whileLocked({ send, call, codeOf, vault, me, chain, rows });
   await send('6. OWNER: withdraw 0.000001 with the next code c[4]', call('withdrawWithCode', 1n, codeOf(4)), 'ok');
   await send('7. REPLAY: the same code c[4] again', call('withdrawWithCode', 1n, codeOf(4)), 'BadHashCode');
   l = await vault.hashLockOf(me);
@@ -67,6 +80,10 @@ export async function runLockTest({ provider, owner, vaultAddress, chainId, expl
   await send('9. OWNER: disable the lock with the next code c[3]', call('setHashLock', ZeroHash, 0, 0n, codeOf(3), ZeroHash), 'ok');
   l = await vault.hashLockOf(me);
   rows.push({ name: '9b. lock is off again', expect: 'head=0', predicted: l[0] === ZeroHash ? 'head=0' : 'head set', mined: 'read', hash: '-', block: '-', pass: l[0] === ZeroHash });
+  } catch (e) {
+    try { await ensureUnlocked(); } catch (e2) { say(`WARNING: could not switch the lock off: ${safe(e2?.message ?? e2)}. Codes file kept at ${codesFile}`); }
+    throw e;
+  }
   try { unlinkSync(codesFile); } catch {}
   return { rows, me, chain: { anchor: chain.anchor, length: chain.length } };
 }
@@ -81,7 +98,7 @@ export function report({ rows, vaultAddress, chainId, me, anchor, explorer }) {
   return safe(L.join('\n'));
 }
 
-async function readHidden(prompt) {
+export async function readHidden(prompt) {
   if (!process.stdin.isTTY) throw new Refusal('No terminal to ask for the keystore password. Set OWNER_KEYSTORE_PASSWORD_FILE or run in a terminal.');
   process.stdout.write(prompt);
   return new Promise((res) => {

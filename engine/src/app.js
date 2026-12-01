@@ -64,7 +64,7 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
   const registryAddress = live ? config.registry : mock.registry.address;
   const tokenAddress = live ? config.token : mock.vault.tokenAddress;
   const vault = new VaultClient({ address: vaultAddress, chainId: config.chainId, rpc });
-  const registry = new RegistryClient({ address: registryAddress, rpc, fromBlock: live ? config.registryDeployBlock : 0, logReader });
+  const registry = new RegistryClient({ address: registryAddress, rpc, fromBlock: live ? config.registryDeployBlock : 0, logReader, movedWindowHours: config.movedWindowHours });
   const vaultEvents = new VaultEvents({ vault, rpc, fromBlock: live ? config.vaultDeployBlock : 0, logReader });
   const store = new Store({ file: config.engineStateFile });
   const chaos = new Chaos();
@@ -121,10 +121,15 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
 
   // A mock chain needs a world to run in: an owner with a deposit, this agent, an allowlisted registered merchant,
   // and the red team key authorised with a short expiry. All of it is simulated.
+  const movedExample = { name: 'Demo Moved Name Ltd (simulated)', oldPayee: getAddress('0x7a3b9c01d4e85f6a2b9c0d1e3f4a5b6c7d8e9f01'), newPayee: getAddress('0x7a3b9c01d4e85f6a2b9c0d1e3f4a5b6c7d8e9f02'), note: 'A simulated name that moved to a new address 4 hours ago' };
   let merchant = null;
   let merchantServer = null;
   if (!live) {
     mock.registerDirect(merchantPayee, nameHash(config.merchantName), config.merchantName);
+    // Simulated demo for the "name moved recently" line: a clearly labelled name that changed address a few hours ago.
+    mock.registerDirect(movedExample.oldPayee, nameHash(movedExample.name), movedExample.name);
+    mock.transferDirect(movedExample.oldPayee, nameHash(movedExample.name), movedExample.newPayee);
+    mock.time += 4 * 3600; // the next block the mock mines is 4 hours after the move
     mock.vault.deposit(MOCK_OWNER, 3_000_000n);
     const rules = { dailyBudget: 3_000_000n, perPaymentCap: 1_000_000n, approvalThreshold: 500_000n, expiry: BigInt(mock.time + 30 * 86400) };
     mock.vault.setAgent(MOCK_OWNER, wallet.address, rules);
@@ -167,6 +172,7 @@ export async function buildApp({ config, providerFactory = defaultProviderFactor
     agent: wallet.address,
     relayer: relayer ? { enabled: true, address: relayer.address, simulated: !live } : { enabled: false },
     mockOwner: live ? undefined : MOCK_OWNER,
+    movedExample: live ? undefined : movedExample,
     rpcHosts: { primary: live ? hostOf(config.rpc) : 'mock (simulated)', secondary: config.rpcSecondary ? hostOf(config.rpcSecondary) : undefined },
     corsOrigin: config.corsOrigin,
     ...(shieldExamples ? { shield: { simulated: true, historyBlocks: config.shieldHistoryBlocks, examples: shieldExamples } } : { shield: { simulated: false, historyBlocks: config.shieldHistoryBlocks } }),

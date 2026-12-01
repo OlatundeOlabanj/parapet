@@ -9,7 +9,7 @@ pip install slither-analyzer --break-system-packages
 slither . --foundry-out-directory contracts/out --filter-paths "contracts/lib|contracts/test|contracts/script"
 ```
 
-Result: **22 findings, 1 High, 5 Medium, 9 Low, 7 Informational. 0 are real vulnerabilities.** Nothing was changed in any contract. `AllowanceVault.sol` is untouched. `PayeeKeyAttestor.sol` is not deployed and could be changed, but no finding needs it (see 7).
+Result: **22 findings, 1 High, 5 Medium, 10 Low, 6 Informational. 0 are real vulnerabilities.** Nothing was changed in any contract. `AllowanceVault.sol` is untouched. `PayeeKeyAttestor.sol` is not deployed and could be changed, but no finding needs it (see 7).
 
 Verdict words: **false positive** = the detector's pattern is there but the risk is not; **informational** = true statement, by design, no action; **real, minor** = true and worth knowing, harmless today.
 
@@ -26,7 +26,7 @@ Verdict words: **false positive** = the detector's pattern is there but the risk
 | 7 | missing-zero-check | Low | `PayeeKeyAttestor` constructor `verifier_` L63-66 | **real, minor** | A zero verifier address is accepted. It fails closed: a staticcall to address 0 succeeds with empty output, `out.length != 32` then reverts `SignatureRejected`, so no attestation can ever be stored. It cannot be used to forge one. It would only waste a deployment. A one line `require` could be added in the not yet deployed file; not done because it changes bytecode and the deploy script passes a real address. |
 | 8 | timestamp | Low | `AllowanceVault._evaluate` L490-524 (`block.timestamp > a.rules.expiry`) | **informational** | Agent expiry is meant to use chain time. A validator can move a timestamp by seconds. Expiries are set in hours. |
 | 9 | timestamp | Low | `AllowanceVault._approve` L339-365 (`block.timestamp > createdAt + APPROVAL_WINDOW`) | **informational** | 24 hour approval window. A seconds-scale shift does not matter. |
-| 10 | timestamp | Low | `AllowanceVault._withdraw` L112-120 (`amount > bal`) | **false positive** | The flagged comparison is a balance check, not a time check. The detector lists every comparison in a function that also reads time (through the hash lock path). |
+| 10 | timestamp | Low | `AllowanceVault._withdraw` L112-120 (`amount > bal`) | **false positive** | The flagged comparison is a balance check, not a time check. The detector's "dangerous comparisons" list can include any comparison it finds near time use in the call tree; this one is `amount > bal`, which does not depend on time. |
 | 11 | timestamp | Low | `AllowanceVault._validate` L480-485 (`rules.expiry <= block.timestamp`) | **informational** | Rejects rules already expired when set. Intended. |
 | 12 | timestamp | Low | `AllowanceVault.payBySig` L208-220 (`block.timestamp > deadline`) | **informational** | Signature deadline. Intended. |
 | 13 | timestamp | Low | `PayeeKeyAttestor.attestationOf` L132-135 | **informational** | Validity window of an attestation. Intended. |
@@ -40,7 +40,7 @@ Verdict words: **false positive** = the detector's pattern is there but the risk
 | 21 | naming-convention | Informational | `PayeeKeys.CHANGE_DELAY` L24 | **informational** | Constant in upper case, normal. |
 | 22 | naming-convention | Informational | `IAllowanceVault.APPROVAL_WINDOW()` L262 | **informational** | Constant getter in upper case, normal. |
 
-Numbering is the order Slither printed them, minus nothing: all 22 are listed.
+Numbering follows the order Slither printed them. All 22 are listed.
 
 ## What this does and does not show
 

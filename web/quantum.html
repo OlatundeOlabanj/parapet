@@ -61,7 +61,16 @@
     </div>
   </section>
 
-  <section aria-labelledby="q-onchain">
+    <section aria-labelledby="q-scrutiny">
+    <h2 id="q-scrutiny">Why we never say "unbreakable"</h2>
+    <div class="card">
+      <p class="small">Lattice cryptography, the family ML-DSA belongs to, is still young and is under close study. In July 2026 Anthropic published a key recovery attack on <strong>HAWK</strong>, a candidate signature scheme that is <em>not</em> ML-DSA, and says it does not affect other lattice schemes. Anthropic's formal-math repository also holds machine-checked proofs of four lattice papers, including quantum algorithms whose results are asymptotic. Its own notes say they are not practical against the parameters of ML-KEM and ML-DSA.</p>
+      <p class="small">What that means for Parapet: nothing here is claimed to be unbreakable. A payee statement is signed for a short window and ends on its own date, and a payee can replace the committed key through PayeeKeys after a delay. If a scheme weakens, the statements are short lived and replaceable. The money rules (who can be paid, how much) never depend on the post-quantum layer.</p>
+      <p class="small muted">Sources: anthropic.com/news/discovering-cryptographic-weaknesses (28 Jul 2026) and github.com/anthropics/formal-math (folder lattices).</p>
+    </div>
+  </section>
+
+<section aria-labelledby="q-onchain">
     <h2 id="q-onchain">On chain proof (one demo payee)</h2>
     <div class="card">
       <p class="small">On 30 Nov 2026 an ML-DSA-65 signature over the identity statement of the demo payee "Parapet Attest Demo Ltd" was verified on chain by a third party verifier contract, and the result is recorded in our <span class="num">PayeeKeyAttestor</span> contract. It costs about 3.9M gas once per payee and is <strong>not part of the payment path</strong>: the vault never reads it.</p>

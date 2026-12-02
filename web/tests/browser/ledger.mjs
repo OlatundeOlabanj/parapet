@@ -44,8 +44,8 @@ for (const scheme of ['dark', 'light']) {
 {
   const { ctx, page } = await newPage(browser, { width: 1440, scheme: 'dark' });
   await page.goto(base + 'index.html?step=25&latency=0#/home'); await page.waitForSelector('#hero svg');
-  const m = await page.evaluate(() => { const a = document.querySelector('#view section[aria-label=Status]').getBoundingClientRect(), b = document.querySelector('#recent').getBoundingClientRect(); return { aRight: a.right, bLeft: b.left, bRight: b.right, vw: innerWidth }; });
-  check('1440px Home: status and activity side by side, the right edge reaches the window edge less 32px padding', m.aRight < m.bLeft && m.bRight >= m.vw - 40, JSON.stringify(m));
+  const m = await page.evaluate(() => { const a = document.querySelector('#view section[aria-label=Status]').getBoundingClientRect(), b = document.querySelector('#recent').getBoundingClientRect(); return { aLeft: a.left, aRight: a.right, bLeft: b.left, bRight: b.right, vw: innerWidth }; });
+  check('1440px Home: activity (left) and status (right) side by side, the right edge reaches the window edge less 32px padding', m.bRight < m.aLeft && m.aRight >= m.vw - 40, JSON.stringify(m));
   await page.goto(base + 'index.html?step=25&latency=0#/receipts'); await page.waitForSelector('#rl');
   const r = await page.evaluate(() => document.querySelector('#rl').getBoundingClientRect().width);
   check('1440px Receipts: the ledger is wider than 1100 px', r > 1100, String(Math.round(r)));

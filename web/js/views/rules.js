@@ -165,7 +165,7 @@
       var d = { daily: r ? plain(r.dailyBudget) : '3.00', cap: r ? plain(r.perPaymentCap) : '1.00', thr: r ? plain(r.approvalThreshold) : '0.50', never: r ? BigInt(r.approvalThreshold) >= BigInt(r.perPaymentCap) : false, days: r ? 'keep' : '30', addr: '' };
       form = d;
       var head = a && a.revoked ? '<p>' + UI.status('stop', 'Revoked') + ' The key <span class="num">' + UI.esc(Core.shortHex(a.agent, 6, 4)) + '</span> was switched off for good. A revoked key cannot be used again, so set up a new key.</p>'
-        : a ? '<p class="small muted">Agent <span class="num addr">' + UI.esc(a.agent) + '</span>. Time limit: ' + UI.esc(Core.formatTime(a.rules.expiry)) + '.</p>' : '<p class="small muted">No agent yet. Create a key for your agent (the engine shows its address) and paste the address here.</p>';
+        : a ? '<p class="small muted">Agent <span class="num addr">' + UI.esc(a.agent) + '</span>. Agent key expires: ' + UI.esc(Core.formatTime(a.rules.expiry)) + '.</p>' : '<p class="small muted">No agent yet. Create a key for your agent (the engine shows its address) and paste the address here.</p>';
       var daysOpts = (r ? '<option value="keep">Keep the current time limit</option>' : '') + DAYS.map(function (x) { return '<option value="' + x[0] + '"' + (!r && x[0] === 30 ? ' selected' : '') + '>' + (r ? 'Change it to ' : '') + x[1] + (r ? ' from now' : '') + '</option>'; }).join('');
       agentBox.innerHTML = '<h2>' + (fresh ? 'Set up an agent' : 'Agent rules') + '</h2>' + head +
         '<form id="rf" novalidate class="stack">' +
@@ -173,7 +173,7 @@
         '<p class="sentence">Spend up to ' + amountInput('daily', 'Daily budget in tUSD8', d.daily) + ' tUSD8 a day, ' + amountInput('cap', 'Most per payment in tUSD8', d.cap) + ' per payment.</p>' +
         '<p class="sentence">Ask me first above ' + amountInput('thr', 'Amount above which I must approve, in tUSD8', d.thr) + ' tUSD8.</p>' +
         '<label class="check"><input type="checkbox" id="never"' + (d.never ? ' checked' : '') + '><span>Do not ask me. Pay anything inside the limits.</span></label>' +
-        '<label class="field"><span>Time limit</span><select id="days">' + daysOpts + '</select></label>' +
+        '<label class="field"><span>Key expires after</span><select id="days">' + daysOpts + '</select></label>' +
         '<div class="err" id="problems" role="alert"></div><p id="plainwords" class="small"></p>' +
         '<button class="btn primary block" type="submit" id="save">' + (fresh ? 'Set up this agent' : 'Save rules') + '</button></form>';
       var f = agentBox.querySelector('#rf');

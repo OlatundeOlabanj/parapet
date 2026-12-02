@@ -10,8 +10,8 @@
 
   function rulesSentence(r) {
     var thr = BigInt(r.approvalThreshold), cap = BigInt(r.perPaymentCap);
-    return 'May pay up to ' + Core.tusd(r.perPaymentCap) + ' per payment and ' + Core.tusd(r.dailyBudget) + ' per day. ' +
-      (thr >= cap ? 'No payment waits for your approval.' : 'Payments over ' + Core.tusd(r.approvalThreshold) + ' wait for you.');
+    return '<ul class="rule-lines"><li>May pay up to ' + Core.tusd(r.perPaymentCap) + ' per payment.</li><li>May pay up to ' + Core.tusd(r.dailyBudget) + ' per day.</li><li>' +
+      (thr >= cap ? 'No payment waits for your approval.' : 'Anything over ' + Core.tusd(r.approvalThreshold) + ' waits for your approval.') + '</li></ul>';
   }
 
   function animateNumber(el, to) {
@@ -67,11 +67,12 @@
   }
 
   function render(el) {
-    el.innerHTML = '<h1 class="sr">Home</h1><p class="tagline">Confirmation of Payee for stablecoin payments: check who you are paying before the money moves, then cap how much.</p>' +
+    el.innerHTML = '<h1 class="sr">Home</h1><p class="tagline">Let your AI agent pay invoices without paying the wrong person or overspending. Parapet checks who is being paid before the money moves, then enforces your limits.</p>' +
+      '<p class="small muted" id="category">Confirmation of Payee for stablecoin payments. Built for teams that let software pay invoices unattended.</p>' +
       '<p class="small muted" id="plain">In plain words: the agent is software that pays invoices for you. The vault holds the money it is allowed to spend. tUSD8 is a test dollar with no real value. Revoke switches the agent off for good.</p>' +
       '<div id="cop"></div><div id="atk"></div><div class="cols two">' +
-      '<section aria-label="Status" class="panel"><div class="hero" id="hero"></div><div id="status" class="stack"></div></section>' +
-      '<section aria-label="Activity"><div id="runbox"></div><div class="section" id="recent"></div></section></div>';
+      '<section aria-label="Activity"><div class="section" id="recent"></div><div id="runbox"></div></section>' +
+      '<section aria-label="Status" class="panel"><div class="hero" id="hero"></div><div id="status" class="stack"></div></section></div>';
     var chaosMode = null, scenarios = [];
 
     function paintHero() {
@@ -96,7 +97,7 @@
         html += '<div><div class="row"><span>Spent today</span><span class="num">' + Core.formatAmount(a.spentToday) + ' of ' + Core.tusd(a.rules.dailyBudget) + '</span></div>' +
           '<div class="bar" role="progressbar" aria-label="Spent today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.min(100, pct) + '">' + wallMeter(pct) + '</div></div>' +
           '<div><div class="row"><span>Agent <span class="num">' + UI.esc(Core.shortHex(a.agent, 6, 4)) + '</span></span><span>' + UI.status(s.kind, s.word) + '</span></div>' +
-          '<p class="small muted">' + UI.esc(rulesSentence(a.rules)) + ' Time limit: ' + UI.esc(Core.formatTime(a.rules.expiry)) + '.</p></div>';
+          '<div class="small muted">' + rulesSentence(a.rules) + '<p class="small muted">Agent key expires: ' + UI.esc(Core.formatTime(a.rules.expiry)) + '.</p></div></div>';
       } else {
         html += '<div class="card"><h3>No agent yet</h3><p class="small">Give an agent a small allowance under Rules.</p><a class="btn primary" href="#/rules">Set up an agent</a></div>';
       }
@@ -137,7 +138,7 @@
         '<div class="stack"><label class="field"><span>Task</span><select id="res">' + opts + '</select></label>' +
         '<label class="check"><input type="checkbox" id="hostile"><span>Hostile merchant (red team mode)</span></label>' +
         '<p class="small muted">A made-up merchant that tries to trick the agent. The rules should stop it.</p>' +
-        (b.info && b.info.gaslessDemo ? '<label class="check"><input type="checkbox" id="gasless"><span>Gasless: the agent holds 0 tQDAY, the relayer paid the gas <span class="pill">Simulated</span></span></label><p class="small muted">Gas is the small network fee for each payment. Here a helper pays it, so the agent needs no coins of its own.</p>' : '') +
+        (b.info && b.info.gaslessDemo ? '<label class="check"><input type="checkbox" id="gasless"><span>Gasless: the agent holds no gas coins, a helper paid the network fee <span class="pill">Simulated</span></span></label><p class="small muted">Gas is the small network fee for each payment. Here a helper pays it, so the agent needs no coins of its own.</p>' : '') +
         '<label class="field"><span>Simulated network problem</span><select id="chaos"><option value="">Off</option><option value="drop_after_broadcast">Connection drops after sending</option><option value="timeout_before_broadcast">Request times out before sending</option></select></label>' +
         '<button class="btn primary block" type="button" id="go">Run the agent</button></div>' +
         '<div id="runout" class="section"></div></div>';

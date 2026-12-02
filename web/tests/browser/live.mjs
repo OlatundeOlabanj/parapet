@@ -99,7 +99,7 @@ const sheet = page => page.locator('dialog[open]');
   await page.fill('#saddr', '0x' + '3'.repeat(40)); await page.click('#sf button[type=submit]'); await page.waitForFunction(() => document.querySelector('#sout')?.textContent.includes('Safe'));
   check('LIVE SHIELD: a registered address from the chain registry is Safe', (await page.textContent('#ssent')).startsWith('Acme Data Ltd is registered to this address.'));
   await page.evaluate(() => { location.hash = '#/home'; }); await page.waitForSelector('#go');
-  check('live Home: the headline is there and there is no gasless toggle (no relayer runs on the chain)', (await page.textContent('.tagline')).startsWith('Confirmation of Payee for stablecoin payments') && (await page.locator('#gasless').count()) === 0);
+  check('live Home: the headline is there and there is no gasless toggle (no relayer runs on the chain)', (await page.textContent('.tagline')).startsWith('Let your AI agent pay invoices') && (await page.locator('#gasless').count()) === 0);
   check('no console errors', errors.length === 0, errors.join(' | '));
   await ctx.close(); await c.close(); eng.s.close();
 }

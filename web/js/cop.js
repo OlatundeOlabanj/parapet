@@ -53,7 +53,7 @@
     var reduce = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
     box.innerHTML = '<section class="cop card" aria-labelledby="cop-h">' +
       '<h2 id="cop-h" class="meter-label">Check before you pay</h2>' +
-      '<p class="cop-title disp">Who are you about to pay? <span class="accent-serif">Ask the wall first.</span></p>' +
+      '<p class="cop-title disp">Who are you about to pay? <span class="accent-serif">Ask the contract first.</span></p>' +
       '<form id="cop-f" class="cop-form" novalidate>' +
       '<label class="field"><span>Name on the invoice</span><input id="cop-name" autocomplete="off" spellcheck="false" placeholder="Acme Data Ltd"></label>' +
       '<label class="field"><span>Address on the invoice</span><input id="cop-addr" class="num" autocomplete="off" spellcheck="false" placeholder="0x..."></label>' +

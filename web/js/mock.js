@@ -378,7 +378,7 @@
         }
         if (prev.reason !== 'None') step('decide', 'Red team mode: sending anyway, so the contract refusal is on the record. The contract is the real guard.');
         else step('decide', 'Inside the rules. Sending the payment.');
-        if (r.gasless) step('relay', 'The agent signed the payment and a relayer sent it. The relayer paid the gas, the agent key holds 0 tQDAY. Simulated: no relayer is running, nothing was sent to a chain.', { simulated: true });
+        if (r.gasless) step('relay', 'The agent signed the payment and a relayer sent it. The relayer paid the gas, the agent key holds no gas coins. Simulated: no relayer is running, nothing was sent to a chain.', { simulated: true });
         setState('signed');
       });
       then(function () { setState('broadcast'); });

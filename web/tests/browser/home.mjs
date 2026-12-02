@@ -20,7 +20,7 @@ for (const w of [360, 768, 1100]) {
   check(t + 'sentry is 64 px (Ledger room) and idle on load', Math.round(m.sentry) === 64 && m.state === 'idle', m.sentry + ' ' + m.state);
   check(t + 'balance 4.10 tUSD8', m.bal === '4.10 tUSD8', m.bal);
   check(t + 'spent today 0.80 of 3.00 tUSD8', m.text.includes('0.80 of 3.00 tUSD8'), m.text.slice(0, 160));
-  check(t + 'agent Active, rules sentence in words', m.text.includes('Active') && m.text.includes('May pay up to 1.00 tUSD8 per payment and 3.00 tUSD8 per day. Payments over 0.50 tUSD8 wait for you.'));
+  check(t + 'agent Active, rules sentence in words', m.text.includes('Active') && m.text.includes('May pay up to 1.00 tUSD8 per payment.') && m.text.includes('May pay up to 3.00 tUSD8 per day.') && m.text.includes('Anything over 0.50 tUSD8 waits for your approval.'));
   check(t + 'waiting for you: 2 and nav badge', /Waiting for you: 2/.test(m.text) && m.badge === 'Queue, 2 waiting', m.badge);
   check(t + 'five recent rows', m.rows === 5, String(m.rows));
   check(t + 'no sideways scroll', m.sw <= m.iw, m.sw + ' vs ' + m.iw);
@@ -74,15 +74,15 @@ for (const w of [360, 768, 1100]) {
 { // headline, Shield link, and the gasless demo, always labelled Simulated
   const { ctx, page, errors } = await newPage(browser, { width: 360 });
   await page.goto(URL); await page.waitForSelector('#go');
-  check('Home headline is the Confirmation of Payee sentence, word for word', (await page.textContent('.tagline')) === 'Confirmation of Payee for stablecoin payments: check who you are paying before the money moves, then cap how much.');
+  check('Home headline says in plain words what Parapet does, and the category line sits under it', (await page.textContent('.tagline')) === 'Let your AI agent pay invoices without paying the wrong person or overspending. Parapet checks who is being paid before the money moves, then enforces your limits.' && (await page.textContent('#category')).startsWith('Confirmation of Payee for stablecoin payments'));
   check('Home links to the Payee Shield', (await page.getAttribute('a[href="#/shield"].card', 'href')) === '#/shield' && (await page.textContent('#status')).includes('Check an address before you pay it'));
-  check('the gasless toggle says Simulated next to the words', (await page.textContent('label:has(#gasless)')).includes('the agent holds 0 tQDAY, the relayer paid the gas') && (await page.locator('label:has(#gasless) .pill').textContent()) === 'Simulated');
+  check('the gasless toggle says Simulated next to the words', (await page.textContent('label:has(#gasless)')).includes('the agent holds no gas coins, a helper paid the network fee') && (await page.locator('label:has(#gasless) .pill').textContent()) === 'Simulated');
   const wait = () => page.waitForFunction(() => Store.run && Store.run.status !== 'running' && Store.run.status !== 'starting' && Store.sentry.state !== 'watching', null, { timeout: 15000 });
   await page.selectOption('#res', 'market-brief'); await page.click('#go'); await wait();
   check('a normal run has no relayer step', (await page.locator('#runout li strong', { hasText: 'Relayer' }).count()) === 0);
   await page.check('#gasless'); await page.click('#go'); await wait();
   const rl = page.locator('#runout li', { hasText: 'Relayer' });
-  check('GASLESS RUN: a Relayer step that says the relayer paid the gas, the agent holds 0 tQDAY, and is labelled Simulated twice', (await rl.count()) === 1 && (await rl.textContent()).includes('The relayer paid the gas, the agent key holds 0 tQDAY.') && (await rl.textContent()).includes('Simulated: no relayer is running, nothing was sent to a chain.') && (await rl.locator('.pill').textContent()) === 'Simulated');
+  check('GASLESS RUN: a Relayer step that says the relayer paid the gas, the agent holds 0 tQDAY, and is labelled Simulated twice', (await rl.count()) === 1 && (await rl.textContent()).includes('The relayer paid the gas, the agent key holds no gas coins.') && (await rl.textContent()).includes('Simulated: no relayer is running, nothing was sent to a chain.') && (await rl.locator('.pill').textContent()) === 'Simulated');
   check('no console errors', errors.length === 0, errors.join(' | '));
   await page.screenshot({ path: '../screens/home-gasless-360-light.png', fullPage: true });
   await ctx.close();

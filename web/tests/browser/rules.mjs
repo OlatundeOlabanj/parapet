@@ -40,7 +40,7 @@ for (const w of [360, 768, 1100]) {
   await set(page, 'cap', '3.00'); await set(page, 'thr', '3.00');
   check('valid edge: cap equal to the daily budget and threshold equal to the cap', (await probs(page)) === '' && !(await saveOff(page)));
   await set(page, 'thr', '0');
-  check('valid edge: threshold 0 (every payment waits for you)', (await probs(page)) === '' && (await page.textContent('#plainwords')).includes('Payments between 0.00 tUSD8 and 1.00 tUSD8 wait for you,'));
+  check('valid edge: threshold 0 (every payment waits for you)', (await probs(page)) === '' && (await page.textContent('#plainwords')).includes('Payments between 0.00 tUSD8 and 3.00 tUSD8 wait for you,'));
   await set(page, 'cap', '1.00'); await set(page, 'thr', '0.50');
   check('invalid field is marked for assistive tech', await (async () => { await set(page, 'cap', '4.00'); const a = await page.getAttribute('#cap', 'aria-invalid'); await set(page, 'cap', '1.00'); return a === 'true' && (await page.getAttribute('#cap', 'aria-invalid')) === 'false'; })());
   await page.check('#never');

@@ -61,5 +61,5 @@ These come from the interface (`docs/INTERFACES.md`), not from a proof written h
 - **A dishonest merchant inside the limits.** An agent can be talked into buying something useless. The limits bound the loss, they do not prevent it.
 - **Wrong data on screen.** If the RPC or the explorer lies to this page, the page shows what it was told. The proof page links the transaction so you can check it elsewhere.
 - **Phishing and a compromised wallet or browser.** Every owner action is a wallet prompt that you must read. A fake page can ask for the same prompt.
-- **Bugs in the contracts.** There is no external audit (`docs/SECURITY.md`). The contracts are not deployed yet.
+- **Bugs in the contracts.** There is no external audit (`docs/SECURITY.md`). The contracts are deployed on the QDay test network and source verified, but not externally audited.
 - **Gasless payments.** When the gasless path exists, a thief with the key can sign payments and anyone can send them. The same limits apply. Gasless is not live and is labelled Simulated wherever it appears.

@@ -1,6 +1,6 @@
 # Demo scripts
 
-Two cuts of the same demo, 3 minutes and 5 minutes. Both end on the **Red team page blocking all five attacks on the live chain**, with an explorer link. **Nothing here has been rehearsed against the real chain**, because the contracts are not deployed yet. Rehearse every step once on the mock (`web/index.html`, it says "Demo data"), then once live.
+Two cuts of the same demo, 3 minutes and 5 minutes. Both end on the **Red team page blocking all five attacks on the live chain**, with an explorer link. **Rehearse these steps against the real chain before 15 Dec.** The contracts are deployed on QDay testnet (`docs/DEPLOYMENTS.md`) and the attack corpus has run there, but the demo steps themselves have not been rehearsed. Rehearse every step once on the mock (`web/index.html`, it says "Demo data"), then once live.
 
 Demo money stays small: every demo payment is between 0.10 and 1.00 tUSD8.
 

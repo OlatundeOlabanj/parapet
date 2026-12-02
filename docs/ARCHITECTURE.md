@@ -6,7 +6,7 @@ Every diagram here is Mermaid text inside this file, so GitHub draws them and a 
 
 | Part | Status |
 |---|---|
-| AllowanceVault, PayeeRegistry (12 checks, queue, receipts) | Built, tested locally, not deployed |
+| AllowanceVault, PayeeRegistry (12 checks, queue, receipts) | Deployed on QDay testnet (chain 44005), source verified, not audited. Addresses: `docs/DEPLOYMENTS.md` |
 | Engine (nonce manager, replacement, restart recovery, proof feed, red team) | Built, tested on a fake chain |
 | Agent runner, merchant 402 server, SDK | Built, tested on a fake chain |
 | Owner web app, proof page | Built, mock and live mode |

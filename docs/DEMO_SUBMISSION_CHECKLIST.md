@@ -1,6 +1,6 @@
 # Submission checklist (demo and submission)
 
-Every item has a test: a command, or exact steps with what you should see. Fill the last column with the date and what you actually saw, not just "ok". An item with no entry is not done. Written by Account 3. Status today: **the contracts are not deployed, so items 3 to 8 cannot pass yet.** (The task list calls this file SUBMISSION_CHECKLIST.md. It is named `DEMO_SUBMISSION_CHECKLIST.md` so it stays inside the `docs/DEMO*` scope. Rename it with one `git mv` if you want the other name.)
+Every item has a test: a command, or exact steps with what you should see. Fill the last column with the date and what you actually saw, not just "ok". An item with no entry is not done. Written by Account 3. Status: **the contracts are deployed on QDay testnet (`docs/DEPLOYMENTS.md`); fill each row with what you actually saw.** (The task list calls this file SUBMISSION_CHECKLIST.md. It is named `DEMO_SUBMISSION_CHECKLIST.md` so it stays inside the `docs/DEMO*` scope. Rename it with one `git mv` if you want the other name.)
 
 Replace `OWNER_REPO` with `OlatundeOlabanj/parapet` (or the public location).
 

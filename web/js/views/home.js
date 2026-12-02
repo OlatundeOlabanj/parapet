@@ -10,8 +10,8 @@
 
   function rulesSentence(r) {
     var thr = BigInt(r.approvalThreshold), cap = BigInt(r.perPaymentCap);
-    return '<ul class="rule-lines"><li>May pay up to ' + Core.tusd(r.perPaymentCap) + ' per payment.</li><li>May pay up to ' + Core.tusd(r.dailyBudget) + ' per day.</li><li>' +
-      (thr >= cap ? 'No payment waits for your approval.' : 'Anything over ' + Core.tusd(r.approvalThreshold) + ' waits for your approval.') + '</li></ul>';
+    return '<ul class="rule-lines"><li>Hard cap: nothing over ' + Core.tusd(r.perPaymentCap) + ' per payment is ever sent, even if you would approve it.</li><li>Daily cap: ' + Core.tusd(r.dailyBudget) + ' per day.</li><li>' +
+      (thr >= cap ? 'No payment waits for your approval.' : 'Between ' + Core.tusd(r.approvalThreshold) + ' and ' + Core.tusd(r.perPaymentCap) + ', a payment waits for your approval.') + '</li></ul>';
   }
 
   function animateNumber(el, to) {

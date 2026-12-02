@@ -28,7 +28,7 @@
   function sentence(r) {
     var never = BigInt(r.approvalThreshold) >= BigInt(r.perPaymentCap);
     return 'The agent may spend up to ' + Core.tusd(r.dailyBudget) + ' a day and ' + Core.tusd(r.perPaymentCap) + ' per payment. ' +
-      (never ? 'No payment waits for your approval.' : 'Payments over ' + Core.tusd(r.approvalThreshold) + ' wait for you.') +
+      (never ? 'No payment waits for your approval.' : 'Payments between ' + Core.tusd(r.approvalThreshold) + ' and ' + Core.tusd(r.perPaymentCap) + ' wait for you, and anything over ' + Core.tusd(r.perPaymentCap) + ' is refused.') +
       ' The key stops working on ' + Core.formatTime(r.expiry) + '.';
   }
 

@@ -23,7 +23,7 @@ for (const w of [360, 768, 1100]) {
   const v = async id => page.inputValue('#' + id);
   check('rules read as sentences with inline numbers, defaults 3.00 and 1.00 and 0.50', (await v('daily')) === '3.00' && (await v('cap')) === '1.00' && (await v('thr')) === '0.50' && (await page.textContent('#rf')).includes('Spend up to') && (await page.textContent('#rf')).includes('Ask me first above'));
   const words = await page.textContent('#plainwords');
-  check('plain words restate the rules', words.startsWith('The agent may spend up to 3.00 tUSD8 a day and 1.00 tUSD8 per payment. Payments over 0.50 tUSD8 wait for you. The key stops working on '), words);
+  check('plain words restate the rules', words.startsWith('The agent may spend up to 3.00 tUSD8 a day and 1.00 tUSD8 per payment. Payments between 0.50 tUSD8 and 1.00 tUSD8 wait for you, and anything over 1.00 tUSD8 is refused. The key stops working on '), words);
   check('a valid form can be saved', !(await saveOff(page)) && (await probs(page)) === '');
   const bad = async (patch, expect, label) => {
     const before = { daily: await v('daily'), cap: await v('cap'), thr: await v('thr') };
@@ -40,7 +40,7 @@ for (const w of [360, 768, 1100]) {
   await set(page, 'cap', '3.00'); await set(page, 'thr', '3.00');
   check('valid edge: cap equal to the daily budget and threshold equal to the cap', (await probs(page)) === '' && !(await saveOff(page)));
   await set(page, 'thr', '0');
-  check('valid edge: threshold 0 (every payment waits for you)', (await probs(page)) === '' && (await page.textContent('#plainwords')).includes('Payments over 0.00 tUSD8 wait for you.'));
+  check('valid edge: threshold 0 (every payment waits for you)', (await probs(page)) === '' && (await page.textContent('#plainwords')).includes('Payments between 0.00 tUSD8 and 1.00 tUSD8 wait for you,'));
   await set(page, 'cap', '1.00'); await set(page, 'thr', '0.50');
   check('invalid field is marked for assistive tech', await (async () => { await set(page, 'cap', '4.00'); const a = await page.getAttribute('#cap', 'aria-invalid'); await set(page, 'cap', '1.00'); return a === 'true' && (await page.getAttribute('#cap', 'aria-invalid')) === 'false'; })());
   await page.check('#never');

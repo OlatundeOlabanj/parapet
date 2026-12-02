@@ -20,7 +20,7 @@ for (const w of [360, 768, 1100]) {
   check(t + 'sentry is 64 px (Ledger room) and idle on load', Math.round(m.sentry) === 64 && m.state === 'idle', m.sentry + ' ' + m.state);
   check(t + 'balance 4.10 tUSD8', m.bal === '4.10 tUSD8', m.bal);
   check(t + 'spent today 0.80 of 3.00 tUSD8', m.text.includes('0.80 of 3.00 tUSD8'), m.text.slice(0, 160));
-  check(t + 'agent Active, rules sentence in words', m.text.includes('Active') && m.text.includes('May pay up to 1.00 tUSD8 per payment.') && m.text.includes('May pay up to 3.00 tUSD8 per day.') && m.text.includes('Anything over 0.50 tUSD8 waits for your approval.'));
+  check(t + 'agent Active, rules sentence in words', m.text.includes('Active') && m.text.includes('Hard cap: nothing over 1.00 tUSD8 per payment is ever sent, even if you would approve it.') && m.text.includes('Daily cap: 3.00 tUSD8 per day.') && m.text.includes('Between 0.50 tUSD8 and 1.00 tUSD8, a payment waits for your approval.'));
   check(t + 'waiting for you: 2 and nav badge', /Waiting for you: 2/.test(m.text) && m.badge === 'Queue, 2 waiting', m.badge);
   check(t + 'five recent rows', m.rows === 5, String(m.rows));
   check(t + 'no sideways scroll', m.sw <= m.iw, m.sw + ' vs ' + m.iw);

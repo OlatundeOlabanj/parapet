@@ -517,6 +517,8 @@ export function reportJson({ result, vaultAddress, registryAddress, tokenAddress
 
 // ---------------------------------------------------------------- CLI
 async function main() {
+  // A dropped connection (ECONNRESET and similar) inside a background provider read must not kill the run halfway through its cleanup.
+  process.on('unhandledRejection', (e) => { const m = String(e?.code ?? e?.message ?? e); if (/ECONNRESET|ETIMEDOUT|EPIPE|ENOTFOUND|socket|network|TLS/i.test(m)) console.log(`network hiccup ignored (${m.slice(0, 60)}), carrying on`); else { console.error(`corpus failed: ${safe(e?.message ?? e)}`); process.exit(1); } });
   applyNetworkFix(); // INTERFACES 1.11: Node's fetch to the testnet RPC can time out without it
   installRedaction();
   const argv = process.argv.slice(2); const arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };

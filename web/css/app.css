@@ -367,3 +367,5 @@ html{scroll-padding-top:72px}
 .pip{position:absolute;top:-3px;right:-5px;width:9px;height:9px;border-radius:50%;background:var(--amber);border:1.5px solid var(--bg)}
 
 .rule-lines{list-style:none;margin:0 0 .4rem;padding:0}.rule-lines li{padding:.15rem 0}
+
+.how3{display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem;margin:.75rem 0 1rem;padding:0;list-style:none;counter-reset:h}.how3 li{counter-increment:h;padding:.75rem .9rem;border:1px solid var(--line2);border-radius:6px;font-size:.92rem;line-height:1.35}.how3 li::before{content:counter(h);display:block;font-family:var(--mono,monospace);font-size:.8rem;opacity:.7;margin-bottom:.25rem}@media(max-width:720px){.how3{grid-template-columns:1fr}}

@@ -69,6 +69,7 @@
   function render(el) {
     el.innerHTML = '<h1 class="sr">Home</h1><p class="tagline">Let your AI agent pay invoices without paying the wrong person or overspending. Parapet checks who is being paid before the money moves, then enforces your limits.</p>' +
       '<p class="small muted" id="category">Confirmation of Payee for stablecoin payments. Built for teams that let software pay invoices unattended.</p>' +
+      '<ol class="how3" aria-label="How it works"><li><strong>You set the limits.</strong> How much per payment, how much per day, and who may be paid.</li><li><strong>The agent asks to pay.</strong> Parapet checks the name on the invoice against the address, then the limits.</li><li><strong>Unsafe payments stop.</strong> They are refused, or they wait for you. The agent cannot override it.</li></ol>' +
       '<p class="small muted" id="plain">In plain words: the agent is software that pays invoices for you. The vault holds the money it is allowed to spend. tUSD8 is a test dollar with no real value. Revoke switches the agent off for good.</p>' +
       '<div id="cop"></div><div id="atk"></div><div class="cols two">' +
       '<section aria-label="Activity"><div class="section" id="recent"></div><div id="runbox"></div></section>' +

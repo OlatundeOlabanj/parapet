@@ -21,6 +21,29 @@ import { applyNetworkFix } from '../../sdk/src/net.js';
 import { nameHash } from '../../sdk/src/names.js';
 import { INTENT_TYPES, intentDomain } from '../../sdk/src/intent.js';
 
+// QDay's RPC drops connections from some networks (ECONNRESET). Every RPC call is retried a few times; a re-sent signed transaction that the node already has is treated as sent.
+const NET_ERR = /ECONNRESET|ETIMEDOUT|EPIPE|ENOTFOUND|EAI_AGAIN|socket|fetch failed|TLS|network|timeout/i;
+class RetryProvider extends JsonRpcProvider {
+  async _send(payload) {
+    let last;
+    for (let i = 0; i < 8; i++) {
+      try {
+        const res = await super._send(payload);
+        if (i > 0 && !Array.isArray(payload) && payload.method === 'eth_sendRawTransaction') {
+          const r = res[0]; const m = String(r?.error?.message ?? '');
+          if (r?.error && /already known|known transaction|nonce too low|already exists/i.test(m)) return [{ id: payload.id, result: keccak256(payload.params[0]), jsonrpc: '2.0' }];
+        }
+        return res;
+      } catch (e) {
+        const m = String(e?.code ?? '') + ' ' + String(e?.message ?? e);
+        if (!NET_ERR.test(m)) throw e;
+        last = e; await sleep(1000 * (i + 1));
+      }
+    }
+    throw last;
+  }
+}
+
 const GWEI = 1_000_000_000n;
 const E15 = 10n ** 15n;
 export const MIN_TOTAL = 100;
@@ -532,7 +555,7 @@ async function main() {
   const get = (k) => process.env[k] ?? dot[k];
   const rpc = get('RPC_URL') || net.rpc || cfg.rpcUrl || 'https://rpc-test.qday.info';
   const wantChain = net.chainId ?? cfg.chainId ?? 44005;
-  const provider = new JsonRpcProvider(rpc, undefined, { staticNetwork: false, cacheTimeout: -1 });
+  const provider = new RetryProvider(rpc, undefined, { staticNetwork: false, cacheTimeout: -1 });
   const chainId = Number((await provider.getNetwork()).chainId);
   if (chainId !== wantChain) throw new Refusal(`REFUSING: the RPC says chain id ${chainId}, the config says ${wantChain}.`);
   const gasPrice = BigInt(get('CORPUS_GAS_PRICE_GWEI') ?? '1') * GWEI;

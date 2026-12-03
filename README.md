@@ -4,6 +4,8 @@
 
 Parapet is a vault contract, a payee registry and the software around them (an engine, an agent runner, a merchant, an SDK and an owner app) for the QDay Aevum testnet (chain 44005). The owner funds a vault with tUSD8 and gives each payer, human script or AI agent, a key with rules: a daily budget, a most-per-payment, an amount above which the owner must approve, a time limit and a list of payees. Before any money moves, the payee's name is checked against a registry and the address is checked against the owner's list. **The contract enforces both checks and the limits. The software around it only helps the owner see and the agent behave.**
 
+**Links:** [demo video](https://youtu.be/GP7C5YiJBz0) · [live demo](https://parapet-payee-check.netlify.app) · [write-up](https://dev.to/tunde_jonaholabanjo_f863/i-built-confirmation-of-payee-for-ai-agents-that-pay-invoices-and-tried-to-break-it-187-times-3ff7) · [BUIDL](https://dorahacks.io/buidl/51848)
+
 **Judges: start with [`JUDGE.md`](JUDGE.md)** (five minutes, five checks). How this differs from similar entries: [`docs/COMPARISON.md`](docs/COMPARISON.md).
 
 Test network and test tokens only. Built for the QDay Aevum Builder Challenge. Made by TJS Code.
@@ -194,7 +196,9 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Simulated.** Everything you can show today is Demo data. The page says so.
 
-**Not done.** No video is recorded. No take on the live chain, so the script has **not been rehearsed against the real chain**. The red team ending on the real chain waits for the deploy.
+**Video.** The [demo video](https://youtu.be/GP7C5YiJBz0) is a screen recording of the app and the proof page on Demo data, with a voice-over, not a take on the live chain.
+
+**Not done.** The demo script has **not been rehearsed against the real chain**, and the red team page still runs on Demo data, not on the chain.
 
 ## Documentation
 

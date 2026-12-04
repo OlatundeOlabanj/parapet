@@ -914,7 +914,7 @@ Last updated 23 November 2026 (architecture pack, contract test count re-run, do
 
 ## Team
 
-Owner and submitter: Olatunde Jonah Olabanjo (TJS Code), Lagos. The code was written inside the build window in three parallel builder sessions with an AI assistant (Claude): contracts, engine and agent, and the owner app and docs, coordinated by a fourth session that owns the specification and reviews every change. Each builder logged its own work and test output in `acc1-LOG.md`, `acc2-LOG.md` and `acc3-LOG.md`. Every pull request lists what was run and what was not tested. The owner decides the final wording of this section.
+Owner and submitter: Olatunde Jonah Olabanjo (TJS Code), Abuja, Nigeria. The code was written inside the build window in three parallel builder sessions with an AI assistant (Claude): contracts, engine and agent, and the owner app and docs, coordinated by a fourth session that owns the specification and reviews every change. Each builder logged its own work and test output in `acc1-LOG.md`, `acc2-LOG.md` and `acc3-LOG.md`. Every pull request lists what was run and what was not tested. The owner decides the final wording of this section.
 
 ## Documents
 

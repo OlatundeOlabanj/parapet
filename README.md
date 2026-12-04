@@ -145,7 +145,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Tested.**
 - Frozen interface and parity: the browser ABI is compared with the two `.sol` files, every selector, event topic and indexed field (`web/tests/unit/abi.test.mjs`); the mock is compared with the enums, structs and events in the `.sol` files (`mock.test.mjs`).
-- Totals: **320** contract test functions (320 passed, 0 failed, `forge test`, Foundry 1.7.1, 4 Dec 2026), **325** engine, agent and merchant tests and **119** SDK tests (re-run 4 Dec 2026), **87** web unit tests, the document checks and **585** browser checks (committed output in `web/tests/results/`). Commands are in "Run the tests".
+- Totals: **320** contract test functions (320 passed, 0 failed, `forge test`, Foundry 1.7.1, 4 Dec 2026), **325** engine, agent and merchant tests and **119** SDK tests (re-run 4 Dec 2026), **87** web unit tests, the document checks and **597** browser checks (committed output in `web/tests/results/`). Commands are in "Run the tests".
 - Chain facts: log paging against a node that rejects ranges above 1,000 blocks (`unit/live.test.mjs`); a lint test fails if `WebSocket`, `ws://` or `eth_subscribe` appears in `web/` (`unit/lint.test.mjs`); owner transactions are legacy type 0 sent after a dry run (`unit/live.test.mjs`, "owner writes").
 - Shanghai: `foundry.toml` sets `evm_version = "shanghai"`; `node tools/check-opcodes.mjs contracts/out` (after `forge build`) looks for Cancun opcodes. Results so far are in `docs/SECURITY.md`.
 

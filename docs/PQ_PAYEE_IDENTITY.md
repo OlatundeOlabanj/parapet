@@ -1,5 +1,7 @@
 # Post-quantum payee identity (T1.17, T2.26)
 
+Update 4 Dec 2026: `PayeeKeys` is deployed on chain 44005 and source verified, and Slither has since been run (`contracts/SLITHER.md`). It has not been independently reviewed. The line below is the earlier status.
+
 Status 27 Nov 2026: contract `PayeeKeys` (23 tests), SDK `parapet-sdk/pq` (12 tests), engine statement store and `pq` field (10 tests) are built and tested on a mock chain. NOT deployed. NOT independently reviewed. Slither NOT run.
 
 ## The problem it answers

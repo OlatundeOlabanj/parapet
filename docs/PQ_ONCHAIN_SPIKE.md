@@ -80,4 +80,4 @@ Then send the controller: the attestor address, the step 6 transaction hash, and
 ## Claim we may make, only after step 7 returns `true` and the transaction is mined successfully
 > "For one demo payee on the Aevum testnet, an ML-DSA-65 signature over the payee's identity statement was verified on chain by a third party verifier contract, and the result is recorded in a Parapet contract. This is optional, costs about 4.4M gas once per payee, and is not part of the payment path. The chain itself still uses ECDSA."
 
-Until then the honest sentence stays: "Payee identity statements are verified off chain; an on-chain check is built and tested but not yet run live."
+Done: step 7 returned `true` on 30 Nov 2026, and the statement was renewed on 4 Dec 2026 (`docs/DEPLOYMENTS.md`).

@@ -129,3 +129,10 @@ test('the README ends with the line Made by TJS Code', () => {
   const lines = readme.split('\n').map(l => l.trimEnd()).filter(Boolean);
   assert.equal(lines.at(-1), 'Made by TJS Code');
 });
+
+test('the judge-facing documents agree on Slither and on the attestation end date', () => {
+  const j = read('JUDGE.md');
+  assert.ok(!/Slither was not run/.test(j));
+  for (const [f, text] of [['README.md', readme], ['JUDGE.md', j], ['web/quantum.html', read('web/quantum.html')], ['docs/DEPLOYMENTS.md', read('docs/DEPLOYMENTS.md')]])
+    assert.ok(text.includes('31 Dec 2026'), f + ' has the current attestation end date');
+});

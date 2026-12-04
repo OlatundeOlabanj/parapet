@@ -17,17 +17,17 @@ Token the vault holds: tUSD8 [`0x456569838f1d43009A91ebA4263147Afd7233483`](http
 
 ## Exact code that was deployed
 
-- Repository commit this page was generated from: `ce9ac028ad02c3dda9f6149a819cce5d62fda7ed`
+- First deployment (25 Nov). Repository commit this page was generated from: `ce9ac028ad02c3dda9f6149a819cce5d62fda7ed`
 - The owner deploys from a clean checkout of a commit on `main` and generates this page on the same checkout before committing it, so the commit above is the one that was deployed.
 - Build settings: solc 0.8.26, `evm_version = "shanghai"`, optimizer on with 200 runs, `bytecode_hash = "none"`, Foundry 1.5.1-stable.
 - Dependencies pinned in `contracts/install-deps.sh` and checked by commit: OpenZeppelin Contracts v5.1.0 (`69c8def5f222ff96f2b5beff05dfba996368aa79`), forge-std v1.9.7 (`77041d2ce690e692d6e03cc812b57d1ddaa4d505`).
 
 ## Prove it yourself: bytecode match
 
-QDay says explorer source verification does not work yet, so the proof is a byte comparison you can run with a read-only RPC. No key, no explorer.
+A byte comparison you can run with a read-only RPC, as a second proof next to explorer verification. No key, no explorer. The block below checks the current vault: the v2 live run recorded `RESULT: MATCH for both contracts` at commit `fbc3af4` (`integration/last-live-run-v2.md`). To check the first vault instead, check out `ce9ac028ad02`.
 
 ```bash
-git checkout ce9ac028ad02
+git checkout fbc3af4
 bash contracts/install-deps.sh
 bash contracts/script/verify-bytecode.sh        # or: make -C contracts verify-bytecode
 ```
@@ -65,7 +65,8 @@ First live on chain verification of an ML-DSA-65 payee identity statement. Proce
 - PayeeKeyAttestor: `0x49f2f6AED96b5BafFCA29d68DF2403f733f6bAf6`, tx `0x31f9b6ea31b63f57969b98f71616a8fbfca62060a1794461a2016877c2510db8`.
 - Demo name "Parapet Attest Demo Ltd", name hash `0xc2e808081e91b08771b6d0c43aa91f0dddca6131faf038c12873bf1b31d28405`: registered in tx `0x7e0ace0def4f2039169b8b2ba202e93875a3c5863cbf7a53daa30b662dae94b3` (block 4493203), key hash `0x51fe9da5da11cb3ac05092b5f378956d193f69f59c3817618117114957f2445c` committed in tx `0x32313ad749c086d65ac2257ff6cd59c07b0145c00a5c910c2e17ae09af7a1668` (block 4493258).
 - **Attestation tx `0x54a7278d99f31dbeb27ddb7cc0f184d8179bbb8aa368e443661456cc16055d8e`, block 4493316, status success, gas used 3,923,674** (measured, including the verifier). Read back with `attestationOf(nameHash)`: key hash match, payee `0x27f1...35A7`, window to 7 Dec 2026 06:22 UTC (1796624570), `current = true`.
-- Honest limits: the verifier is third party code we did not audit; the chain still uses ECDSA; the attestation window ends 7 Dec 2026, so repeat it with a longer window before judging; this is not on the payment path.
+- **Renewed 4 Dec 2026** with the same key: tx `0x07ab722802e380d6593fd9a6433ebe246d2cf3d1d12a12d2b4c6f592b3bcd370`, block 4887467, status success, gas used 3,870,657. Read back: window to 31 Dec 2026 23:59:59 UTC (1798761599), `current = true`.
+- Honest limits: the verifier is third party code we did not audit; the chain still uses ECDSA; the attestation window ends 31 Dec 2026; this is not on the payment path.
 
 Made by TJS Code
 
@@ -78,7 +79,7 @@ Chain 44005, legacy transactions, shanghai build, deployer keystore `parapet-dep
 - `ping()` tx: `0xd0c4160f9cfa991d26aee644fe93325f9f2f036af79cd29212eb4e32f5521e27`, block 3857635, 67,777 gas
 - Both transactions show Success on https://explorer-test.qday.info and `cast code` returns the runtime code.
 - Gas price 1 gwei, total paid 0.000216307 tQDAY. Deployer balance before: 25 tQDAY.
-- Not the Parapet contracts. Real deployment still pending.
+- Not the Parapet contracts. The real deployment followed on 25 Nov 2026.
 
 ### Explorer verification (22 Nov 2026): WORKS
 `forge verify-contract <addr> contracts/script/SmokePing.sol:SmokePing --chain-id 44005 --verifier blockscout --verifier-url https://explorer-test.qday.info/api/ --compiler-version 0.8.26 --watch` returned `Pass - Verified` for SmokePing. The starter kit says verification does not work; it does, with the Blockscout verifier. Use the same command form for PayeeRegistry and AllowanceVault (add `--constructor-args $(cast abi-encode ...)` as needed). The bytecode match script stays as the backup proof.
@@ -93,6 +94,6 @@ Chain 44005, legacy transactions, shanghai build, `make -C contracts check-opcod
 - **Source verified** on the explorer (both contracts, `Pass - Verified`, 29 Nov 2026).
 - **Live integration run on v2: 12 PASS, 0 FAIL** (`integration/last-live-run-v2.md`); `integration/judge-rerun.sh` prints `MATCH 13 of 13 rows, 60 transactions`.
 - **Live hash lock test on v2: 12 PASS, 0 FAIL** (`integration/last-lock-run-v2.md`): four attacks mined as Reverted, a replayed code refused.
-- v2 is now the vault of record in `config/addresses.json` and the proof page. The attack corpus on v2 is still to do. The first vault stays as proof history (`AllowanceVaultV1`).
+- v2 is now the vault of record in `config/addresses.json` and the proof page. The attack corpus ran on v2 on 2 Dec 2026 (`integration/last-corpus-run-v2.md`). The first vault stays as proof history (`AllowanceVaultV1`).
 
 Made by TJS Code

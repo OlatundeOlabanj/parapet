@@ -27,7 +27,7 @@ After the contracts are deployed, edit `web/config.js` once (vault, registry and
 
 Since 27 Nov 2026 `mode=live` defaults to the deployed vault and registry (docs/DEPLOYMENTS.md), so these two links need no other values:
 
-- `proof.html?mode=live` reads the real vault on chain 44005: receipts, blocked attempts, verify a receipt. No wallet.
+- `proof.html` reads the real vault on chain 44005: receipts, blocked attempts, verify a receipt. No wallet.
 - `index.html?mode=live&owner=0xOWNER` is a read only view of one owner's vault.
 
 Add `&defaults=off` to turn the built in addresses off (used by the test that checks the "needs addresses" message). Mock mode never reads a chain.

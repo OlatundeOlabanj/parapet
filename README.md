@@ -36,7 +36,7 @@ This document is long on purpose. It is the technical record of the project and 
 
 | Piece | State today | Evidence |
 |---|---|---|
-| `AllowanceVault` (with gasless `payBySig` and the 24 hour approval window), `PayeeRegistry` | Built, tested locally on the Shanghai EVM, then **deployed to chain 44005 on 25 Nov 2026 and source verified on the explorer** (block 4107944, `docs/DEPLOYMENTS.md`). The live run made real payments and recorded real blocked attacks on it (see the next rows). The attack corpus ran `payBySig` on it (one valid signed payment executed, 11 bad ones refused). The engine's gasless path (relayer) has not been run against the real chain. | 228 test functions, 226 in the Foundry 1.9.0 summary, 0 failed (controller's re-run on Foundry 1.9.0, 25 Nov 2026, `contracts/TEST_INDEX.md`, `docs/SECURITY.md`); addresses, transactions and the verification result in `docs/DEPLOYMENTS.md` |
+| `AllowanceVault` (with gasless `payBySig` and the 24 hour approval window), `PayeeRegistry` | Built, tested locally on the Shanghai EVM, then **deployed to chain 44005 on 25 Nov 2026 and source verified on the explorer** (block 4107944, `docs/DEPLOYMENTS.md`). The live run made real payments and recorded real blocked attacks on it (see the next rows). The attack corpus ran `payBySig` on it (one valid signed payment executed, 11 bad ones refused). The engine's gasless path (relayer) has not been run against the real chain. | 320 contract tests, 0 failed (Foundry 1.7.1, 4 Dec 2026, `contracts/TEST_INDEX.md`); addresses, transactions and the verification result in `docs/DEPLOYMENTS.md` |
 | A smoke contract (`SmokePing`) on chain 44005 | **Deployed and source verified** on 22 Nov 2026, by the owner, with the Blockscout verifier. Not a Parapet contract. | `docs/DEPLOYMENTS.md` (addresses, transactions, gas) |
 | Chain measurements (finality, gas, block time) | **Measured on the real chain** on 22 Nov 2026 with a read only probe. | `docs/QDAY_FEEDBACK.md`, `docs/INTERFACES.md` section 1.12 |
 | Engine, agent runner, merchant | Built, 325 tests pass against a fake chain, **and the engine and merchant passed 12 of 12 live cases against the deployed contracts on chain 44005 (25 Nov 2026, tiny amounts, 0.07 tUSD8 moved, all swept back).** The run did not use `payBySig`, the Payee Shield or the web app. | `cd engine && npm ci && npm test` |
@@ -46,19 +46,19 @@ This document is long on purpose. It is the technical record of the project and 
 | Owner app, live mode | Built. Only run against a fake node and a fake wallet, **not a real chain**. | `web/tests/results/t3-10-live.txt` |
 | Wallet connect | Tested with a fake wallet that records every call. No real wallet app tried. | `web/tests/results/t3-4-connect.txt` |
 | Log reader (explorer first, RPC fallback) | Built. Tested against a fake explorer: 1,250+ events in 2 explorer calls, the newest blocks filled over RPC, fallback when the explorer is down, empty, broken or off. The real explorer's response shape and CORS are **assumed, not verified**. | `web/tests/results/t3-17-explorer.txt` |
-| Proof page | Built. Tested against a fake node. It is now configured with the deployed addresses but has not been opened against them yet. | `web/tests/results/t3-13-proof.txt` |
+| Proof page | Built. Tested against a fake node. It is configured with the deployed addresses. No committed test output shows it reading the real chain. | `web/tests/results/t3-13-proof.txt` |
 | Notifications (`web/`, screen "Notifications") | Built: web app manifest, a service worker that shows a push and opens the right screen on a tap, a Notifications screen (what you will be told, which channels the engine has on, turn on or off on this device, a test), and a dot on the Queue tab while something needs approval. Tested with stubs that count every permission request and registration, and against a fake engine in the notifier's real API shape (`engine/API.md`). **No real push has been delivered**: nothing here ran on a real push service, a real phone or an iPhone. Permission is asked only after a tap, never on load (a test visits 13 pages and counts zero requests). The hosted demo is Simulated. The icon is the current logo as a placeholder until the T3.19 colour work. | `web/tests/results/t3-21-notifications.txt` |
 | Guided tour | Built: `web/tour.html`, six steps, no wallet, ends with the feedback questions. The feedback link is empty until the owner sets `feedbackUrl` in `web/config.js`. | `web/tests/results/t3-14-tour.txt` |
 | Payee Shield (`web/`, screen "Shield") | Built. The pure logic (flags lookalike, zero_value_poison, unknown, registry_match, verdict safe, caution or block) is tested with fixtures. Live mode asks the engine's Shield (T2.19, merged 25 Nov; the app has **not been run against the real engine** for this, so the answer shape is assumed) and falls back to the in-page check, which says transfer history was **not checked**. The zero value transfer history shown on the mock is demo data. | `web/tests/results/t3-18-shield.txt` |
 | Gasless payments (relayer) | **Simulated.** A toggle on the mock Home screen shows a labelled "Simulated" relayer step. Nothing gasless runs on the chain, and live mode hides the toggle. | `web/tests/results/t3-3-home.txt` |
 | Hosted demo | **Deployed on Netlify (static, labelled Demo data):** https://parapet-payee-check.netlify.app/ . Proof page on the real vault: https://parapet-payee-check.netlify.app/proof.html?mode=live . `web/` is plain files for any static host, with no secrets (a lint test enforces it). If the engine is unreachable the app switches to a labelled **Read only** mode that still shows the vault from the chain, and `?owner=0x...` shows one vault without a wallet. The Netlify deploy is a manual upload of `web/` without its tests. | `web/HOSTING.md`, `web/tests/results/t3-15-hosted.txt` |
-| Explorer source verification | **Works** (QDay's starter kit says it does not). Proven on the smoke contract; to be repeated for the two real contracts after the deploy. A bytecode match script is the backup. | `docs/DEPLOYMENTS.md`, `docs/QDAY_FEEDBACK.md` |
+| Explorer source verification | **Works** (QDay's starter kit says it does not). Proven on the smoke contract, then on the registry, the vaults and `PayeeKeys`. A bytecode match script is the backup. | `docs/DEPLOYMENTS.md`, `docs/QDAY_FEEDBACK.md` |
 | Language model step of the agent | Never run (tested with a fake `fetch`). Without a key the agent uses a fixed rule. | `agent/README.md` |
 | Payee Shield, engine and SDK side (`shieldCheck`, `GET /api/shield/check`) | Built and tested on fixtures and the fake chain (T2.19, merged 25 Nov). Not run against the real chain, where the zero value transfer history will first be read. | `engine/API.md`, `sdk/test/shield.test.js` |
 | RPC retry on connection reset, explorer first log reader in the SDK and engine | Built and tested against fakes (T2.16, merged 25 Nov). Never met the real explorer. | `sdk/test/retry.test.js`, `sdk/test/log-reader.test.js` |
 | Hash lock (contract part, reworked 27 Nov) | **Built, tested (46 tests) and deployed in the v2 vault on QDay; the live run passed 12 of 12 steps (`integration/last-lock-run-v2.md`). Slither was run: 22 findings triaged, none a real vulnerability (`contracts/SLITHER.md`).** A fresh reviewer read the first version on 27 Nov and found it could be bypassed by adding an agent, or drained in small withdrawals. Both are fixed and tested. A second fresh AI reviewer then read the reworked version and found no high or medium issue (one low fix applied: an all-zero proof is refused); this is not a human audit. See `docs/INTERFACES.md` 1.18.1. |  `contracts/test/HashLock.t.sol` |
 | MCP server, invoice and batch checks, three settlement states | **Decided, specified and queued, not built.** Each is described under "Decided and queued features". | `docs/INTERFACES.md` sections 1.5 to 1.12, `docs/TASKS.md` |
-| Post-quantum payee identity (ML-DSA-65 statements checked off chain, key hash committed in `PayeeKeys`) | **Built and tested; not independently reviewed.** The payer's engine checks the ML-DSA-65 statement off chain. An optional on chain attestation for one demo payee is live (third party verifier, not audited, window ends 7 Dec 2026). The chain does not verify ML-DSA in the payment path. Protects payees that opt in. | `docs/PQ_PAYEE_IDENTITY.md`, `contracts/src/PayeeKeys.sol`, `sdk/src/pq.js`, `engine/src/pq-attest.js` |
+| Post-quantum payee identity (ML-DSA-65 statements checked off chain, key hash committed in `PayeeKeys`) | **Built and tested; not independently reviewed.** The payer's engine checks the ML-DSA-65 statement off chain. An optional on chain attestation for one demo payee is live (third party verifier, not audited, window ends 31 Dec 2026). The chain does not verify ML-DSA in the payment path. Protects payees that opt in. | `docs/PQ_PAYEE_IDENTITY.md`, `contracts/src/PayeeKeys.sol`, `sdk/src/pq.js`, `engine/src/pq-attest.js` |
 | ERC-4337, x402, ERC-8004, post-quantum signatures | **Not integrated.** Roadmap only. | |
 
 ## The problem and the idea
@@ -194,7 +194,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 - Today, on the mock: "Try it in one minute" below, six steps. The same flows are driven by the browser suites (`web/tests/results/t3-3-home.txt`, `t3-8-redteam.txt`).
 - The scripts are in `docs/DEMO_SCRIPT.md`, the 20 item submission checklist in `docs/DEMO_SUBMISSION_CHECKLIST.md`. `npm run docs` checks that both cuts have their steps in time order, fit their length and end on the red team page, that every demo amount is between 0.10 and 1.00 tUSD8 (the one tiny exception, the replay attack's 0.001, is named), and that the script's prices match the merchant's catalog in `merchant/src/merchant.js`.
 
-**Simulated.** Everything you can show today is Demo data. The page says so.
+**Simulated.** The app, the tour and the red team page show Demo data, and the pages say so. The live chain evidence is the run logs with their explorer links and the re-run scripts; the proof page is configured to read the chain.
 
 **Video.** The [demo video](https://youtu.be/GP7C5YiJBz0) is a screen recording of the app and the proof page on Demo data, with a voice-over, not a take on the live chain.
 
@@ -646,11 +646,11 @@ Every receipt in the engine, the proof feed and the web will carry the order or 
 Each command below was run from a clean copy. The numbers are what it printed; the web counts are the committed results and the contract, engine and SDK counts were re-run on 23 November 2026.
 
 ```bash
-# the owner app: unit tests (87 tests), the document checks, and the browser suites in a real Chromium (585 checks)
+# the owner app: unit tests (87 tests), the document checks, and the browser suites in a real Chromium (597 checks)
 cd web/tests && npm install
 npx playwright install chromium     # once, downloads a browser
 npm test                            # expect: # pass 87, # fail 0, then # fail 0 for the document checks
-npm run browser                     # expect: ALL 18 SUITES PASSED (585 checks)
+npm run browser                     # expect: ALL 18 SUITES PASSED (597 checks)
 
 # engine, agent runner and merchant (325 tests)
 cd ../../engine && npm ci && npm test      # expect: ℹ pass 325, ℹ fail 0
@@ -658,7 +658,7 @@ cd ../../engine && npm ci && npm test      # expect: ℹ pass 325, ℹ fail 0
 # sdk (119 tests)
 cd ../sdk && npm ci && npm test            # expect: ℹ pass 119, ℹ fail 0
 
-# contracts (needs Foundry 1.9.0 or newer)
+# contracts (counted with Foundry 1.7.1; 1.9.x counts the 3 invariants as one, see contracts/TEST_INDEX.md)
 cd .. && bash contracts/install-deps.sh && forge test     # expect: 320 tests passed, 0 failed
 
 # the opcode scan, before any deploy
@@ -672,7 +672,7 @@ make -C contracts check-opcodes                            # expect: OK, 0 Cancu
 | SDK | 119 | Names against the vectors, keys, ABI parity with the `.sol` files, explain sentences, payment flow on the mock |
 | Web unit | 87 | ABI parity with the contracts, the mock against the interface, name vectors, live mode against a fake node, lint, contrast |
 | Web document checks | included in `npm test` | Every path the README names exists, the README's numbers equal the committed output, the eight judging headings in order, the demo scripts fit their length |
-| Web browser | 585 checks in 18 suites | Layout at 360, 768 and 1100 px, tap targets, no console errors, light and dark, reduced motion, exact wording, hostile text, mock and UI rule agreement, live mode, proof page |
+| Web browser | 597 checks in 18 suites | Layout at 360, 768 and 1100 px, tap targets, no console errors, light and dark, reduced motion, exact wording, hostile text, mock and UI rule agreement, live mode, proof page |
 | Integration | 1 command | Real contracts and the real engine on a local Shanghai chain; lost response and restart against a real chain (`integration/README.md`) |
 
 The browser suites check real behaviour, not only that a page loads. Screenshots from the runs are in `web/screens/`.
@@ -914,7 +914,7 @@ Last updated 23 November 2026 (architecture pack, contract test count re-run, do
 
 ## Team
 
-Owner and submitter: Olatunde Jonah Olabanjo (TJS Code), Abuja, Nigeria. The code was written inside the build window in three parallel builder sessions with an AI assistant (Claude): contracts, engine and agent, and the owner app and docs, coordinated by a fourth session that owns the specification and reviews every change. Each builder logged its own work and test output in `acc1-LOG.md`, `acc2-LOG.md` and `acc3-LOG.md`. Every pull request lists what was run and what was not tested. The owner decides the final wording of this section.
+Owner and submitter: Olatunde Jonah Olabanjo (TJS Code), Abuja, Nigeria. The code was written inside the build window in three parallel builder sessions with an AI assistant (Claude): contracts, engine and agent, and the owner app and docs, coordinated by a fourth session that owns the specification and reviews every change. Each builder logged its own work and test output in `acc1-LOG.md`, `acc2-LOG.md` and `acc3-LOG.md`. Every pull request lists what was run and what was not tested.
 
 ## Documents
 

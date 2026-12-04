@@ -29,7 +29,7 @@
       "deployBlock": 4369288,
       "deployTx": "0x2328913a01808f8ce81a4f050cbd5b2ff1f5bb9a079c12bf41a6e8babca529d2",
       "changeDelaySeconds": 120,
-      "note": "TESTNET DEMO VALUE: key changes take effect after 120 seconds. The production default is 172800 (48 hours). Source verification pending."
+      "note": "TESTNET DEMO VALUE: key changes take effect after 120 seconds. The production default is 172800 (48 hours). Source verified on the explorer on 29 Nov 2026."
     },
     "AllowanceVaultV1": {
       "address": "0x2123A93083f6c7bb351296d0aBa33A18caEFC3BE",

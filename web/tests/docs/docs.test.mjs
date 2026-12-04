@@ -115,7 +115,7 @@ test('the README headline is Confirmation of Payee, and the explorer reader is d
 });
 
 test('the README says the Shield engine is assumed, the zero value history is demo data, and gasless is Simulated', () => {
-  assert.ok(/Payee Shield/.test(readme) && /not on main yet/.test(readme) && /transfer history was \*\*not checked\*\*/.test(readme));
+  assert.ok(/Payee Shield/.test(readme) && /not been run against the real engine/.test(readme) && /transfer history was \*\*not checked\*\*/.test(readme));
   assert.ok(/Gasless payments \(relayer\) \| \*\*Simulated\.\*\*/.test(readme) && /live mode hides the toggle/.test(readme));
 });
 

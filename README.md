@@ -305,7 +305,7 @@ The older hand drawn overview is kept too:
 | `web/tests/` | Unit tests, document checks, browser suites, screenshot tooling, committed results | Account 3 |
 | `proof/` | Where the red team writes its latest result (`proof/README.md`) | Account 2 |
 | `config/addresses.json` | Network facts and, after the deploy, the contract addresses and deploy blocks | Account 1 |
-| `deploy/`, `Dockerfile`, `docker-compose.yml` | Container packaging for the engine, merchant and agent (never run yet) | Account 2 |
+| `deploy/`, `Dockerfile`, `docker-compose.yml` | Container packaging for the engine, merchant and agent (builds and starts in mock mode, tested 4 Dec 2026; the live compose file in `deploy/` is untested) | Account 2 |
 | `tools/` | The Cancun opcode scanner and the hand-off packer | controller |
 | `docs/` | Interfaces (the specification), design, security evidence, architecture, deployments, feedback, demo and submission documents | controller |
 
@@ -809,7 +809,7 @@ Said plainly, so nobody is surprised:
 - **The explorer log reader has never met the real explorer.** It assumes the Blockscout style `module=logs&action=getLogs` answer and that the explorer allows browser requests (CORS). If either is wrong the page falls back to RPC paging, which is slower on a long chain but correct.
 - **The ethers script comes from a CDN.** Its integrity hash was computed from the npm package. The sandbox cannot reach the CDN, so the match with the CDN file is unverified.
 - **The language model step has never run.** The Groq call is tested with a fake `fetch`. Without a key the agent uses a fixed rule.
-- **The Docker packaging has never been run.** The engine starts with `npm start`; `Dockerfile`, `docker-compose.yml` and `deploy/` exist but are unproven.
+- **Docker: tested in mock mode only.** On 4 Dec 2026 the image built and started under Podman 5.8.2 on Fedora (`podman build -t parapet:local .`, then `podman run -d -p 8787:8787 -p 8788:8788 -e MODE=mock -e MOCK_LLM=1 -e HOST=0.0.0.0 parapet:local`), and `GET http://127.0.0.1:8787/api/health` answered 200 with status ok on a simulated chain; `npm audit` on the image's dependencies reports 0 vulnerabilities. Two things we saw: under rootless Podman, `localhost` can resolve to IPv6 and the connection is reset, so use `127.0.0.1`; and Podman ignores the image's HEALTHCHECK in its default OCI format. Not tested: Docker itself, `docker compose up`, and the live-mode file `deploy/docker-compose.live.yml` (it needs funded keys). The engine also starts with `npm start`.
 - **The red team's `expired_key` attack needs an owner step** (authorise the test key, wait for the countdown), and none of the five attacks has run on the live chain.
 - **No external audit.** Slither with default detectors only, no Echidna, no formal verification (`docs/SECURITY.md`).
 - **Browsers**: only Chromium was tested. No Safari, no Firefox, no real phone, no screen reader. Animations were only checked in headless Chromium.

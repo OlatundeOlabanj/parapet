@@ -6,6 +6,8 @@
 
 Test network and test tokens only. Nothing here has had an external audit.
 
+[Demo video](https://youtu.be/C9f19IVLNcE): the app on demo data, then real chain records and the keyless re-read. [Earlier app walkthrough](https://youtu.be/GP7C5YiJBz0) (demo data).
+
 ## Check it yourself, in this order
 
 | # | Do this | What you should see | Time |

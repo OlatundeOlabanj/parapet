@@ -4,7 +4,7 @@
 
 Parapet is a vault contract, a payee registry and the software around them (an engine, an agent runner, a merchant, an SDK and an owner app) for the QDay Aevum testnet (chain 44005). The owner funds a vault with tUSD8 and gives each payer, human script or AI agent, a key with rules: a daily budget, a most-per-payment, an amount above which the owner must approve, a time limit and a list of payees. Before any money moves, the payee's name is checked against a registry and the address is checked against the owner's list. **The contract enforces both checks and the limits. The software around it only helps the owner see and the agent behave.**
 
-**Links:** [demo video](https://youtu.be/GP7C5YiJBz0) · [live demo](https://parapet-payee-check.netlify.app) · [write-up](https://dev.to/tunde_jonaholabanjo_f863/i-built-confirmation-of-payee-for-ai-agents-that-pay-invoices-and-tried-to-break-it-187-times-3ff7) · [BUIDL](https://dorahacks.io/buidl/51848)
+**Links:** [demo video](https://youtu.be/C9f19IVLNcE) · [app walkthrough](https://youtu.be/GP7C5YiJBz0) · [live demo](https://parapet-payee-check.netlify.app) · [write-up](https://dev.to/tunde_jonaholabanjo_f863/i-built-confirmation-of-payee-for-ai-agents-that-pay-invoices-and-tried-to-break-it-187-times-3ff7) · [BUIDL](https://dorahacks.io/buidl/51848)
 
 **Judges: start with [`JUDGE.md`](JUDGE.md)** (five minutes, five checks). How this differs from similar entries: [`docs/COMPARISON.md`](docs/COMPARISON.md).
 
@@ -196,7 +196,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Simulated.** The app, the tour and the red team page show Demo data, and the pages say so. The live chain evidence is the run logs with their explorer links and the re-run scripts; the proof page is configured to read the chain.
 
-**Video.** The [demo video](https://youtu.be/GP7C5YiJBz0) is a screen recording of the app and the proof page on Demo data, with a voice-over, not a take on the live chain.
+**Video.** The [demo video](https://youtu.be/C9f19IVLNcE) shows the app and the red team page on Demo data (simulated), then the proof page and the explorer with real records on chain 44005, and the keyless re-read of the live run (`integration/judge-rerun.sh`). It does not show a new payment made on camera. The earlier [app walkthrough](https://youtu.be/GP7C5YiJBz0) is a screen recording on Demo data.
 
 **Not done.** The demo script has **not been rehearsed against the real chain**, and the red team page still runs on Demo data, not on the chain.
 

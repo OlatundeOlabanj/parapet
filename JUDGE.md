@@ -43,6 +43,9 @@ Test network and test tokens only. Nothing here has had an external audit.
 ## Post-quantum, plainly
 The site has a page for it (`quantum.html`): the chain has no post-quantum verifier today; Parapet does not make the chain, vault or keys quantum safe; payees can publish an ML-DSA-65 identity statement that our engine checks off chain, shown as one word after a Match. For one demo payee an ML-DSA-65 identity statement was also verified ON CHAIN (30 Nov 2026) by a third party verifier contract and recorded in our `PayeeKeyAttestor`, tx `0x54a7278d99f31dbeb27ddb7cc0f184d8179bbb8aa368e443661456cc16055d8e`, about 3.9M gas, once per payee, not on the payment path. The chain itself still uses ECDSA, the verifier is third party code we did not audit, and the demo window ends 31 Dec 2026 (renewed 4 Dec, tx `0x07ab722802e380d6593fd9a6433ebe246d2cf3d1d12a12d2b4c6f592b3bcd370`).
 
+## Business model and path to mainnet (a plan, not built or validated)
+No users and no revenue today. Intended: open source contracts, with a possible paid hosted service (engine, notifications, receipt exports) for businesses that pay suppliers in stablecoins or run spending agents. Before mainnet: a human audit, a rule for who may register a name, real wallet testing. Details in the README.
+
 ## Third party code
 OpenZeppelin Contracts v5.1.0 and forge-std (pinned in `contracts/install-deps.sh`), ethers, and noble post-quantum for ML-DSA in the SDK. The on chain ML-DSA verifier is eth-act/ml-dsa-fv (Apache-2.0, `contracts/test/fixtures/pq/LICENSE-ml-dsa-fv`), at an address deployed by another entry, Signatory. We did not write or audit it.
 

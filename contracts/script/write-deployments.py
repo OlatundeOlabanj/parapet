@@ -20,7 +20,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="config/addresses.json")
     ap.add_argument("--out", default="docs/DEPLOYMENTS.md")
+    ap.add_argument("--force", action="store_true")
     args = ap.parse_args()
+    out = Path(args.out)
+    if out.exists() and "maintained by hand" in out.read_text() and not args.force:
+        raise SystemExit(f"{args.out} is maintained by hand; use --force to overwrite it, or --out for a new file")
     cfg = json.loads(Path(args.config).read_text())
     net, c = cfg["network"], cfg["contracts"]
     ex = net["explorer"].rstrip("/")

@@ -420,7 +420,7 @@ Non-breaking clarifications. Nothing in sections 3 and 4 changed.
 - `GET /api/payee/check` when the name hash is registered to a different address: verdict `none`, plus `onChainStatus: "Mismatch"` and `lookalike` as computed. Not a match.
 - A run where the preview said blocked sends nothing: `result.receiptId` is `null` and `result.status` is `blocked_preview`.
 - `GET /api/catalog` returns `{resources:[{id,title,amount}]}`, amounts as decimal strings in tUSD8 units.
-- ERC-8004 check settled, see section 12. No adapter will be built.
+- ERC-8004 check settled, see section 12. No adapter will be built. (Superseded: see 1.21 and the README roadmap. None is built; one is possible later.)
 - File ownership: Account 2 also owns `sdk/`, `Dockerfile`, `docker-compose.yml`, `deploy/`. Account 3 also owns `docs/DEMO_SCRIPT.md` and `docs/SUBMISSION_CHECKLIST.md`. Account 1 owns `contracts/examples/`.
 
 ### 1.3 (QDay starter kit docs, read 19 Nov 2026, https://aevum-starter-kit.vercel.app/docs)

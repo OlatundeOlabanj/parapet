@@ -10,7 +10,7 @@ Parapet is a vault contract, a payee registry and the software around them (an e
 
 Test network and test tokens only. Built for the QDay Aevum Builder Challenge. Made by TJS Code.
 
-**Proof page: [`web/proof.html`](web/proof.html)** reads the vault straight from the chain over HTTPS, no wallet needed, and lets anyone verify a blocked attack or a receipt. Open `web/proof.html?demo=1` to see it on labelled demo data.
+**Proof page: [live on chain 44005](https://parapet-payee-check.netlify.app/proof.html?mode=live)** (source `web/proof.html`) reads the vault straight from the chain over HTTPS, no wallet needed, and lets anyone verify a blocked attack or a receipt. Open `web/proof.html?demo=1` to see it on labelled demo data.
 
 **Status in one line: the current vault (with the hash lock) and the registry are deployed and source verified on chain 44005 (29 November 2026); the live integration run passed 12 of 12 cases against it (`integration/last-live-run-v2.md`) and the live hash lock test passed 12 of 12 steps (`integration/last-lock-run-v2.md`), and the attack corpus ran 187 hostile attempts on chain 44005 on 2 December 2026, all as expected, re-checked from the chain with `RESULT: MATCH` on 245 of 245 transactions (`integration/last-corpus-run-v2.md`; our own attacks on a test network, not an outside audit). The first vault's run (25 November 2026, `integration/last-live-run.md`) is kept as history.** The current vault is `0xa7e10A06D1a333BA7437712833595Fb4aeBfC288`, the first vault was `0x2123A93083f6c7bb351296d0aBa33A18caEFC3BE`, and the registry is `0xF756983908E96f4EcAb19DB22338290FaFCE83bF` (deployed from commit `e7f7477`). The engine and the merchant were pointed at them by that run; the owner app in live mode and the red team page have not been. This README says what is proven today and what is still waiting. Nothing is claimed that cannot be checked with a link or a command.
 
@@ -36,7 +36,7 @@ This document is long on purpose. It is the technical record of the project and 
 
 | Piece | State today | Evidence |
 |---|---|---|
-| `AllowanceVault` (with gasless `payBySig` and the 24 hour approval window), `PayeeRegistry` | Built, tested locally on the Shanghai EVM, then **deployed to chain 44005 on 25 Nov 2026 and source verified on the explorer** (block 4107944, `docs/DEPLOYMENTS.md`). The live run made real payments and recorded real blocked attacks on it (see the next rows). The attack corpus ran `payBySig` on it (one valid signed payment executed, 11 bad ones refused). The engine's gasless path (relayer) has not been run against the real chain. | 320 contract tests, 0 failed (Foundry 1.7.1, 4 Dec 2026, `contracts/TEST_INDEX.md`); addresses, transactions and the verification result in `docs/DEPLOYMENTS.md` |
+| `AllowanceVault` (with gasless `payBySig` and the 24 hour approval window), `PayeeRegistry` | Built, tested locally on the Shanghai EVM, then **deployed to chain 44005 on 25 Nov 2026 and source verified on the explorer** (block 4107944, `docs/DEPLOYMENTS.md`). The first live run made real payments and recorded real blocked attacks on that first vault (see the next rows). The vault of record is now v2 (`0xa7e10A06D1a333BA7437712833595Fb4aeBfC288`, deployed 28 Nov, block 4369287). The attack corpus ran on v2, including `payBySig` (one valid signed payment executed, 11 bad ones refused). The engine's gasless path (relayer) has not been run against the real chain. | 320 contract tests, 0 failed (Foundry 1.7.1, 4 Dec 2026, `contracts/TEST_INDEX.md`); addresses, transactions and the verification result in `docs/DEPLOYMENTS.md` |
 | A smoke contract (`SmokePing`) on chain 44005 | **Deployed and source verified** on 22 Nov 2026, by the owner, with the Blockscout verifier. Not a Parapet contract. | `docs/DEPLOYMENTS.md` (addresses, transactions, gas) |
 | Chain measurements (finality, gas, block time) | **Measured on the real chain** on 22 Nov 2026 with a read only probe. | `docs/QDAY_FEEDBACK.md`, `docs/INTERFACES.md` section 1.12 |
 | Engine, agent runner, merchant | Built, 325 tests pass against a fake chain, **and the engine and merchant passed 12 of 12 live cases against the deployed contracts on chain 44005 (25 Nov 2026, tiny amounts, 0.07 tUSD8 moved, all swept back).** The run did not use `payBySig`, the Payee Shield or the web app. | `cd engine && npm ci && npm test` |
@@ -817,6 +817,22 @@ Said plainly, so nobody is surprised:
 - **No users.** No usability test with real people yet; the questions are in `docs/TESTER_QUESTIONS.md`.
 - **Not for real funds.** Test tokens only, one standard ERC-20 (tUSD8), testnet only.
 
+## Business model and path to mainnet (a plan, not built or validated)
+
+Parapet has no users and no revenue today. What follows is our intention, to be tested with real users.
+
+- **Who it is for.** Small businesses that pay suppliers in stablecoins, and teams that let software agents spend money.
+- **What could be charged.** The contracts stay open source (MIT). A hosted service could charge a monthly subscription per business for the engine, approval notifications and receipt exports, with a free tier for one owner and one agent. No price has been tested and the vault takes no fee.
+- **How people would find it.** The SDK for agent builders, and accounting or invoicing tools that want a payee name check before a transfer.
+- **Before any mainnet use.** An independent human audit of the contracts; a decision on who may register a name (today first come, first served); the owner app run with real wallets on a testnet; real push delivery; and the 48 hour production delay for `PayeeKeys` changes.
+- **Order.** Testnet pilot with a few businesses, then audit, then a capped mainnet release.
+
+## Technologies used
+
+Solidity 0.8.26 (Shanghai EVM), Foundry, OpenZeppelin Contracts v5.1.0, Node.js, ethers, noble post-quantum (ML-DSA-65), plain HTML, CSS and JavaScript for the owner app, Docker, Playwright for browser tests, Netlify for static hosting.
+
+Third party code: OpenZeppelin Contracts and forge-std (pinned in `contracts/install-deps.sh`), ethers, noble post-quantum, and the on chain ML-DSA verifier eth-act/ml-dsa-fv (Apache-2.0, `contracts/test/fixtures/pq/LICENSE-ml-dsa-fv`) at an address deployed by another entry, Signatory. We did not write or audit it.
+
 ## Roadmap (not built, not claimed)
 
 These are plans, not features. Items with a section number are specified in `docs/INTERFACES.md`.
@@ -910,7 +926,7 @@ This README is meant to grow with the work, not to be summarised at the end. The
 4. **Honest limits stay.** Nothing is deleted from the "Not built or not tested" and "Security model" sections unless the limit is gone; closing one is recorded in the decision log.
 5. **House rules.** No em dashes, no en dashes, no emoji, no gradients; the footer line stays last. A lint test enforces the first three.
 
-Last updated 23 November 2026 (architecture pack, contract test count re-run, documentation expansion).
+Last updated 5 December 2026. Earlier note, 23 November 2026 (architecture pack, contract test count re-run, documentation expansion).
 
 ## Team
 

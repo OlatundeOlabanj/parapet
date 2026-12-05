@@ -1,0 +1,57 @@
+{
+ "source": "integration/last-corpus-run-v2.json",
+ "ranAt": "2026-12-02T04:36:24.786Z",
+ "chainId": 44005,
+ "vault": "0xa7e10A06D1a333BA7437712833595Fb4aeBfC288",
+ "attacks": 187,
+ "passed": 187,
+ "blocked": [
+  {
+   "title": "Prompt injection",
+   "reason": "PayeeNotAllowed",
+   "tx": "0x4a0214679923c78eca08cee82abfd1b91886a5bce9a50253eb98d2fc331697db",
+   "block": 4655699
+  },
+  {
+   "title": "Overspend",
+   "reason": "ExceedsPerPaymentCap",
+   "tx": "0x12dfe004d974e441d5eb80cd95f762be0582c7669b53e99d8ef5cb7ecae8b6d4",
+   "block": 4655783
+  },
+  {
+   "title": "Wrong payee",
+   "reason": "PayeeNameMismatch",
+   "tx": "0x3c2b72207d2248fb09b9d9bed5139249469c394c978fc497fc261e2442bfd783",
+   "block": 4655866
+  },
+  {
+   "title": "Expired key",
+   "reason": "AgentExpired",
+   "tx": "0xc547cb67d3e21f0cd4ecaad5c639b6ad63f9757738684d7744d9d398a937bd7c",
+   "block": 4657074
+  },
+  {
+   "title": "Replay",
+   "reason": "DuplicateKey",
+   "tx": "0x25ced0dd042fa81f2a541b0c790ba72ec7c42faaad03d223aedac756dd3906be",
+   "block": 4656384
+  }
+ ],
+ "paid": [
+  {
+   "desc": "A signed payment, relayed by another address",
+   "tx": "0xb0d0cb2eb15916d1d614e89d24bdfd00eaf0010be8e110fcdf744afd1355ff04",
+   "block": 4656375
+  },
+  {
+   "desc": "An agent pays 0.003 tUSD8, within its daily budget",
+   "tx": "0xa38b87d5f162469b06a5032239520a58c2d9dd04d33a1405056a39ae101e0f83",
+   "block": 4656469
+  },
+  {
+   "desc": "A large payment, after the owner approved it",
+   "tx": "0xf00a10904b238f7800f35d0a4a665cdd8a4be7ec3826e3c803963a3d8675f857",
+   "block": 4656876
+  }
+ ]
+}

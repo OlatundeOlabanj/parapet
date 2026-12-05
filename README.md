@@ -145,7 +145,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Tested.**
 - Frozen interface and parity: the browser ABI is compared with the two `.sol` files, every selector, event topic and indexed field (`web/tests/unit/abi.test.mjs`); the mock is compared with the enums, structs and events in the `.sol` files (`mock.test.mjs`).
-- Totals: **320** contract test functions (320 passed, 0 failed, `forge test`, Foundry 1.7.1, 4 Dec 2026), **325** engine, agent and merchant tests and **119** SDK tests (re-run 4 Dec 2026), **87** web unit tests, the document checks and **597** browser checks (committed output in `web/tests/results/`). Commands are in "Run the tests".
+- Totals: **320** contract test functions (320 passed, 0 failed, `forge test`, Foundry 1.7.1, 4 Dec 2026), **325** engine, agent and merchant tests and **119** SDK tests (re-run 4 Dec 2026), **88** web unit tests, the document checks and **597** browser checks (committed output in `web/tests/results/`). Commands are in "Run the tests".
 - Chain facts: log paging against a node that rejects ranges above 1,000 blocks (`unit/live.test.mjs`); a lint test fails if `WebSocket`, `ws://` or `eth_subscribe` appears in `web/` (`unit/lint.test.mjs`); owner transactions are legacy type 0 sent after a dry run (`unit/live.test.mjs`, "owner writes").
 - Shanghai: `foundry.toml` sets `evm_version = "shanghai"`; `node tools/check-opcodes.mjs contracts/out` (after `forge build`) looks for Cancun opcodes. Results so far are in `docs/SECURITY.md`.
 
@@ -646,10 +646,10 @@ Every receipt in the engine, the proof feed and the web will carry the order or 
 Each command below was run from a clean copy. The numbers are what it printed; the web counts are the committed results and the contract, engine and SDK counts were re-run on 23 November 2026.
 
 ```bash
-# the owner app: unit tests (87 tests), the document checks, and the browser suites in a real Chromium (597 checks)
+# the owner app: unit tests (88 tests), the document checks, and the browser suites in a real Chromium (597 checks)
 cd web/tests && npm install
 npx playwright install chromium     # once, downloads a browser
-npm test                            # expect: # pass 87, # fail 0, then # fail 0 for the document checks
+npm test                            # expect: # pass 88, # fail 0, then # fail 0 for the document checks
 npm run browser                     # expect: ALL 18 SUITES PASSED (597 checks)
 
 # engine, agent runner and merchant (325 tests)
@@ -670,7 +670,7 @@ make -C contracts check-opcodes                            # expect: OK, 0 Cancu
 | Contracts | 320 | Every block reason, approval queue and window, `payBySig`, hash lock, payee keys and attestor, receipt id vectors, deployer powers, odd tokens, fuzz tests, invariants, audit findings |
 | Engine, agent, merchant | 325 | State machine paths, exactly once, chaos, failure paths, finality, payee check, red team, config, proof feed, merchant checks, agent runner |
 | SDK | 119 | Names against the vectors, keys, ABI parity with the `.sol` files, explain sentences, payment flow on the mock |
-| Web unit | 87 | ABI parity with the contracts, the mock against the interface, name vectors, live mode against a fake node, lint, contrast |
+| Web unit | 88 | ABI parity with the contracts, the mock against the interface, name vectors, live mode against a fake node, lint, contrast |
 | Web document checks | included in `npm test` | Every path the README names exists, the README's numbers equal the committed output, the eight judging headings in order, the demo scripts fit their length |
 | Web browser | 597 checks in 18 suites | Layout at 360, 768 and 1100 px, tap targets, no console errors, light and dark, reduced motion, exact wording, hostile text, mock and UI rule agreement, live mode, proof page |
 | Integration | 1 command | Real contracts and the real engine on a local Shanghai chain; lost response and restart against a real chain (`integration/README.md`) |

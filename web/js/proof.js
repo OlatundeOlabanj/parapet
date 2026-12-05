@@ -67,9 +67,19 @@
       '<div class="card"><h3>With the right code</h3><ul class="list">' + owner.map(function (r) { return txRow(r, 'ok', 'Accepted'); }).join('') + (replay ? txRow(replay, 'stop', 'Replay refused') : '') + '</ul></div></div>' +
       '<p class="small muted">Scope: this shows a key-only attacker cannot withdraw or add an agent while the lock is on. A code seen on the network before it is mined can be used once by whoever sees it first. It is not post-quantum security.</p>';
   }
+  /* Saved results of the 2 Dec attack corpus (web/data/attacks-v2.json, checked against the report by a test). They show at once
+     while the live read below is still going, and say plainly that they are a saved copy. Only for the vault they were run on. */
+  var REC = null;
+  function recordedSection() {
+    if (!REC || (!demo && String(REC.vault).toLowerCase() !== String(src.info.vault).toLowerCase())) return '';
+    var when = Core.formatTime(Math.floor(Date.parse(REC.ranAt) / 1000));
+    return '<h2>Recorded attack results</h2><div class="lock-sum"><span>' + UI.status('ok', REC.passed + ' of ' + REC.attacks + ' hostile attempts classified as expected') + '</span><span class="small muted">A saved copy of our own test run of ' + UI.esc(when) + ' on this vault, not read live. Open any link to check it on the explorer. Not an outside audit.</span></div>' +
+      '<div class="lock-grid"><div class="card"><h3>Blocked by the vault</h3><ul class="list">' + REC.blocked.map(function (r) { return '<li><div class="small">' + UI.status('stop', 'Blocked') + ' ' + UI.esc(r.title) + '</div><div class="small muted">' + UI.esc(Core.messageFor(r.reason) || r.reason) + '</div><div class="small">' + realLink(r.tx) + '</div></li>'; }).join('') + '</ul></div>' +
+      '<div class="card"><h3>Allowed payments from the same run</h3><ul class="list">' + REC.paid.map(function (r) { return '<li><div class="small">' + UI.status('ok', 'Paid') + ' ' + UI.esc(r.desc) + '</div><div class="small">' + realLink(r.tx) + '</div></li>'; }).join('') + '</ul></div></div>';
+  }
   function receiptRows() {
     var rows = Store.buildRows(S.events.slice().sort(function (a, b) { return a.blockNumber - b.blockNumber || a.logIndex - b.logIndex; }), S.names, {}).slice(0, 10);
-    return rows.length ? '<ul class="list">' + rows.map(function (r) { return '<li class="enter">' + Store.rowInner(r, { noLink: true }) + '<div class="small">' + link(r.txHash) + '</div></li>'; }).join('') + '</ul>' : '<p class="muted">No payments found yet.</p>';
+    return rows.length ? '<ul class="list">' + rows.map(function (r) { return '<li class="enter">' + Store.rowInner(r, { noLink: true }) + '<div class="small">' + link(r.txHash) + '</div></li>'; }).join('') + '</ul>' : (S.done ? '<p class="muted">No payments found.</p>' : '<p class="muted">Still reading the chain. No payments in the newest blocks read so far.</p>');
   }
   function shell() {
     var i = src.info;
@@ -78,9 +88,10 @@
       '<div class="kv"><dt>AllowanceVault</dt><dd>' + addrLink(i.vault) + '</dd></div><div class="kv"><dt>PayeeRegistry</dt><dd>' + addrLink(i.registry) + '</dd></div><div class="kv"><dt>tUSD8 token</dt><dd>' + addrLink(i.token) + '</dd></div>' +
       '<div class="kv"><dt>Read from</dt><dd class="num addr">' + UI.esc(demo ? 'demo data in this page' : cfg.chain.rpc) + '</dd></div></dl></section>' +
       '<section id="s-prog" class="small" aria-live="polite"></section>' +
+      '<section id="s-saved"></section>' +
       '<section id="s-verify" class="card"><h2>Verify a receipt</h2><p class="small muted">Paste a receipt id, a payment key or a transaction hash (66 characters, starts with 0x). The page asks the vault contract and shows what it holds.</p>' +
       '<form id="vf" class="stack" novalidate><label class="field"><span>Receipt id, payment key or transaction hash</span><input id="vin" autocomplete="off" spellcheck="false" placeholder="0x..."></label><div class="err" id="verr" role="alert"></div><button class="btn primary" type="submit">Verify on chain</button></form><div id="vout" class="section" aria-live="polite"></div></section>' +
-      '<section id="s-att"><h2>The five attacks</h2><p class="small muted">The vault records only the reason for a blocked payment. This shows the newest blocked payment with each reason. It cannot tell a red team run from any other attempt.</p><div id="att" class="stack"></div></section>' +
+      '<section id="s-att"><h2>The five attacks, read live</h2><p class="small muted">The vault records only the reason for a blocked payment. This shows the newest blocked payment with each reason. It cannot tell a red team run from any other attempt.</p><div id="att" class="stack"></div></section>' +
       '<section id="s-lock"><h2>The hash lock</h2><p class="small muted">An optional one time code that the owner holds. While it is on, withdrawals and rule changes need the next code.</p><div id="lockrun"></div></section>' +
       '<section id="s-rec"><h2>Latest receipts</h2><div id="rec"></div></section>' +
       '<section id="s-how" class="card"><h2>Check it without this page</h2><p class="small">Any JSON-RPC client can read the same transaction. Replace the hash:</p><pre class="small code" id="curl"></pre></section>';
@@ -97,6 +108,7 @@
     p.innerHTML = S.err ? '<p class="err" role="alert">' + UI.esc(S.err) + '</p>' : S.busy ? '<p class="muted">Reading blocks' + (S.from != null ? ' ' + UI.esc(S.from) + ' and up' : '') + '...</p>'
       : S.via === 'explorer' && S.done ? '<p class="muted" id="via">Read the whole history from the explorer in ' + S.xc + (S.xc === 1 ? ' call' : ' calls') + ', then filled the newest blocks over RPC in ' + S.rc + (S.rc === 1 ? ' call' : ' calls') + '. Blocks ' + UI.esc(S.deploy) + ' to ' + UI.esc(S.tip) + '.</p>'
       : '<p class="muted">Read ' + S.pages + (S.pages === 1 ? ' page' : ' pages') + ' of at most 1,000 blocks, newest first' + (S.tip != null ? ', down to block ' + UI.esc(S.from) + ' of ' + UI.esc(S.tip) : '') + (S.done ? '. That is the whole history from the deploy block.' : '.') + '</p>' + (!S.done ? '<button class="btn" type="button" id="older">Read further back</button>' : '');
+    box.querySelector('#s-saved').innerHTML = recordedSection();
     box.querySelector('#att').innerHTML = ATTACKS.map(attackCard).join('');
     box.querySelector('#rec').innerHTML = receiptRows();
     box.querySelector('#lockrun').innerHTML = lockSection();
@@ -164,6 +176,7 @@
     root.ChainView.open(cfg, demo).then(function (s) {
       src = s; scanner = s.scanner(); shell(); paint();
       fetch('data/lock-run-v2.json').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (j) { LOCK = j; paint(); }, function (e) { LOCK = { error: (e && e.message) || 'no answer' }; paint(); });
+      fetch('data/attacks-v2.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { REC = j; paint(); }, function () { /* the live read still works without it */ });
       s.names().then(function (n) { S.names = n; paint(); }).catch(function () { /* names are optional */ });
       var v = q.get('verify'); if (v) { box.querySelector('#vin').value = v; verify(v); return; }
       return untilEnough();

@@ -138,12 +138,14 @@
       return page();
     }
     /* Returns { logs, tip, via } or null when the explorer cannot be used (the caller then pages over RPC). */
-    function explorerFirst(address, deployBlock) {
+    /* early(logs, deployBlock), when given, receives the explorer's history before the RPC fill of the newer blocks starts. */
+    function explorerFirst(address, deployBlock, early) {
       if (!explorerOn()) return Promise.resolve(null);
       return explorerHistory(address, deployBlock).then(function (logs) {
         if (!logs.length) return null;
         logs.forEach(function (l) { if (l.time != null) blockTimes[l.blockNumber] = l.time; });
         var top = logs.reduce(function (m, l) { return l.blockNumber > m ? l.blockNumber : m; }, deployBlock);
+        if (early) early(logs, top);
         return read.getBlockNumber().then(function (tip) {
           var fill = top > tip ? Promise.resolve([]) : Core.pagedLogs(function (f) { return rpcLogs(f); }, { address: address }, { fromBlock: top, toBlock: tip, chunk: Core.MAX_LOG_RANGE });
           return fill.then(function (extra) {
@@ -200,17 +202,35 @@
       return {
         next: function () {
           if (st.done) return Promise.resolve({ events: [], done: true, tip: st.tip, deploy: st.deploy });
+          if (st.rest) return st.rest();
           if (st.tried) return rpcPage();
           st.tried = true;
-          var e0 = stats.explorerCalls, r0 = stats.rpcLogCalls;
-          return explorerFirst(cfg.vault.address, st.deploy).then(function (r) {
-            if (!r) return rpcPage();
-            var blocks = {}; r.logs.forEach(function (l) { if (blockTimes[l.blockNumber] == null) blocks[l.blockNumber] = 1; });
+          var e0 = stats.explorerCalls, r0 = stats.rpcLogCalls, shown = {};
+          function decode(logs) {
+            var blocks = {}; logs.forEach(function (l) { if (blockTimes[l.blockNumber] == null) blocks[l.blockNumber] = 1; });
             return Promise.all(Object.keys(blocks).map(function (n) { return blockTime(Number(n)); })).then(function () {
-              var evs = r.logs.map(decodeLog).filter(Boolean).sort(function (a, b) { return b.blockNumber - a.blockNumber || b.logIndex - a.logIndex; });
-              st.done = true; st.tip = r.tip;
-              return { events: evs, done: true, from: st.deploy, to: r.tip, tip: r.tip, deploy: st.deploy, via: 'explorer', explorerCalls: stats.explorerCalls - e0, rpcCalls: stats.rpcLogCalls - r0 };
+              return logs.map(decodeLog).filter(Boolean).sort(function (a, b) { return b.blockNumber - a.blockNumber || b.logIndex - a.logIndex; });
             });
+          }
+          /* Two steps: hand back the explorer's history at once, then the next call fills the newer blocks over RPC. */
+          return new Promise(function (resolve, reject) {
+            var full, handed = false;
+            full = explorerFirst(cfg.vault.address, st.deploy, function (logs, top) {
+              handed = true;
+              logs.forEach(function (l) { shown[l.transactionHash + ':' + l.index] = 1; });
+              st.rest = function () {
+                return full.then(function (r) {
+                  /* the fill failed: read newest first over RPC instead; the page drops events it already has */
+                  if (!r) { st.rest = null; return rpcPage(); }
+                  return decode(r.logs.filter(function (l) { return !shown[l.transactionHash + ':' + l.index]; })).then(function (evs) {
+                    st.rest = null; st.done = true; st.tip = r.tip;
+                    return { events: evs, done: true, from: st.deploy, to: r.tip, tip: r.tip, deploy: st.deploy, via: 'explorer', explorerCalls: stats.explorerCalls - e0, rpcCalls: stats.rpcLogCalls - r0 };
+                  });
+                });
+              };
+              decode(logs).then(function (evs) { resolve({ events: evs, done: false, partial: true, from: st.deploy, to: top, tip: top, deploy: st.deploy, via: 'explorer' }); }, reject);
+            });
+            full.then(function (r) { if (!handed) { if (r) reject(new Error('no history')); else rpcPage().then(resolve, reject); } }, reject);
           });
         }
       };

@@ -31,16 +31,20 @@
     var n = S.events.filter(function (e) { return /^Payment(Executed|Queued|Blocked)$/.test(e.name); }).length;
     return ATTACKS.every(function (a) { return latestBlocked(a.reason); }) && n >= 10;
   }
-  var scanner = null;
+  var scanner = null, inflight = null;
   function more() {
-    if (S.done || S.busy) return Promise.resolve();
+    if (inflight) return inflight;
+    if (S.done) return Promise.resolve();
     S.busy = true; paint();
-    return scanner.next().then(function (r) {
-      S.events = S.events.concat(r.events); S.done = r.done; if (r.via === 'explorer') { S.via = 'explorer'; S.xc = r.explorerCalls; S.rc = r.rpcCalls; } S.tip = r.tip != null ? r.tip : S.tip; S.deploy = r.deploy != null ? r.deploy : S.deploy; if (r.from != null) S.from = r.from; S.pages++;
-      S.busy = false; paint();
-    }, function (e) { S.busy = false; S.err = 'The chain RPC did not answer: ' + ((e && (e.shortMessage || e.message)) || String(e)); paint(); });
+    inflight = scanner.next().then(function (r) {
+      var have = {}; S.events.forEach(function (e) { have[e.txHash + ':' + e.logIndex] = 1; });
+      S.events = S.events.concat(r.events.filter(function (e) { return !have[e.txHash + ':' + e.logIndex]; })).sort(function (a, b) { return b.blockNumber - a.blockNumber || b.logIndex - a.logIndex; });
+      S.partial = !!r.partial; S.done = r.done; if (r.via === 'explorer') { S.via = 'explorer'; S.xc = r.explorerCalls; S.rc = r.rpcCalls; } S.tip = r.tip != null ? r.tip : S.tip; S.deploy = r.deploy != null ? r.deploy : S.deploy; if (r.from != null) S.from = r.from; S.pages++;
+      S.busy = false; inflight = null; paint();
+    }, function (e) { S.busy = false; inflight = null; S.err = 'The chain RPC did not answer: ' + ((e && (e.shortMessage || e.message)) || String(e)); paint(); });
+    return inflight;
   }
-  function untilEnough() { if (S.err || S.done || enough()) return Promise.resolve(); return more().then(untilEnough); }
+  function untilEnough() { if (S.err || S.done || (enough() && !S.partial)) return Promise.resolve(); return more().then(untilEnough); }
 
   /* ------------------------------------------------------------ rendering */
   function attackCard(a) {
@@ -105,7 +109,7 @@
   function paint() {
     if (!box.querySelector('#att')) return;
     var p = box.querySelector('#s-prog');
-    p.innerHTML = S.err ? '<p class="err" role="alert">' + UI.esc(S.err) + '</p>' : S.busy ? '<p class="muted">Reading blocks' + (S.from != null ? ' ' + UI.esc(S.from) + ' and up' : '') + '...</p>'
+    p.innerHTML = S.err ? '<p class="err" role="alert">' + UI.esc(S.err) + '</p>' : S.partial ? '<p class="muted">Showing the history from the explorer up to block ' + UI.esc(S.tip) + '. Still checking newer blocks over RPC, which can take a few minutes.</p>' : S.busy ? '<p class="muted">Reading blocks' + (S.from != null ? ' ' + UI.esc(S.from) + ' and up' : '') + '...</p>'
       : S.via === 'explorer' && S.done ? '<p class="muted" id="via">Read the whole history from the explorer in ' + S.xc + (S.xc === 1 ? ' call' : ' calls') + ', then filled the newest blocks over RPC in ' + S.rc + (S.rc === 1 ? ' call' : ' calls') + '. Blocks ' + UI.esc(S.deploy) + ' to ' + UI.esc(S.tip) + '.</p>'
       : '<p class="muted">Read ' + S.pages + (S.pages === 1 ? ' page' : ' pages') + ' of at most 1,000 blocks, newest first' + (S.tip != null ? ', down to block ' + UI.esc(S.from) + ' of ' + UI.esc(S.tip) : '') + (S.done ? '. That is the whole history from the deploy block.' : '.') + '</p>' + (!S.done ? '<button class="btn" type="button" id="older">Read further back</button>' : '');
     box.querySelector('#s-saved').innerHTML = recordedSection();

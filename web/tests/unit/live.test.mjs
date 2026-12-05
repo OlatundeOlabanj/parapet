@@ -198,10 +198,13 @@ const names = evs => evs.map(e => e.name + ':' + e.txHash + ':' + e.logIndex).so
 test('explorer first: the whole history of 1,250+ events in a few calls, the newest blocks filled over RPC despite explorer lag', async () => {
   const c = await bigChain(), x = await c.explorer({ lag: 3 });
   try {
-    const live = liveWith(c, x), sc = live.recentScanner(), r = await sc.next();
+    const live = liveWith(c, x), sc = live.recentScanner(), first = await sc.next();
+    assert.ok(first.partial && !first.done && first.events.length > 1200, 'the explorer history comes back first, before the RPC fill');
+    const r = await sc.next();
+    r.events = first.events.concat(r.events).sort((a, b) => b.blockNumber - a.blockNumber || b.logIndex - a.logIndex);
     const want = (await c.M.getEvents(c.A.owner)).filter(e => e.name !== 'PayeeRegistered');
     assert.ok(want.length > 1250);
-    assert.equal(r.via, 'explorer'); assert.ok(r.done, 'one call returned the whole history');
+    assert.equal(r.via, 'explorer'); assert.ok(r.done, 'the second step completes the history');
     assert.deepEqual(names(r.events), names(want), 'every event, including the ones the explorer had not indexed yet');
     assert.ok(r.explorerCalls >= 2 && r.explorerCalls <= 3, 'explorer calls: ' + r.explorerCalls);
     assert.ok(r.rpcCalls >= 1 && r.rpcCalls <= 2, 'rpc calls: ' + r.rpcCalls);

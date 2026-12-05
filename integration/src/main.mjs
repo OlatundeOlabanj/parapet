@@ -7,6 +7,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyNetworkFix } from 'parapet-sdk';
 import { CASES } from './cases.mjs';
+import { useFreshConnections } from './fresh-connections.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 applyNetworkFix(); // INTERFACES 1.11: Node's fetch to the testnet RPC can time out without it
@@ -30,6 +31,7 @@ let live;
 if (args.live) {
   live = await import('./live.mjs');
   live.installRedaction();
+  useFreshConnections((await import('ethers')).FetchRequest); // a dropped idle connection must not stall a request for 5 minutes
   try {
     world = await live.buildLiveWorld({ args });
   } catch (e) {

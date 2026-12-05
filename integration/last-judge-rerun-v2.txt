@@ -1,0 +1,16 @@
+judge-rerun: read only. RPC https://rpc-test.qday.info, report /home/olabanjoolatundejonah/parapet/integration/last-live-run-v2.md
+chain id 44005 OK   vault 0xa7e10A06D1a333BA7437712833595Fb4aeBfC288   run 2026112823138vi
+MATCH    setup    2 tx  (no vault events)  [receipt and status only]
+MATCH    C01      4 tx  AgentSet, PayeeAllowed, PaymentExecuted
+MATCH    C02      6 tx  AgentSet, PayeeAllowed, PaymentExecuted, PaymentBlocked(ExceedsDailyBudget), PaymentBlocked(ExceedsPerPaymentCap)
+MATCH    C03      5 tx  AgentSet, PaymentBlocked(PayeeNotAllowed), PayeeAllowed, PaymentBlocked(PayeeNameMismatch)
+MATCH    C04      4 tx  AgentSet, PaymentBlocked(PayeeNotRegistered), PaymentBlocked(PayeeNotRegistered)
+MATCH    C05      4 tx  AgentSet, PayeeAllowed, PaymentBlocked(AgentExpired)
+MATCH    C06      6 tx  AgentSet, PayeeAllowed, PaymentExecuted, AgentRevoked, PaymentBlocked(AgentRevoked)
+MATCH    C07      4 tx  AgentSet, PaymentExecuted, PaymentBlocked(DuplicateKey)
+MATCH    C08      4 tx  AgentSet, PaymentQueued, PaymentApproved, PaymentExecuted
+MATCH    C09      4 tx  AgentSet, PaymentExecuted, PaymentExecuted
+MATCH    C10      6 tx  AgentSet, PaymentExecuted, AgentSet, PaymentExecuted
+MATCH    C11      1 tx  AgentSet  [receipt and status only]
+MATCH    cleanup 10 tx  PayeeAllowed, PayeeAllowed, PayeeAllowed, PayeeAllowed, PayeeAllowed  [receipt and status only]
+RESULT: MATCH  13 of 13 rows, 60 transactions read. Nothing was sent. No key was used.

@@ -15,7 +15,7 @@ export function fakeExplorer(provider, o = {}) {
     rows = rows.sort((a, b) => a.blockNumber - b.blockNumber || a.index - b.index).slice(0, e.cap);
     const hex = (n) => `0x${n.toString(16)}`;
     const body = rows.length
-      ? { status: '1', message: 'OK', result: rows.map((l) => ({ address: l.address, topics: l.topics, data: l.data, blockNumber: hex(l.blockNumber), logIndex: hex(l.index), transactionHash: l.transactionHash, timeStamp: hex(1_700_000_000 + l.blockNumber) })) }
+      ? { status: '1', message: 'OK', result: rows.map((l) => ({ address: l.address, topics: [...l.topics, null, null, null, null].slice(0, 4), data: l.data, blockNumber: hex(l.blockNumber), logIndex: hex(l.index), transactionHash: l.transactionHash, timeStamp: hex(1_700_000_000 + l.blockNumber) })) }
       : { status: '0', message: 'No logs found', result: [] };
     return { ok: true, status: 200, json: async () => body };
   };

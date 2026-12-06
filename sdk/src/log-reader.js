@@ -186,9 +186,11 @@ export class LogReader {
     }
     result = result.map((it) => {
       const bn = toNum(it.blockNumber);
-      const tp = Array.isArray(it.topics) ? it.topics : [it.topic0, it.topic1, it.topic2, it.topic3].filter((x) => x !== undefined && x !== null && x !== '');
+      const tp = (Array.isArray(it.topics) ? [...it.topics] : [it.topic0, it.topic1, it.topic2, it.topic3]);
+      // The Aevum explorer always sends four topic slots and fills the unused ones with null. Drop only those at the end.
+      while (tp.length && (tp[tp.length - 1] === null || tp[tp.length - 1] === undefined || tp[tp.length - 1] === '')) tp.pop();
       const li = it.logIndex === '' || it.logIndex === undefined ? 0 : toNum(it.logIndex);
-      if (!HEX64.test(String(it.transactionHash)) || !Number.isFinite(bn) || !Number.isFinite(li) || !Array.isArray(tp) || tp.length === 0 || tp.some((x) => !HEX64.test(String(x))) || typeof it.data !== 'string' || !/^0x[0-9a-fA-F]*$/.test(it.data) || !/^0x[0-9a-fA-F]{40}$/.test(String(it.address))) {
+      if (!HEX64.test(String(it.transactionHash)) || !Number.isFinite(bn) || !Number.isFinite(li) || tp.length === 0 || tp.some((x) => !HEX64.test(String(x))) || typeof it.data !== 'string' || !/^0x[0-9a-fA-F]*$/.test(it.data) || !/^0x[0-9a-fA-F]{40}$/.test(String(it.address))) {
         throw new Error('the explorer returned a log in a shape this reader does not understand');
       }
       return { address: it.address, topics: tp, data: it.data, blockNumber: bn, index: li, logIndex: li, transactionHash: it.transactionHash, timestamp: it.timeStamp ? toNum(it.timeStamp) : undefined };

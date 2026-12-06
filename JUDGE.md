@@ -6,7 +6,7 @@
 
 Test network and test tokens only. Nothing here has had an external audit.
 
-[Demo video](https://youtu.be/C9f19IVLNcE): the app on demo data, then real chain records and the keyless re-read. [Earlier app walkthrough](https://youtu.be/GP7C5YiJBz0) (demo data).
+[Demo video](https://youtu.be/C9f19IVLNcE): the app on demo data, then real chain records and the keyless re-read. [Live run video](https://youtu.be/K2ZANqIm7fA): three cases run on chain 44005 with real transactions, all pass (the C08 approval is signed by the test script; password entry cut, waits sped up and marked). [Earlier app walkthrough](https://youtu.be/GP7C5YiJBz0) (demo data).
 
 ## Check it yourself, in this order
 

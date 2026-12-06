@@ -223,7 +223,7 @@ export async function buildLiveWorld({ args, env = process.env }) {
 
   const world = await assembleWorld({
     provider, owner, payee, attacker, dep: { token: cfg.token, registry: cfg.registry, vault: cfg.vault }, A, merchantName, unit, live: true,
-    fromBlock: deployBlock, registryFromBlock: registryBlock, explorer: cfg.explorer, hooks, chainId, merchantTtl: 900,
+    fromBlock: deployBlock, eventsFrom: head, registryFromBlock: registryBlock, explorer: cfg.explorer, hooks, chainId, merchantTtl: 900,
   });
   hooks.noteTx = (h, i) => world.noteTx(h, i);
   Object.assign(world, {

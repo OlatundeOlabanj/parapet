@@ -14,6 +14,7 @@ import { EngineApi } from '../../engine/src/http.js';
 import { Chaos } from '../../engine/src/chaos.js';
 import { Store } from '../../engine/src/store.js';
 import { nameHash } from '../../engine/src/names.js';
+import { LogReader, rpcChunks } from '../../sdk/src/log-reader.js';
 import { Merchant } from '../../merchant/src/merchant.js';
 
 export const MERCHANT_NAME = 'Acme Data Ltd'; // local mode. Live mode makes a unique name per run.
@@ -42,7 +43,7 @@ export class LegacyWallet extends Wallet {
  * Everything both modes share. `provider` reads the chain, `owner` and `payee` are LegacyWallets,
  * `dep` holds the three contract addresses, `unit` is the base amount every case is built from.
  */
-export async function assembleWorld({ provider, owner, payee, attacker, dep, A, merchantName, unit, live, fromBlock, registryFromBlock = fromBlock, explorer = null, anvil = null, hooks, chainId, merchantTtl = 600 }) {
+export async function assembleWorld({ eventsFrom, provider, owner, payee, attacker, dep, A, merchantName, unit, live, fromBlock, registryFromBlock = fromBlock, explorer = null, anvil = null, hooks, chainId, merchantTtl = 600 }) {
   const token = new Contract(dep.token, A.token, owner);
   const vaultOwner = new Contract(dep.vault, A.vault, owner);
   const vaultRead = new Contract(dep.vault, A.vault, provider);
@@ -61,7 +62,7 @@ export async function assembleWorld({ provider, owner, payee, attacker, dep, A, 
   const merchantUrl = `http://127.0.0.1:${mserver.address().port}`;
 
   const world = {
-    live, chainId, anvil, provider, owner, payee, attacker, token, vaultOwner, vaultRead, A, dep, merchant, merchantUrl, merchantName,
+    live, eventsFrom: eventsFrom ?? fromBlock, chainId, anvil, provider, owner, payee, attacker, token, vaultOwner, vaultRead, A, dep, merchant, merchantUrl, merchantName,
     ONE, unit, fromBlock, registryFromBlock, explorer, hooks,
     defaultDaily: live ? 400n * unit : 100n * unit, // per agent per UTC day
     actors: [],
@@ -109,13 +110,12 @@ export async function assembleWorld({ provider, owner, payee, attacker, dep, A, 
     async vaultBalance() {
       return BigInt(await vaultRead.balanceOf(owner.address));
     },
-    /** Events read in pages of at most 1,000 blocks, because QDay limits eth_getLogs to that. */
+    /** Events of this run, read in pages of at most 1,000 blocks, because QDay limits eth_getLogs to that. A case only asks about
+     *  what it just did, so a live run starts at the block it began in, not at the deploy block (hundreds of pages by December). */
     async events(name, ...filterArgs) {
       const f = vaultRead.filters[name](...filterArgs);
       const head = await provider.getBlockNumber();
-      const out = [];
-      for (let from = fromBlock; from <= head; from += 1000) out.push(...(await vaultRead.queryFilter(f, from, Math.min(from + 999, head))));
-      return out;
+      return rpcChunks({ getLogs: (q) => vaultRead.queryFilter(f, q.fromBlock, q.toBlock) }, {}, world.eventsFrom, head);
     },
     async fundNative(addr, wei) {
       if (!live) return provider.send('anvil_setBalance', [addr, '0x' + (1000n * 10n ** 18n).toString(16)]);
@@ -204,8 +204,10 @@ export async function buildEngine(world, wallet, { storeFile = null, engineOptio
   const chaos = new Chaos();
   const options = { ...(world.engineOptions ?? ENGINE_OPTIONS), ...engineOptions };
   const engine = new TxEngine({ rpc, wallet, vault, chainId: world.chainId, store: st, options, chaos });
-  const registry = new RegistryClient({ address: world.dep.registry, rpc, fromBlock: world.registryFromBlock });
-  const vaultEvents = new VaultEvents({ vault, rpc, fromBlock: world.fromBlock });
+  // Live: the engine's own histories are read explorer first, as engine/src/app.js does. RPC only would take minutes.
+  const logReader = world.live ? new LogReader({ rpc, explorerUrl: world.explorer, retry: { attempts: 3 } }) : null;
+  const registry = new RegistryClient({ address: world.dep.registry, rpc, fromBlock: world.registryFromBlock, logReader });
+  const vaultEvents = new VaultEvents({ vault, rpc, fromBlock: world.fromBlock, logReader });
   const config = {
     chainId: world.chainId,
     explorer: world.explorer ?? 'http://localhost (local test chain)',

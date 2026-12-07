@@ -2,6 +2,8 @@
 
 One owner session in the hosted app (`index.html?mode=live`) with a real browser wallet (Rabby), by the owner, on the current vault `0xa7e10A06D1a333BA7437712833595Fb4aeBfC288`. Test network and test tokens only.
 
+**Video of the run (2 min 29 s, captioned, wallet password screen cut):** `docs/video/parapet-live-wallet-test.mp4`. Sped-up parts are marked on screen.
+
 | Step in the app | Transaction on chain 44005 | Result |
 |---|---|---|
 | Deposit 5 tUSD8, first the token approval | `0xcc64a40575c51abdaabc4567441bed557ceecc07d201faefe782673161d9c033` (`approve`, 21:11:18 UTC) | ok |

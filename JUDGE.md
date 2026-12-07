@@ -52,6 +52,8 @@ OpenZeppelin Contracts v5.1.0 and forge-std (pinned in `contracts/install-deps.s
 ## Where things are
 `contracts/` vault, registry, tests · `engine/` payment engine and HTTP API · `sdk/` JavaScript SDK · `agent/` and `merchant/` demo parties · `web/` owner app, proof page, tour · `integration/` live run and judge re-run · `docs/` interfaces, security, deployments, demo script · `docs/COMPARISON.md` how it differs from similar entries.
 
+The owner app with a real wallet: `docs/LIVE_OWNER_RUN.md` (7 Dec 2026, three transactions with explorer hashes: approve, deposit, setAgent).
+
 ## Known security limits (found in two outside reviews, none fixed in the contracts this close to the deadline)
 
 | Limit | What it means | Mitigation today |

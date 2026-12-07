@@ -365,7 +365,7 @@ One singleton for many owners. The constructor takes `(token, registry)`, both i
 | `_allowed[owner][agent][payee]` | The agent's allowlist, set by the owner |
 | `_receipts[receiptId]` | `{owner, agent, payee, amount, status, createdAt, executedAt, payeeNameHash, invoiceId, reasonHash}` |
 
-**Rules.** `dailyBudget` (most per UTC day), `perPaymentCap` (hard limit per payment), `approvalThreshold` (amounts **strictly above** it wait for the owner; 0 means every payment waits, `type(uint128).max` means none), `expiry` (unix seconds; the agent is blocked when `block.timestamp > expiry`). A rule set is valid only if `expiry > now`, `perPaymentCap > 0`, `perPaymentCap <= dailyBudget` and `approvalThreshold <= perPaymentCap`; otherwise `InvalidRules`.
+**Rules.** `dailyBudget` (most per UTC day), `perPaymentCap` (hard limit per payment), `approvalThreshold` (amounts **strictly above** it wait for the owner; 0 means every payment waits, `type(uint128).max` means none, which also needs `perPaymentCap` set that high, because `approvalThreshold <= perPaymentCap`), `expiry` (unix seconds; the agent is blocked when `block.timestamp > expiry`). A rule set is valid only if `expiry > now`, `perPaymentCap > 0`, `perPaymentCap <= dailyBudget` and `approvalThreshold <= perPaymentCap`; otherwise `InvalidRules`.
 
 **Functions.**
 

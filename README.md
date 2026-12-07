@@ -930,7 +930,7 @@ Last updated 5 December 2026. Earlier note, 23 November 2026 (architecture pack,
 
 ## Team
 
-Owner and submitter: Olatunde Jonah Olabanjo (TJS Code), Abuja, Nigeria. The code was written inside the build window in three parallel builder sessions with an AI assistant (Claude): contracts, engine and agent, and the owner app and docs, coordinated by a fourth session that owns the specification and reviews every change. Each builder logged its own work and test output in `acc1-LOG.md`, `acc2-LOG.md` and `acc3-LOG.md`. Every pull request lists what was run and what was not tested.
+Owner and submitter: Olabanjo Olatunde Jonah (TJS Code), Abuja, Nigeria. The code was written inside the build window in three parallel builder sessions with an AI assistant (Claude): contracts, engine and agent, and the owner app and docs, coordinated by a fourth session that owns the specification and reviews every change. Each builder logged its own work and test output in `acc1-LOG.md`, `acc2-LOG.md` and `acc3-LOG.md`. Every pull request lists what was run and what was not tested.
 
 ## Documents
 

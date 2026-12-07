@@ -2,7 +2,7 @@
 
 **Parapet checks who you are paying before money moves, then caps how much.** Confirmation of Payee for stablecoin payments on the QDay Aevum testnet (chain 44005). An agent or a person can only pay a name that is registered to the exact address, to an address the owner allowed, within a daily budget, a per payment cap and an approval limit. The rules live in a vault contract, not in the agent.
 
-**Who it is for:** teams that let software spend money, such as a finance team paying invoices or a team running AI agents that buy services. They set the rules, the contract enforces them, and every refusal is recorded on chain with its reason (B2B control layer, not a bank or a new payment rail). No customers or pilots yet.
+**Who it is for:** teams that let software spend money, such as a finance team paying invoices or a team running AI agents that buy services. They set the rules, the contract enforces them, and a refused payment inside `pay()` is recorded on chain with its reason; some refusals (unknown agent, failed hash lock code, approval-time blocks) revert instead and leave no reason (B2B control layer, not a bank or a new payment rail). No customers or pilots yet.
 
 Test network and test tokens only. Nothing here has had an external audit.
 
@@ -18,15 +18,15 @@ Test network and test tokens only. Nothing here has had an external audit.
 | 2c | Read `integration/last-corpus-run-v2.md` (run `94k4o`, 2 Dec 2026) and open any of its transactions on the explorer | 187 hostile attempts in 15 categories, 10 or more each, all mined and all classified as expected; no tUSD8 lost; gas about 0.0124 tQDAY. `bash integration/corpus-rerun.sh` re-reads all 245 transactions from the chain with no key and ends `RESULT: MATCH`. The attacks were written and run by us on a test network, not by an outside party. | 3 min |
 | 3 | `bash contracts/script/verify-bytecode.sh` | The deployed vault and registry bytecode match a clean build of this repository. The vault (`0xa7e10A06D1a333BA7437712833595Fb4aeBfC288`) and `PayeeKeys` are also source verified on the explorer. | 2 min |
 | 4 | Open the **owner app** (`web/index.html`) and the guided tour (`web/tour.html`) | Plain words, no jargon: why a payment was blocked, what the owner can do. The Rules, Queue and Shield screens. Mock data is labelled "Demo data". | 3 min |
-| 5 | Run the tests: `cd contracts && forge test`, `cd engine && npm ci && npm test`, `cd sdk && npm ci && npm test`, `cd web/tests && npm ci && npm test` | Counts are in `README.md`. The contract suite includes fuzz and invariant tests. | 3 min |
+| 5 | Run the tests: `bash contracts/install-deps.sh` (pins OpenZeppelin and forge-std; Foundry 1.9 or newer), then `cd contracts && forge test`, `cd engine && npm ci && npm test` (Node 22 or newer), `cd sdk && npm ci && npm test`, `cd web/tests && npm ci && npm test` | Counts are in `README.md`. The contract suite includes fuzz and invariant tests. | 3 min |
 
 ## What is different about it
 
 - **It blocks on chain.** The vault asks the registry at the moment of payment. A name that is close but not equal ("Acme Data Limited", a Cyrillic "А" for "A") is not the registered name, so it does not pay, and the app says why in plain words.
 - **Payee Shield** flags lookalike addresses (same first and last digits), zero-value "poison" transfers and unknown addresses before an owner allows them.
-- **Hash lock** (deployed on the current vault, tested live): while it is on, every withdrawal, adding or loosening an agent, allowing a payee and any approval at or above the threshold need a one-time code from a hash chain, so someone holding only the owner's wallet key cannot do them. The last code is reserved for renewing, and the lock never switches itself off. It had two independent AI reviews (no high or medium finding left); it has not had a human audit.
+- **Hash lock** (deployed on the current vault, tested live): while it is on, every withdrawal, adding or loosening an agent, allowing a payee and any approval at or above the threshold need a one-time code from a hash chain, so someone holding only the owner's wallet key cannot do them, until a code is revealed on the network (limit 5 below). The last code is reserved for renewing, and the lock never switches itself off. It had two independent AI reviews (no high or medium finding left); it has not had a human audit.
 - **Post-quantum payee identity** (`PayeeKeys` deployed on the testnet with a 120 second change delay for demos, 48 hours is the production default; signatures are checked off chain by our engine): a payee can sign "this name pays to this address" with ML-DSA-65 and commit the key hash on chain. Our engine checks the signature off chain. See `docs/PQ_PAYEE_IDENTITY.md`.
-- **Exactly once.** Idempotency keys, one nonce manager and restart recovery in the engine, tested with injected failures.
+- **Exactly once per idempotency key** (the same key never pays twice; a caller who sends a new key for the same invoice can pay it again, so the caller must reuse the key). Idempotency keys, one nonce manager and restart recovery in the engine, tested with injected failures.
 - **Gasless approval path** (`payBySig`) and a 24 hour approval window with the allowlist and the registry re-checked at approval time.
 
 ## Honest limits (all of them are in the README too)
@@ -51,3 +51,14 @@ OpenZeppelin Contracts v5.1.0 and forge-std (pinned in `contracts/install-deps.s
 
 ## Where things are
 `contracts/` vault, registry, tests · `engine/` payment engine and HTTP API · `sdk/` JavaScript SDK · `agent/` and `merchant/` demo parties · `web/` owner app, proof page, tour · `integration/` live run and judge re-run · `docs/` interfaces, security, deployments, demo script · `docs/COMPARISON.md` how it differs from similar entries.
+
+## Known security limits (found in two outside reviews, none fixed in the contracts this close to the deadline)
+
+| Limit | What it means | Mitigation today |
+|---|---|---|
+| Hash-lock code is a bearer token | Someone holding the owner key who can see the network can copy a code from a pending transaction and use it first | Use it only against key theft, not against an attacker watching the mempool; send codes through a private relay |
+| Demo `PayeeKeys` change delay is 120 s | A payee wallet thief could change the payee key in two minutes on the testnet; the production default is 48 hours | Demo value only, stated above |
+| Registry is first come, first served | Anyone can register a name first; the real payee then cannot | The owner allowlist is the real control |
+| Blocked signed payments can be replayed until the deadline | A signed payment refused for budget could run later inside its deadline | Keep deadlines short (the engine default is 120 s) |
+| Approval threshold is per payment | Several payments at the threshold can run without approval, up to the daily budget | Set the daily budget as the real ceiling |
+| Lost hash-lock codes | The owner cannot withdraw or change rules; there is no recovery | Store codes safely; stated in the README |

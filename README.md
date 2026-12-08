@@ -6,6 +6,8 @@ Parapet is a vault contract, a payee registry and the software around them (an e
 
 **Links:** [demo video](https://youtu.be/C9f19IVLNcE) · [live run video](https://youtu.be/K2ZANqIm7fA) · [app walkthrough](https://youtu.be/GP7C5YiJBz0) · [live demo](https://parapet-payee-check.netlify.app) · [write-up](https://dev.to/tunde_jonaholabanjo_f863/i-built-confirmation-of-payee-for-ai-agents-that-pay-invoices-and-tried-to-break-it-187-times-3ff7) · [BUIDL](https://dorahacks.io/buidl/51848)
 
+**One fix lives on a branch, not on `main`:** [`feat/commit-reveal`](https://github.com/OlatundeOlabanj/parapet/tree/feat/commit-reveal) (one commit, [read the explanation](https://github.com/OlatundeOlabanj/parapet/blob/feat/commit-reveal/docs/COMMIT_REVEAL.md), same text on `main` at [`docs/COMMIT_REVEAL.md`](docs/COMMIT_REVEAL.md)). It closes the hash lock code front-running limit with a commit then reveal step and 7 new tests (324 contract tests pass). It is **not on `main` on purpose**: `main` must match the vault that is deployed on chain 44005, and the 187 attack corpus, the live run and the proof page all belong to that vault. Merging it would make the source differ from the deployed bytecode, and a redeploy would restart that evidence. The engine, SDK and owner app also need the extra commit step before a redeploy. Compare the two: [`main...feat/commit-reveal`](https://github.com/OlatundeOlabanj/parapet/compare/main...feat/commit-reveal).
+
 **Judges: start with [`JUDGE.md`](JUDGE.md)** (five minutes, five checks). How this differs from similar entries: [`docs/COMPARISON.md`](docs/COMPARISON.md).
 
 Test network and test tokens only. Built for the QDay Aevum Builder Challenge. Made by TJS Code.

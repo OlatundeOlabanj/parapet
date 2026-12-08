@@ -645,7 +645,7 @@ Every receipt in the engine, the proof feed and the web will carry the order or 
 
 ## Run the tests
 
-Each command below was run from a clean copy. The numbers are what it printed; the web counts are the committed results and the contract, engine and SDK counts were re-run on 23 November 2026.
+Each command below was run from a clean copy. The numbers are what it printed; the web counts are the committed results and the contract, engine and SDK counts were re-run on 23 November 2026. The contract count was checked again on 8 December 2026: **320 passed on Foundry 1.7.1 and 318 on Foundry 1.9.0** (the count differs by Foundry version).
 
 ```bash
 # the owner app: unit tests (88 tests), the document checks, and the browser suites in a real Chromium (597 checks)
@@ -661,7 +661,7 @@ cd ../../engine && npm ci && npm test      # expect: ℹ pass 325, ℹ fail 0
 cd ../sdk && npm ci && npm test            # expect: ℹ pass 119, ℹ fail 0
 
 # contracts (counted with Foundry 1.7.1; 1.9.x counts the 3 invariants as one, see contracts/TEST_INDEX.md)
-cd .. && bash contracts/install-deps.sh && forge test     # expect: 320 tests passed, 0 failed
+cd .. && bash contracts/install-deps.sh && forge test     # expect: 320 tests passed on Foundry 1.7.1, 318 on Foundry 1.9.0, 0 failed
 
 # the opcode scan, before any deploy
 make -C contracts check-opcodes                            # expect: OK, 0 Cancun opcodes

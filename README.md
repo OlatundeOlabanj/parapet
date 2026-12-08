@@ -6,7 +6,7 @@ Parapet is a vault contract, a payee registry and the software around them (an e
 
 **Links:** [demo video](https://youtu.be/C9f19IVLNcE) · [live run video](https://youtu.be/K2ZANqIm7fA) · [owner app with a real wallet](https://youtu.be/AGpxEWK0Z4M) · [app walkthrough](https://youtu.be/GP7C5YiJBz0) · [live demo](https://parapet-payee-check.netlify.app) · [write-up](https://dev.to/tunde_jonaholabanjo_f863/i-built-confirmation-of-payee-for-ai-agents-that-pay-invoices-and-tried-to-break-it-187-times-3ff7) · [BUIDL](https://dorahacks.io/buidl/51848)
 
-**One fix lives on a branch, not on `main`:** [`feat/commit-reveal`](https://github.com/OlatundeOlabanj/parapet/tree/feat/commit-reveal) (one commit, [read the explanation](https://github.com/OlatundeOlabanj/parapet/blob/feat/commit-reveal/docs/COMMIT_REVEAL.md), same text on `main` at [`docs/COMMIT_REVEAL.md`](docs/COMMIT_REVEAL.md)). It closes the hash lock code front-running limit with a commit then reveal step and 7 new tests (324 contract tests pass). It is **not on `main` on purpose**: `main` must match the vault that is deployed on chain 44005, and the 187 attack corpus, the live run and the proof page all belong to that vault. Merging it would make the source differ from the deployed bytecode, and a redeploy would restart that evidence. The engine, SDK and owner app also need the extra commit step before a redeploy. Compare the two: [`main...feat/commit-reveal`](https://github.com/OlatundeOlabanj/parapet/compare/main...feat/commit-reveal).
+**One fix lives on a branch, not on `main`:** [`feat/commit-reveal`](https://github.com/OlatundeOlabanj/parapet/tree/feat/commit-reveal) (a small branch: the contract change, its tests and two notes, [read the explanation](https://github.com/OlatundeOlabanj/parapet/blob/feat/commit-reveal/docs/COMMIT_REVEAL.md), same text on `main` at [`docs/COMMIT_REVEAL.md`](docs/COMMIT_REVEAL.md)). It closes the hash lock code front-running limit with a commit then reveal step and 7 new tests (324 contract tests pass). It is **not on `main` on purpose**: `main` must match the vault that is deployed on chain 44005, and the 187 attack corpus, the live run and the proof page all belong to that vault. Merging it would make the source differ from the deployed bytecode, and a redeploy would restart that evidence. The engine, SDK and owner app also need the extra commit step before a redeploy. Compare the two: [`main...feat/commit-reveal`](https://github.com/OlatundeOlabanj/parapet/compare/main...feat/commit-reveal).
 
 **Judges: start with [`JUDGE.md`](JUDGE.md)** (five minutes, five checks). How this differs from similar entries: [`docs/COMPARISON.md`](docs/COMPARISON.md).
 
@@ -46,9 +46,9 @@ This document is long on purpose. It is the technical record of the project and 
 | SDK (`sdk/`) | Built, 119 tests pass. Not used against a real chain. | `cd sdk && npm ci && npm test` |
 | Owner app, mock mode | Complete and tested. Every screen. Labelled "Demo data". | `cd web/tests && npm run browser` |
 | Owner app, live mode | Built. Tested against a fake node and wallet, and **run once with a real wallet on chain 44005 on 7 Dec 2026**: connect, network switch, a 5 tUSD8 deposit and an agent setup, all three transactions accepted. The engine was not reachable from the hosted page, so the red team page and the agent run were not shown. | `docs/LIVE_OWNER_RUN.md`, `web/tests/results/t3-10-live.txt` |
-| Wallet connect | Tested with a fake wallet that records every call. No real wallet app tried. | `web/tests/results/t3-4-connect.txt` |
+| Wallet connect | Tested with a fake wallet that records every call. A real wallet (Rabby) was also run once on chain 44005 on 7 Dec 2026 (`docs/LIVE_OWNER_RUN.md`, with a video). | `web/tests/results/t3-4-connect.txt` |
 | Log reader (explorer first, RPC fallback) | Built. Tested against a fake explorer: 1,250+ events in 2 explorer calls, the newest blocks filled over RPC, fallback when the explorer is down, empty, broken or off. The real explorer's response shape and CORS are **assumed, not verified**. | `web/tests/results/t3-17-explorer.txt` |
-| Proof page | Built. Tested against a fake node. It is configured with the deployed addresses. No committed test output shows it reading the real chain. | `web/tests/results/t3-13-proof.txt` |
+| Proof page | Built. Tested against a fake node. It is configured with the deployed addresses and was shown reading the real chain in the live wallet video of 7 Dec 2026 (`docs/video/parapet-live-wallet-test.mp4`). No committed text test output of that run. | `web/tests/results/t3-13-proof.txt` |
 | Notifications (`web/`, screen "Notifications") | Built: web app manifest, a service worker that shows a push and opens the right screen on a tap, a Notifications screen (what you will be told, which channels the engine has on, turn on or off on this device, a test), and a dot on the Queue tab while something needs approval. Tested with stubs that count every permission request and registration, and against a fake engine in the notifier's real API shape (`engine/API.md`). **No real push has been delivered**: nothing here ran on a real push service, a real phone or an iPhone. Permission is asked only after a tap, never on load (a test visits 13 pages and counts zero requests). The hosted demo is Simulated. The icon is the current logo as a placeholder until the T3.19 colour work. | `web/tests/results/t3-21-notifications.txt` |
 | Guided tour | Built: `web/tour.html`, six steps, no wallet, ends with the feedback questions. The feedback link is empty until the owner sets `feedbackUrl` in `web/config.js`. | `web/tests/results/t3-14-tour.txt` |
 | Payee Shield (`web/`, screen "Shield") | Built. The pure logic (flags lookalike, zero_value_poison, unknown, registry_match, verdict safe, caution or block) is tested with fixtures. Live mode asks the engine's Shield (T2.19, merged 25 Nov; the app has **not been run against the real engine** for this, so the answer shape is assumed) and falls back to the in-page check, which says transfer history was **not checked**. The zero value transfer history shown on the mock is demo data. | `web/tests/results/t3-18-shield.txt` |
@@ -147,7 +147,7 @@ The same kinds of calls, with real output, are in `contracts/examples/EndToEnd.s
 
 **Tested.**
 - Frozen interface and parity: the browser ABI is compared with the two `.sol` files, every selector, event topic and indexed field (`web/tests/unit/abi.test.mjs`); the mock is compared with the enums, structs and events in the `.sol` files (`mock.test.mjs`).
-- Totals: **320** contract test functions (320 passed, 0 failed, `forge test`, Foundry 1.7.1, 4 Dec 2026), **325** engine, agent and merchant tests and **119** SDK tests (re-run 4 Dec 2026), **88** web unit tests, the document checks and **597** browser checks (committed output in `web/tests/results/`). Commands are in "Run the tests".
+- Totals: **320** contract test functions (320 passed on Foundry 1.7.1, 4 Dec 2026; 318 on Foundry 1.9.0, 8 Dec 2026, because newer Foundry counts the invariant functions of a suite as one; 0 failed; see `contracts/TEST_INDEX.md`), **325** engine, agent and merchant tests and **119** SDK tests (re-run 4 Dec 2026), **88** web unit tests, the document checks and **597** browser checks (committed output in `web/tests/results/`). Commands are in "Run the tests".
 - Chain facts: log paging against a node that rejects ranges above 1,000 blocks (`unit/live.test.mjs`); a lint test fails if `WebSocket`, `ws://` or `eth_subscribe` appears in `web/` (`unit/lint.test.mjs`); owner transactions are legacy type 0 sent after a dry run (`unit/live.test.mjs`, "owner writes").
 - Shanghai: `foundry.toml` sets `evm_version = "shanghai"`; `node tools/check-opcodes.mjs contracts/out` (after `forge build`) looks for Cancun opcodes. Results so far are in `docs/SECURITY.md`.
 
@@ -645,7 +645,7 @@ Every receipt in the engine, the proof feed and the web will carry the order or 
 
 ## Run the tests
 
-Each command below was run from a clean copy. The numbers are what it printed; the web counts are the committed results and the contract, engine and SDK counts were re-run on 23 November 2026. The contract count was checked again on 8 December 2026: **320 passed on Foundry 1.7.1 and 318 on Foundry 1.9.0** (the count differs by Foundry version).
+Each command below was run from a clean copy. The numbers are what it printed; the web counts are the committed results and the contract, engine and SDK counts were last re-run on 4 December 2026 (first run 23 November). The contract count was checked again on 8 December 2026: **320 passed on Foundry 1.7.1 and 318 on Foundry 1.9.0** (the count differs by Foundry version).
 
 ```bash
 # the owner app: unit tests (88 tests), the document checks, and the browser suites in a real Chromium (597 checks)
@@ -928,7 +928,7 @@ This README is meant to grow with the work, not to be summarised at the end. The
 4. **Honest limits stay.** Nothing is deleted from the "Not built or not tested" and "Security model" sections unless the limit is gone; closing one is recorded in the decision log.
 5. **House rules.** No em dashes, no en dashes, no emoji, no gradients; the footer line stays last. A lint test enforces the first three.
 
-Last updated 5 December 2026. Earlier note, 23 November 2026 (architecture pack, contract test count re-run, documentation expansion).
+Last updated 8 December 2026. Earlier note, 23 November 2026 (architecture pack, contract test count re-run, documentation expansion).
 
 ## Team
 

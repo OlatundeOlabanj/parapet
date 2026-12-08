@@ -52,7 +52,7 @@ OpenZeppelin Contracts v5.1.0 and forge-std (pinned in `contracts/install-deps.s
 ## Where things are
 `contracts/` vault, registry, tests · `engine/` payment engine and HTTP API · `sdk/` JavaScript SDK · `agent/` and `merchant/` demo parties · `web/` owner app, proof page, tour · `integration/` live run and judge re-run · `docs/` interfaces, security, deployments, demo script · `docs/COMPARISON.md` how it differs from similar entries.
 
-The owner app with a real wallet: `docs/LIVE_OWNER_RUN.md` (7 Dec 2026, three transactions with explorer hashes: approve, deposit, setAgent).
+The owner app with a real wallet (video: https://youtu.be/AGpxEWK0Z4M): `docs/LIVE_OWNER_RUN.md` (7 Dec 2026, three transactions with explorer hashes: approve, deposit, setAgent).
 
 **The hosted owner app is read only for the agent.** The agent run, the red team page and the name check need the engine, which is not hosted. To see them, run the one minute demo in the README (`python3 -m http.server 8000 --directory web`, mock data, nothing sent to a chain) or start the engine as described in the README section "Start the engine". The real wallet session on the live chain is in `docs/LIVE_OWNER_RUN.md`.
 

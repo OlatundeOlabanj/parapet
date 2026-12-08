@@ -2,7 +2,7 @@
 
 One owner session in the hosted app (`index.html?mode=live`) with a real browser wallet (Rabby), by the owner, on the current vault `0xa7e10A06D1a333BA7437712833595Fb4aeBfC288`. Test network and test tokens only.
 
-**Video of the run (1 min 57 s, captioned, wallet password screen cut; sped-up parts marked on screen):** `docs/video/parapet-live-wallet-test.mp4`.
+**Video of the run (1 min 57 s, captioned, wallet password screen cut, sped-up parts marked on screen):** [on YouTube](https://youtu.be/AGpxEWK0Z4M), or the same file in this repo at `docs/video/parapet-live-wallet-test.mp4`.
 
 | Step in the app | Transaction on chain 44005 | Result |
 |---|---|---|

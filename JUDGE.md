@@ -58,7 +58,7 @@ The owner app with a real wallet: `docs/LIVE_OWNER_RUN.md` (7 Dec 2026, three tr
 
 | Limit | What it means | Mitigation today |
 |---|---|---|
-| Hash-lock code is a bearer token | Someone holding the owner key who can see the network can copy a code from a pending transaction and use it first | Use it only against key theft, not against an attacker watching the mempool; send codes through a private relay |
+| Hash-lock code is a bearer token | Someone holding the owner key who can see the network can copy a code from a pending transaction and use it first | **Fixed in source, not deployed:** branch `feat/commit-reveal` makes every code use commit then reveal, bound to one exact action (7 new tests replay the attack and show it fails; see `docs/COMMIT_REVEAL.md`). The deployed vault still has the limit: use it only against key theft, not against an attacker watching the mempool |
 | Demo `PayeeKeys` change delay is 120 s | A payee wallet thief could change the payee key in two minutes on the testnet; the production default is 48 hours | Demo value only, stated above |
 | Registry is first come, first served | Anyone can register a name first; the real payee then cannot | The owner allowlist is the real control |
 | Blocked signed payments can be replayed until the deadline | A signed payment refused for budget could run later inside its deadline | Keep deadlines short (the engine default is 120 s) |

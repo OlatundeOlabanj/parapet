@@ -18,7 +18,7 @@ Test network and test tokens only. Nothing here has had an external audit.
 | 2c | Read `integration/last-corpus-run-v2.md` (run `94k4o`, 2 Dec 2026) and open any of its transactions on the explorer | 187 hostile attempts in 15 categories, 10 or more each, all mined and all classified as expected; no tUSD8 lost; gas about 0.0124 tQDAY. `bash integration/corpus-rerun.sh` re-reads all 245 transactions from the chain with no key and ends `RESULT: MATCH`. The attacks were written and run by us on a test network, not by an outside party. | 3 min |
 | 3 | `bash contracts/script/verify-bytecode.sh` | The deployed vault and registry bytecode match a clean build of this repository. The vault (`0xa7e10A06D1a333BA7437712833595Fb4aeBfC288`) and `PayeeKeys` are also source verified on the explorer. | 2 min |
 | 4 | Open the **owner app** (`web/index.html`) and the guided tour (`web/tour.html`) | Plain words, no jargon: why a payment was blocked, what the owner can do. The Rules, Queue and Shield screens. Mock data is labelled "Demo data". | 3 min |
-| 5 | Run the tests: `bash contracts/install-deps.sh` (pins OpenZeppelin and forge-std; Foundry 1.9 or newer), then `cd contracts && forge test`, `cd engine && npm ci && npm test` (Node 22 or newer), `cd sdk && npm ci && npm test`, `cd web/tests && npm ci && npm test` | Counts are in `README.md`. The contract suite includes fuzz and invariant tests. | 3 min |
+| 5 | Run the tests: `bash contracts/install-deps.sh` (pins OpenZeppelin and forge-std; Foundry 1.9 or newer), then `cd contracts && forge test`, `cd engine && npm ci && npm test` (Node 22 or newer), `cd sdk && npm ci && npm test`, `cd web/tests && npm ci && npm test` | Counts are in `README.md`. The contract count depends on the Foundry version: 318 passing on Foundry 1.9.0, 320 on 1.7.1. The contract suite includes fuzz and invariant tests. | 3 min |
 
 ## What is different about it
 
@@ -52,13 +52,15 @@ OpenZeppelin Contracts v5.1.0 and forge-std (pinned in `contracts/install-deps.s
 ## Where things are
 `contracts/` vault, registry, tests · `engine/` payment engine and HTTP API · `sdk/` JavaScript SDK · `agent/` and `merchant/` demo parties · `web/` owner app, proof page, tour · `integration/` live run and judge re-run · `docs/` interfaces, security, deployments, demo script · `docs/COMPARISON.md` how it differs from similar entries.
 
-The owner app with a real wallet: `docs/LIVE_OWNER_RUN.md` (7 Dec 2026, three transactions with explorer hashes: approve, deposit, setAgent).
+The owner app with a real wallet (video: https://youtu.be/AGpxEWK0Z4M): `docs/LIVE_OWNER_RUN.md` (7 Dec 2026, three transactions with explorer hashes: approve, deposit, setAgent).
 
-## Known security limits (found in two outside reviews, none fixed in the contracts this close to the deadline)
+**The hosted owner app is read only for the agent.** The agent run, the red team page and the name check need the engine, which is not hosted. To see them, run the one minute demo in the README (`python3 -m http.server 8000 --directory web`, mock data, nothing sent to a chain) or start the engine as described in the README section "Start the engine". The real wallet session on the live chain is in `docs/LIVE_OWNER_RUN.md`.
+
+## Known security limits (found by the authors and in two AI reviews, which were fresh Claude sessions, not human auditors; none fixed in the deployed contracts this close to the deadline)
 
 | Limit | What it means | Mitigation today |
 |---|---|---|
-| Hash-lock code is a bearer token | Someone holding the owner key who can see the network can copy a code from a pending transaction and use it first | Use it only against key theft, not against an attacker watching the mempool; send codes through a private relay |
+| Hash-lock code is a bearer token | Someone holding the owner key who can see the network can copy a code from a pending transaction and use it first | **Fixed in source, not deployed:** branch [`feat/commit-reveal`](https://github.com/OlatundeOlabanj/parapet/tree/feat/commit-reveal) (kept off `main` so `main` matches the deployed vault) makes every code use commit then reveal, bound to one exact action (7 new tests replay the attack and show it fails; see `docs/COMMIT_REVEAL.md`). The deployed vault still has the limit: use it only against key theft, not against an attacker watching the mempool |
 | Demo `PayeeKeys` change delay is 120 s | A payee wallet thief could change the payee key in two minutes on the testnet; the production default is 48 hours | Demo value only, stated above |
 | Registry is first come, first served | Anyone can register a name first; the real payee then cannot | The owner allowlist is the real control |
 | Blocked signed payments can be replayed until the deadline | A signed payment refused for budget could run later inside its deadline | Keep deadlines short (the engine default is 120 s) |

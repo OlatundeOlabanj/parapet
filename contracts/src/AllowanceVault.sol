@@ -74,6 +74,20 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
 
     uint32 private constant _MAX_LOCK_LENGTH = 1000;
 
+    /// @dev Commit then reveal for hash lock codes. A code is a bearer token once it is in the mempool, so every
+    ///      WithCode call must be preceded by `commitCode(commitment)`, where the commitment binds the code to this
+    ///      vault, this chain, this owner and ONE exact action (function and arguments). The commitment must be at
+    ///      least COMMIT_MIN_AGE blocks old when the code is revealed, and it is spent by the reveal. Someone who copies
+    ///      the code from a pending reveal cannot use it: they have no matching commitment, and a commitment made after
+    ///      seeing the code is too young while the owner's own reveal is mined first.
+    uint256 public constant COMMIT_MIN_AGE = 10;
+    mapping(address owner => mapping(bytes32 commitment => uint256 blockNumber)) private _commits;
+
+    event CodeCommitted(address indexed owner, bytes32 indexed commitment);
+    error AlreadyCommitted();
+    error NoCommit();
+    error CommitTooYoung();
+
     constructor(address token_, address registry_) {
         if (token_ == address(0) || registry_ == address(0)) revert ZeroAddress();
         _token = IERC20(token_);
@@ -105,7 +119,7 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
     /// @inheritdoc IAllowanceVault
     /// @dev The code is checked and consumed first. A revert later rolls the code back.
     function withdrawWithCode(uint256 amount, bytes32 code) external nonReentrant {
-        _useCode(code, bytes32(0));
+        _useCode(code, bytes32(0), actionWithdraw(amount));
         _withdraw(amount);
     }
 
@@ -130,7 +144,7 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
 
     /// @inheritdoc IAllowanceVault
     function setAgentWithCode(address agent, Rules calldata rules, bytes32 code) external {
-        _useCode(code, bytes32(0));
+        _useCode(code, bytes32(0), actionSetAgent(agent, rules));
         _setAgent(agent, rules);
     }
 
@@ -151,7 +165,7 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
 
     /// @inheritdoc IAllowanceVault
     function updateRulesWithCode(address agent, Rules calldata rules, bytes32 code) external {
-        _useCode(code, bytes32(0));
+        _useCode(code, bytes32(0), actionUpdateRules(agent, rules));
         _updateRules(agent, rules);
     }
 
@@ -181,7 +195,7 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
 
     /// @inheritdoc IAllowanceVault
     function setPayeeAllowedWithCode(address agent, address payee, bool allowed, bytes32 code) external {
-        _useCode(code, bytes32(0));
+        _useCode(code, bytes32(0), actionSetPayeeAllowed(agent, payee, allowed));
         _setPayeeAllowed(agent, payee, allowed);
     }
 
@@ -288,7 +302,7 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
         Receipt storage r = _receipts[receiptId];
         if (r.status == PaymentStatus.None || r.owner != msg.sender) revert UnknownReceipt();
         if (r.status != PaymentStatus.Pending) revert NotPending();
-        _useCode(code, receiptId);
+        _useCode(code, receiptId, actionApprove(receiptId));
         _approve(receiptId, r);
     }
 
@@ -301,7 +315,10 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
     ///      (3 to 1000): one is the proof, one is reserved for the next setHashLock, the rest are usable.
     function setHashLock(bytes32 anchor, uint32 length, uint128 threshold, bytes32 code, bytes32 proof) external {
         HashLock storage lock = _locks[msg.sender];
-        if (lock.head != bytes32(0) && _hashStep(msg.sender, code) != lock.head) revert BadHashCode();
+        if (lock.head != bytes32(0)) {
+            if (_hashStep(msg.sender, code) != lock.head) revert BadHashCode();
+            _spendCommit(code, actionSetHashLock(anchor, length, threshold, proof));
+        }
         if (anchor == bytes32(0)) {
             delete _locks[msg.sender];
             emit HashLockSet(msg.sender, bytes32(0), 0, 0);
@@ -324,15 +341,73 @@ contract AllowanceVault is IAllowanceVault, ReentrancyGuard {
 
     /// @dev Checks and consumes one code for an action. Needs a lock and a usable code (the last one is reserved for
     ///      setHashLock). Whatever the caller does afterwards reverts the whole call, code included.
-    function _useCode(bytes32 code, bytes32 receiptId) private {
+    function _useCode(bytes32 code, bytes32 receiptId, bytes32 action) private {
         HashLock storage lock = _locks[msg.sender];
         if (lock.head == bytes32(0)) revert NoActiveHashLock();
         if (lock.remaining == 0) revert LastCodeReserved();
         if (_hashStep(msg.sender, code) != lock.head) revert BadHashCode();
+        _spendCommit(code, action);
         uint32 left = lock.remaining - 1;
         lock.head = code;
         lock.remaining = left;
         emit HashLockUsed(msg.sender, receiptId, left);
+    }
+
+    // ------------------------------------------------------------------ commit and reveal for codes
+
+    /// @notice Step one of using a hash lock code: record a commitment (see `commitmentFor`). It reveals nothing about
+    ///         the code. Reveal the code with the matching WithCode function at least COMMIT_MIN_AGE blocks later.
+    function commitCode(bytes32 commitment) external {
+        if (_commits[msg.sender][commitment] != 0) revert AlreadyCommitted();
+        _commits[msg.sender][commitment] = block.number;
+        emit CodeCommitted(msg.sender, commitment);
+    }
+
+    /// @notice The commitment for one code and one exact action, for one owner on this vault and chain.
+    function commitmentFor(address owner, bytes32 code, bytes32 action) public view returns (bytes32) {
+        return keccak256(abi.encode(address(this), block.chainid, owner, code, action));
+    }
+
+    /// @notice Block at which `owner` made `commitment`, 0 if none.
+    function commitBlock(address owner, bytes32 commitment) external view returns (uint256) {
+        return _commits[owner][commitment];
+    }
+
+    function actionWithdraw(uint256 amount) public pure returns (bytes32) {
+        return keccak256(abi.encode("withdraw", amount));
+    }
+
+    function actionSetAgent(address agent, Rules calldata rules) public pure returns (bytes32) {
+        return keccak256(abi.encode("setAgent", agent, rules));
+    }
+
+    function actionUpdateRules(address agent, Rules calldata rules) public pure returns (bytes32) {
+        return keccak256(abi.encode("updateRules", agent, rules));
+    }
+
+    function actionSetPayeeAllowed(address agent, address payee, bool allowed) public pure returns (bytes32) {
+        return keccak256(abi.encode("setPayeeAllowed", agent, payee, allowed));
+    }
+
+    function actionApprove(bytes32 receiptId) public pure returns (bytes32) {
+        return keccak256(abi.encode("approvePayment", receiptId));
+    }
+
+    function actionSetHashLock(bytes32 anchor, uint32 length, uint128 threshold, bytes32 proof)
+        public
+        pure
+        returns (bytes32)
+    {
+        return keccak256(abi.encode("setHashLock", anchor, length, threshold, proof));
+    }
+
+    /// @dev Checks that this owner committed to exactly this code and action, long enough ago, and spends the commitment.
+    function _spendCommit(bytes32 code, bytes32 action) private {
+        bytes32 c = commitmentFor(msg.sender, code, action);
+        uint256 at = _commits[msg.sender][c];
+        if (at == 0) revert NoCommit();
+        if (block.number < at + COMMIT_MIN_AGE) revert CommitTooYoung();
+        delete _commits[msg.sender][c];
     }
 
     /// @dev The shared body of both approval functions. The caller has already checked ownership and the lock.

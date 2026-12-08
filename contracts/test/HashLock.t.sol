@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
+import {VmSafe} from "forge-std/Vm.sol";
 import {VaultBase} from "./VaultBase.sol";
 import {IAllowanceVault} from "../src/interfaces/IAllowanceVault.sol";
 
@@ -47,6 +48,20 @@ contract HashLockTest is VaultBase {
         IAllowanceVault.PaymentStatus s;
         (id, s,) = vault.pay(_req(amount, _key(n)));
         assertEq(uint8(s), uint8(IAllowanceVault.PaymentStatus.Pending), "queued");
+    }
+
+    /// @dev Commit step for a code and one exact action, then let the commitment age. Called before the owner's reveal.
+    function _cm(bytes32 code, bytes32 action) internal {
+        bytes32 cm = vault.commitmentFor(owner, code, action);
+        uint256 age = vault.COMMIT_MIN_AGE();
+        (VmSafe.CallerMode mode,,) = vm.readCallers();
+        if (mode == VmSafe.CallerMode.RecurrentPrank) {
+            vault.commitCode(cm); // already pranking as the owner
+        } else {
+            vm.prank(owner);
+            vault.commitCode(cm);
+        }
+        vm.roll(block.number + age);
     }
 
     function _head() internal view returns (bytes32 h) {
@@ -155,6 +170,7 @@ contract HashLockTest is VaultBase {
         vm.startPrank(owner);
         vm.expectRevert(IAllowanceVault.BadHashCode.selector);
         vault.setHashLock(other[5], 5, 0, bytes32(0), other[4]);
+        _cm(keccak256("guess"), vault.actionSetHashLock(other[5], 5, 0, other[4]));
         vm.expectRevert(IAllowanceVault.BadHashCode.selector);
         vault.setHashLock(other[5], 5, 0, keccak256("guess"), other[4]);
         vm.stopPrank();
@@ -164,6 +180,7 @@ contract HashLockTest is VaultBase {
     function test_replace_withCode_works_andDoesNotCountAsUse() public {
         bytes32[] memory c = _lock(N, LOCK_AT);
         bytes32[] memory other = _chainFor(keccak256("second secret"), address(vault), owner, 8);
+        _cm(c[N - 2], vault.actionSetHashLock(other[8], 8, 5 * uint128(ONE), other[7]));
         vm.prank(owner);
         vault.setHashLock(other[8], 8, 5 * uint128(ONE), c[N - 2], other[7]);
         (bytes32 h, uint32 r, uint128 t) = vault.hashLockOf(owner);
@@ -177,6 +194,7 @@ contract HashLockTest is VaultBase {
         vm.prank(owner);
         vm.expectRevert(IAllowanceVault.BadHashCode.selector);
         vault.setHashLock(bytes32(0), 0, 0, bytes32(0), bytes32(0));
+        _cm(c[N - 2], vault.actionSetHashLock(bytes32(0), 0, 0, bytes32(0)));
         vm.prank(owner);
         vault.setHashLock(bytes32(0), 0, 0, c[N - 2], bytes32(0));
         (bytes32 h, uint32 r, uint128 t) = vault.hashLockOf(owner);
@@ -200,6 +218,7 @@ contract HashLockTest is VaultBase {
 
     function test_anchorReuse_reverts_AnchorReused() public {
         bytes32[] memory c = _lock(N, LOCK_AT);
+        _cm(c[N - 2], vault.actionSetHashLock(bytes32(0), 0, 0, bytes32(0)));
         vm.prank(owner);
         vault.setHashLock(bytes32(0), 0, 0, c[N - 2], bytes32(0)); // disable
         vm.prank(owner);
@@ -209,6 +228,7 @@ contract HashLockTest is VaultBase {
 
     function test_anchorReuse_replacingWithTheSameChainIsRefused() public {
         bytes32[] memory c = _lock(N, LOCK_AT);
+        _cm(c[N - 2], vault.actionSetHashLock(c[N], N, LOCK_AT, c[N - 1]));
         vm.prank(owner);
         vm.expectRevert(IAllowanceVault.AnchorReused.selector);
         vault.setHashLock(c[N], N, LOCK_AT, c[N - 2], c[N - 1]);
@@ -229,6 +249,7 @@ contract HashLockTest is VaultBase {
     function test_approve_validCode_pays_andAdvances() public {
         bytes32[] memory c = _lock(N, LOCK_AT);
         bytes32 id = _queue(30 * ONE, 1);
+        _cm(c[N - 2], vault.actionApprove(id));
         vm.expectEmit(true, true, false, true, address(vault));
         emit HashLockUsed(owner, id, N - 3);
         vm.prank(owner);
@@ -244,15 +265,21 @@ contract HashLockTest is VaultBase {
         bytes32 id1 = _queue(30 * ONE, 1);
         bytes32 id2 = _queue(30 * ONE, 2);
         vm.startPrank(owner);
+        _cm(keccak256("wrong"), vault.actionApprove(id1));
         vm.expectRevert(IAllowanceVault.BadHashCode.selector);
         vault.approvePaymentWithCode(id1, keccak256("wrong"));
+        _cm(c[N - 3], vault.actionApprove(id1));
         vm.expectRevert(IAllowanceVault.BadHashCode.selector);
         vault.approvePaymentWithCode(id1, c[N - 3]); // skipped ahead
+        _cm(c[N - 2], vault.actionApprove(id1));
         vault.approvePaymentWithCode(id1, c[N - 2]);
+        _cm(c[N - 2], vault.actionApprove(id2));
         vm.expectRevert(IAllowanceVault.BadHashCode.selector);
         vault.approvePaymentWithCode(id2, c[N - 2]); // replay
+        _cm(c[N - 1], vault.actionApprove(id2));
         vm.expectRevert(IAllowanceVault.BadHashCode.selector);
         vault.approvePaymentWithCode(id2, c[N - 1]); // the proof, already public
+        _cm(c[N - 3], vault.actionApprove(id2));
         vault.approvePaymentWithCode(id2, c[N - 3]);
         vm.stopPrank();
     }
@@ -262,11 +289,13 @@ contract HashLockTest is VaultBase {
         bytes32[] memory other = _chainFor(SECRET, address(vault), stranger, N);
         assertTrue(other[N - 2] != c[N - 2]);
         bytes32 id = _queue(30 * ONE, 1);
+        _cm(other[N - 2], vault.actionApprove(id));
         vm.prank(owner);
         vm.expectRevert(IAllowanceVault.BadHashCode.selector);
         vault.approvePaymentWithCode(id, other[N - 2]);
         // a code derived for another chain id does not step to this head
         bytes32 foreign = keccak256(abi.encodePacked("parapet-hashlock-v1", uint256(1), address(vault), owner, c[N - 3]));
+        _cm(foreign, vault.actionApprove(id));
         vm.prank(owner);
         vm.expectRevert(IAllowanceVault.BadHashCode.selector);
         vault.approvePaymentWithCode(id, foreign);
@@ -279,10 +308,12 @@ contract HashLockTest is VaultBase {
         vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
         vault.approvePayment(below);
         // lock threshold above the payment: free
+        _cm(c[N - 2], vault.actionApprove(below));
         vm.prank(owner);
         vault.approvePaymentWithCode(below, c[N - 2]);
         // set a higher lock threshold through the lock, then an approval under it needs no code
         bytes32[] memory d = _chainFor(keccak256("d"), address(vault), owner, 6);
+        _cm(c[N - 3], vault.actionSetHashLock(d[6], 6, 40 * uint128(ONE), d[5]));
         vm.prank(owner);
         vault.setHashLock(d[6], 6, 40 * uint128(ONE), c[N - 3], d[5]);
         bytes32 mid = _queue(30 * ONE, 2);
@@ -311,6 +342,7 @@ contract HashLockTest is VaultBase {
     function test_withCode_onlyTheOwnerOfTheReceipt() public {
         bytes32[] memory c = _lock(N, LOCK_AT);
         bytes32 id = _queue(30 * ONE, 1);
+        _cm(c[N - 2], vault.actionApprove(id));
         vm.prank(agent);
         vm.expectRevert(IAllowanceVault.UnknownReceipt.selector);
         vault.approvePaymentWithCode(id, c[N - 2]);
@@ -321,6 +353,7 @@ contract HashLockTest is VaultBase {
 
     function test_withCode_noLock_reverts() public {
         bytes32 id = _queue(30 * ONE, 1);
+        _cm(keccak256("x"), vault.actionApprove(id));
         vm.prank(owner);
         vm.expectRevert(IAllowanceVault.NoActiveHashLock.selector);
         vault.approvePaymentWithCode(id, keccak256("x"));
@@ -330,9 +363,11 @@ contract HashLockTest is VaultBase {
         bytes32[] memory c = _lock(N, LOCK_AT);
         bytes32 id = _queue(30 * ONE, 1);
         vm.startPrank(owner);
+        _cm(c[N - 2], vault.actionApprove(id));
         vault.approvePaymentWithCode(id, c[N - 2]);
         vm.expectRevert(IAllowanceVault.NotPending.selector);
         vault.approvePayment(id);
+        _cm(c[N - 3], vault.actionApprove(id));
         vm.expectRevert(IAllowanceVault.NotPending.selector);
         vault.approvePaymentWithCode(id, c[N - 3]);
         vm.stopPrank();
@@ -344,6 +379,7 @@ contract HashLockTest is VaultBase {
         bytes32[] memory c = _lock(N, LOCK_AT);
         bytes32 id = _queue(30 * ONE, 1);
         vm.warp(block.timestamp + 24 hours + 1);
+        _cm(c[N - 2], vault.actionApprove(id));
         vm.prank(owner);
         vm.expectRevert(IAllowanceVault.ApprovalExpired.selector);
         vault.approvePaymentWithCode(id, c[N - 2]);
@@ -356,6 +392,7 @@ contract HashLockTest is VaultBase {
         bytes32 id = _queue(30 * ONE, 1);
         vm.startPrank(owner);
         vault.setPayeeAllowed(agent, payee, false); // tightening is free
+        _cm(c[N - 2], vault.actionApprove(id));
         vm.expectRevert(abi.encodeWithSelector(IAllowanceVault.ApprovalBlocked.selector, IAllowanceVault.BlockReason.PayeeNotAllowed));
         vault.approvePaymentWithCode(id, c[N - 2]);
         vm.stopPrank();
@@ -367,6 +404,7 @@ contract HashLockTest is VaultBase {
         bytes32 id = _queue(30 * ONE, 1);
         vm.startPrank(owner);
         vault.revokeAgent(agent); // free
+        _cm(c[N - 2], vault.actionApprove(id));
         vm.expectRevert(abi.encodeWithSelector(IAllowanceVault.ApprovalBlocked.selector, IAllowanceVault.BlockReason.AgentRevoked));
         vault.approvePaymentWithCode(id, c[N - 2]);
         vm.stopPrank();
@@ -375,6 +413,7 @@ contract HashLockTest is VaultBase {
 
     function test_withdrawTooMuch_withCode_doesNotBurnTheCode() public {
         bytes32[] memory c = _lock(N, LOCK_AT);
+        _cm(c[N - 2], vault.actionWithdraw(501 * ONE));
         vm.prank(owner);
         vm.expectRevert(IAllowanceVault.InsufficientVaultBalance.selector);
         vault.withdrawWithCode(501 * ONE, c[N - 2]);
@@ -383,6 +422,7 @@ contract HashLockTest is VaultBase {
 
     function test_setAgentInvalidRules_withCode_doesNotBurnTheCode() public {
         bytes32[] memory c = _lock(N, LOCK_AT);
+        _cm(c[N - 2], vault.actionSetAgent(address(0xA6E48), _rules(DAILY, 0, 0, uint64(block.timestamp + 1 days))));
         vm.prank(owner);
         vm.expectRevert(IAllowanceVault.InvalidRules.selector);
         vault.setAgentWithCode(address(0xA6E48), _rules(DAILY, 0, 0, uint64(block.timestamp + 1 days)), c[N - 2]);
@@ -406,6 +446,7 @@ contract HashLockTest is VaultBase {
 
     function test_withdrawWithCode_works_andEmitsReceiptZero() public {
         bytes32[] memory c = _lock(N, LOCK_AT);
+        _cm(c[N - 2], vault.actionWithdraw(100 * ONE));
         vm.expectEmit(true, true, false, true, address(vault));
         emit HashLockUsed(owner, bytes32(0), N - 3);
         vm.prank(owner);
@@ -415,6 +456,7 @@ contract HashLockTest is VaultBase {
     }
 
     function test_withdrawWithCode_noLock_reverts() public {
+        _cm(keccak256("x"), vault.actionWithdraw(1));
         vm.prank(owner);
         vm.expectRevert(IAllowanceVault.NoActiveHashLock.selector);
         vault.withdrawWithCode(1, keccak256("x"));
@@ -422,6 +464,7 @@ contract HashLockTest is VaultBase {
 
     function test_withdrawWithCode_onlyOwnersOwnLock() public {
         _lock(N, LOCK_AT);
+        _cm(keccak256("x"), vault.actionWithdraw(1));
         vm.prank(stranger);
         vm.expectRevert(IAllowanceVault.NoActiveHashLock.selector); // the stranger has no lock
         vault.withdrawWithCode(1, keccak256("x"));
@@ -473,8 +516,11 @@ contract HashLockTest is VaultBase {
         bytes32[] memory c = _lock(N, LOCK_AT);
         address a2 = address(0xA6E48);
         vm.startPrank(owner);
+        _cm(c[N - 2], vault.actionSetAgent(a2, _rl()));
         vault.setAgentWithCode(a2, _rl(), c[N - 2]);
+        _cm(c[N - 3], vault.actionSetPayeeAllowed(a2, payee, true));
         vault.setPayeeAllowedWithCode(a2, payee, true, c[N - 3]);
+        _cm(c[N - 4], vault.actionUpdateRules(a2, _rules(DAILY, CAP, THRESHOLD, uint64(block.timestamp + 10 days))));
         vault.updateRulesWithCode(a2, _rules(DAILY, CAP, THRESHOLD, uint64(block.timestamp + 10 days)), c[N - 4]);
         vm.stopPrank();
         assertTrue(vault.isPayeeAllowed(owner, a2, payee));
@@ -483,10 +529,13 @@ contract HashLockTest is VaultBase {
 
     function test_withCodeVariants_noLock_revert() public {
         vm.startPrank(owner);
+        _cm(keccak256("x"), vault.actionSetAgent(address(0xA6E48), _rl()));
         vm.expectRevert(IAllowanceVault.NoActiveHashLock.selector);
         vault.setAgentWithCode(address(0xA6E48), _rl(), keccak256("x"));
+        _cm(keccak256("x"), vault.actionUpdateRules(agent, _rl()));
         vm.expectRevert(IAllowanceVault.NoActiveHashLock.selector);
         vault.updateRulesWithCode(agent, _rl(), keccak256("x"));
+        _cm(keccak256("x"), vault.actionSetPayeeAllowed(agent, payee, true));
         vm.expectRevert(IAllowanceVault.NoActiveHashLock.selector);
         vault.setPayeeAllowedWithCode(agent, payee, true, keccak256("x"));
         vm.stopPrank();
@@ -504,8 +553,12 @@ contract HashLockTest is VaultBase {
     function test_lastCodeReserved_actionsRefused_lockStaysOn() public {
         bytes32[] memory c = _lock(N, LOCK_AT);
         vm.startPrank(owner);
-        for (uint256 i = 0; i < N - 2; i++) vault.withdrawWithCode(1 * ONE, c[N - 2 - i]);
+        for (uint256 i = 0; i < N - 2; i++) {
+            _cm(c[N - 2 - i], vault.actionWithdraw(1 * ONE));
+            vault.withdrawWithCode(1 * ONE, c[N - 2 - i]);
+        }
         assertEq(_left(), 0);
+        _cm(c[0], vault.actionWithdraw(1 * ONE));
         vm.expectRevert(IAllowanceVault.LastCodeReserved.selector);
         vault.withdrawWithCode(1 * ONE, c[0]);
         vm.expectRevert(IAllowanceVault.HashLockRequired.selector);
@@ -521,10 +574,15 @@ contract HashLockTest is VaultBase {
     function test_lastCode_rotatesTheLock_thenActionsWorkAgain() public {
         bytes32[] memory c = _lock(N, LOCK_AT);
         vm.startPrank(owner);
-        for (uint256 i = 0; i < N - 2; i++) vault.withdrawWithCode(1 * ONE, c[N - 2 - i]);
+        for (uint256 i = 0; i < N - 2; i++) {
+            _cm(c[N - 2 - i], vault.actionWithdraw(1 * ONE));
+            vault.withdrawWithCode(1 * ONE, c[N - 2 - i]);
+        }
         bytes32[] memory d = _chainFor(keccak256("renewed"), address(vault), owner, 10);
+        _cm(c[0], vault.actionSetHashLock(d[10], 10, LOCK_AT, d[9]));
         vault.setHashLock(d[10], 10, LOCK_AT, c[0], d[9]);
         assertEq(_left(), 8);
+        _cm(d[8], vault.actionWithdraw(1 * ONE));
         vault.withdrawWithCode(1 * ONE, d[8]);
         vm.stopPrank();
     }
@@ -532,7 +590,10 @@ contract HashLockTest is VaultBase {
     function test_attack_afterAllCodesUsed_attackerCannotEmptyOrRelock() public {
         bytes32[] memory c = _lock(N, LOCK_AT);
         vm.startPrank(owner);
-        for (uint256 i = 0; i < N - 2; i++) vault.withdrawWithCode(1 * ONE, c[N - 2 - i]);
+        for (uint256 i = 0; i < N - 2; i++) {
+            _cm(c[N - 2 - i], vault.actionWithdraw(1 * ONE));
+            vault.withdrawWithCode(1 * ONE, c[N - 2 - i]);
+        }
         bytes32[] memory evil = _chainFor(keccak256("evil"), address(vault), owner, 5);
         vm.expectRevert(IAllowanceVault.BadHashCode.selector);
         vault.setHashLock(evil[5], 5, 0, bytes32(0), evil[4]);
@@ -543,19 +604,108 @@ contract HashLockTest is VaultBase {
 
     // ------------------------------------------------------------ honest limits, written as tests
 
-    /// @dev A code shown in the mempool is one time authority for any single action. Someone who holds the owner key and
-    ///      sees the owner's transaction first can use the code first. The owner's own transaction then reverts.
-    function test_honestLimit_codeSeenBeforeItIsMined_canBeUsedOnceByAKeyHolder() public {
+    // ------------------------------------------------------------ commit and reveal (fix for the mempool front-running limit)
+
+    /// @dev Before the fix a code shown in the mempool could be used first by anyone holding the owner key, for any
+    ///      action. Now every reveal needs a commitment for that exact code and action, made at least COMMIT_MIN_AGE
+    ///      blocks earlier. The key holder has none for his own action.
+    function test_fix_codeCopiedFromTheMempool_isUseless_withoutACommit() public {
         bytes32[] memory c = _lock(N, LOCK_AT);
         bytes32 id = _queue(30 * ONE, 1);
-        // the key holder front-runs and withdraws everything with the code the owner just broadcast
+        _cm(c[N - 2], vault.actionApprove(id)); // the owner's honest commit, aged
+        // attacker holds the owner key, sees the code in the owner's pending reveal, and tries to drain first
         vm.prank(owner);
+        vm.expectRevert(bytes4(keccak256("NoCommit()")));
         vault.withdrawWithCode(500 * ONE, c[N - 2]);
-        // the owner's approval, sent with the same code, now fails
+        // the owner's reveal then goes through
+        vm.prank(owner);
+        vault.approvePaymentWithCode(id, c[N - 2]);
+        assertEq(tok.balanceOf(payee), 30 * ONE);
+        assertEq(vault.balanceOf(owner), 470 * ONE);
+    }
+
+    function test_fix_attackerCommitsAfterSeeingTheCode_isTooYoung_thenTooLate() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
+        bytes32 id = _queue(30 * ONE, 1);
+        _cm(c[N - 2], vault.actionApprove(id));
+        // attacker sees the code now and commits his own action in this block
+        bytes32 evil = vault.commitmentFor(owner, c[N - 2], vault.actionWithdraw(500 * ONE));
+        vm.prank(owner);
+        vault.commitCode(evil);
+        vm.prank(owner);
+        vm.expectRevert(bytes4(keccak256("CommitTooYoung()")));
+        vault.withdrawWithCode(500 * ONE, c[N - 2]);
+        // the owner's reveal is mined first and spends the code
+        vm.prank(owner);
+        vault.approvePaymentWithCode(id, c[N - 2]);
+        // after the wait the attacker's commit is old enough, but the code is already spent
+        vm.roll(block.number + vault.COMMIT_MIN_AGE());
         vm.prank(owner);
         vm.expectRevert(IAllowanceVault.BadHashCode.selector);
-        vault.approvePaymentWithCode(id, c[N - 2]);
-        assertEq(vault.balanceOf(owner), 0);
+        vault.withdrawWithCode(500 * ONE, c[N - 2]);
+        assertEq(vault.balanceOf(owner), 470 * ONE);
+    }
+
+    function test_fix_commitmentIsBoundToOneExactAction() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
+        _cm(c[N - 2], vault.actionWithdraw(1 * ONE));
+        vm.prank(owner);
+        vm.expectRevert(bytes4(keccak256("NoCommit()")));
+        vault.withdrawWithCode(2 * ONE, c[N - 2]); // other amount
+        vm.prank(owner);
+        vault.withdrawWithCode(1 * ONE, c[N - 2]); // the committed one
+        assertEq(vault.balanceOf(owner), 499 * ONE);
+    }
+
+    function test_fix_commitmentAge_boundary() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
+        bytes32 cm = vault.commitmentFor(owner, c[N - 2], vault.actionWithdraw(1 * ONE));
+        vm.prank(owner);
+        vault.commitCode(cm);
+        uint256 at = block.number;
+        vm.roll(at + vault.COMMIT_MIN_AGE() - 1);
+        vm.prank(owner);
+        vm.expectRevert(bytes4(keccak256("CommitTooYoung()")));
+        vault.withdrawWithCode(1 * ONE, c[N - 2]);
+        vm.roll(at + vault.COMMIT_MIN_AGE());
+        vm.prank(owner);
+        vault.withdrawWithCode(1 * ONE, c[N - 2]);
+    }
+
+    function test_fix_commitIsSpent_andCannotBeMadeTwice() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
+        bytes32 cm = vault.commitmentFor(owner, c[N - 2], vault.actionWithdraw(1 * ONE));
+        vm.prank(owner);
+        vault.commitCode(cm);
+        vm.prank(owner);
+        vm.expectRevert(bytes4(keccak256("AlreadyCommitted()")));
+        vault.commitCode(cm);
+        vm.roll(block.number + vault.COMMIT_MIN_AGE());
+        vm.prank(owner);
+        vault.withdrawWithCode(1 * ONE, c[N - 2]);
+        assertEq(vault.commitBlock(owner, cm), 0);
+    }
+
+    function test_fix_replacingTheLock_needsItsOwnCommit() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
+        bytes32 id = _queue(30 * ONE, 1);
+        _cm(c[N - 2], vault.actionApprove(id));
+        bytes32[] memory evil = _chainFor(keccak256("evil"), address(vault), owner, 5);
+        vm.prank(owner);
+        vm.expectRevert(bytes4(keccak256("NoCommit()")));
+        vault.setHashLock(evil[5], 5, 0, c[N - 2], evil[4]); // lock takeover with the copied code
+        assertEq(_head(), c[N - 1]);
+    }
+
+    function test_fix_aCommitFromSomeoneElseIsNotMine() public {
+        bytes32[] memory c = _lock(N, LOCK_AT);
+        bytes32 cm = vault.commitmentFor(owner, c[N - 2], vault.actionWithdraw(1 * ONE));
+        vm.prank(stranger);
+        vault.commitCode(cm); // stored under the stranger, not the owner
+        vm.roll(block.number + vault.COMMIT_MIN_AGE());
+        vm.prank(owner);
+        vm.expectRevert(bytes4(keccak256("NoCommit()")));
+        vault.withdrawWithCode(1 * ONE, c[N - 2]);
     }
 
     function test_honestLimit_agentPaymentsBelowTheirOwnApprovalThresholdAreNotGated() public {
@@ -572,11 +722,15 @@ contract HashLockTest is VaultBase {
         bytes32[] memory c = _lock(n, LOCK_AT);
         uint256 k = bound(uses, 0, n - 2);
         vm.startPrank(owner);
-        for (uint256 i = 0; i < k; i++) vault.withdrawWithCode(1, c[n - 2 - i]);
+        for (uint256 i = 0; i < k; i++) {
+            _cm(c[n - 2 - i], vault.actionWithdraw(1));
+            vault.withdrawWithCode(1, c[n - 2 - i]);
+        }
         assertEq(_left(), n - 2 - k);
         assertEq(_head(), k == 0 ? c[n - 1] : c[n - 1 - k]);
         // a code from further along never works
         if (k + 1 < n - 2) {
+            _cm(c[n - 2 - k - 1], vault.actionWithdraw(1));
             vm.expectRevert(IAllowanceVault.BadHashCode.selector);
             vault.withdrawWithCode(1, c[n - 2 - k - 1]);
         }

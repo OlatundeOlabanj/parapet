@@ -2,7 +2,7 @@
 
 One owner session in the hosted app (`index.html?mode=live`) with a real browser wallet (Rabby), by the owner, on the current vault `0xa7e10A06D1a333BA7437712833595Fb4aeBfC288`. Test network and test tokens only.
 
-**Video of the run (2 min 29 s, captioned, wallet password screen cut):** `docs/video/parapet-live-wallet-test.mp4`. Sped-up parts are marked on screen.
+**Video of the run (1 min 57 s, captioned, wallet password screen cut; sped-up parts marked on screen):** `docs/video/parapet-live-wallet-test.mp4`.
 
 | Step in the app | Transaction on chain 44005 | Result |
 |---|---|---|
@@ -14,4 +14,4 @@ Checked against the explorer API on 7 Dec 2026 (`/api/v2/addresses/<owner>/trans
 
 **What this shows.** The owner app in live mode connects a real wallet, notices the wrong network and offers to switch it, and sends real owner transactions that the vault accepts.
 
-**What it does not show.** The engine was not reachable from the hosted page (the app said Read only), so the agent run, the red team page and the Payee Shield's transfer history were off. The 30 waiting payments in the queue had all passed their 24 hour window, so approving a fresh held payment from the app was not shown here (the earlier approval was signed by the test script, see `JUDGE.md`). The wallet owner and the agent address in this run are the same account.
+**What it does not show.** The engine was not reachable from the hosted page (the app said Read only), so the agent run, the red team page and the Payee Shield's transfer history were off. Approving a fresh held payment from the app is not shown in this run (the queue in the app listed older waiting payments, and the earlier approval was signed by the test script, see `JUDGE.md`). The queue and home views are left out of the video on purpose: one old payee appears in both Waiting and Paid states in the app, which we have not explained yet. The wallet owner and the agent address in this run are the same account.

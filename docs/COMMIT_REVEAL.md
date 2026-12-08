@@ -2,7 +2,7 @@
 
 **Status: implemented and tested in the contract source on branch `feat/commit-reveal`. Not deployed.** The deployed vault, the 187 attack corpus and the proof page all belong to the current vault (`main`), and a redeploy would start that evidence again, so the change is kept on its own branch until after the challenge.
 
-## The problem (found by the authors and by two outside reviews)
+## The problem (found by the authors and in two AI reviews (fresh Claude sessions, not human auditors))
 A hash lock code is a bearer token. When the owner sends a transaction that reveals a code, someone who holds the owner key and watches the network can copy the code and use it first, for any action, for example `withdrawWithCode(balance, code)`.
 
 ## The fix
